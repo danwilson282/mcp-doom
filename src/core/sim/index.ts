@@ -1,0 +1,12 @@
+/**
+ * core/sim: the playsim. Our `P_` play modules (p_tick.c, p_mobj.c, p_map.c,
+ * p_maputl.c, p_user.c, p_enemy.c, p_inter.c, p_spec.c, p_doors.c, …) and info.c.
+ *
+ * Will own: the thinker list, map objects (mobjs) and their state machines,
+ * player movement, collision, monster AI, damage, and sector specials (doors,
+ * lifts, lights). Advances exactly one tic per call, driven only by ticcmds.
+ *
+ * Built in: Lessons 32–47.
+ */
+
+export {};
