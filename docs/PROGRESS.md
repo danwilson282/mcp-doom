@@ -3,14 +3,14 @@
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
 **Current lesson:** 01
-**Status:** not started
+**Status:** in-progress
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
 
 | # | Lesson | Status | Branch | Completed | Quiz |
 |---|---|---|---|---|---|
 | 00 | Tooling & project skeleton | done | lesson/00-tooling-project-skeleton | 2026-12-16 | skipped |
-| 01 | The big picture | todo | | | |
+| 01 | The big picture | in-progress | lesson/01-the-big-picture | | |
 | 02 | Reading binary data in JS | todo | | | |
 | 03 | WAD header & directory | todo | | | |
 | 04 | Markers, namespaces & the `wad-info` CLI | todo | | | |
