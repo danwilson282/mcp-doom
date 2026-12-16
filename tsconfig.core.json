@@ -1,0 +1,14 @@
+{
+  // Core config: the engine itself. Pure ECMAScript, nothing else.
+  // No DOM lib and no @types/* means `window`, `document`, `fs`,
+  // `performance`, `setTimeout`... are all compile errors in src/core.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/core"],
+  // Tests run under Node/Jest and may use Node APIs (e.g. the architecture
+  // test reads files), so they're checked by tsconfig.json instead.
+  "exclude": ["src/core/**/*.test.ts"]
+}

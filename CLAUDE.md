@@ -89,13 +89,14 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
 
 ## Tech stack & commands
 
-- **Node 24**, **TypeScript** (strict, ESM, `"type": "module"`), **Vite** (browser shell and dev server), **Jest** (ts-jest, ESM preset), **Playwright** (e2e and screenshots), **tsx** (running CLIs).
-- Commands (**established in Lesson 00**; update this list if they change):
+- **Node 24**, **TypeScript 6** (pinned: ts-jest doesn't support the native TS 7 compiler yet; strict, ESM, `moduleResolution: bundler`, `"type": "module"`), **Vite** (browser shell and dev server), **Jest** (ts-jest, ESM preset), **Playwright** (e2e and screenshots), **tsx** (running CLIs).
+- Configs: `tsconfig.base.json` (shared strict options), `tsconfig.json` (app: DOM + Node types; tests, tools, e2e), `tsconfig.core.json` (`src/core`, no DOM/Node). Jest needs `--experimental-vm-modules` (baked into `npm test`).
+- Commands (established in Lesson 00; update this list if they change):
   - `npm run dev`: Vite dev server (browser shell; serves `wads/` at `/wads/`)
   - `npm test`: Jest unit tests
   - `npm run test:e2e`: Playwright
   - `npm run typecheck`: `tsc` for both the app and core configs
-  - `npm run wad-info -- <wad> [lump|map]`: WAD inspection CLI (from Lesson 04)
+  - `npm run wad-info -- <wad> [lump|map]`: WAD inspection CLI (added in Lesson 04; not yet present)
   - `npm run check`: typecheck + test + test:e2e (used by `/finish-lesson`)
 
 ## Testing conventions
