@@ -76,3 +76,68 @@ platform/node (Lesson 58, the future MCP server)
 ```
 
 `I_GetTime` becomes `performance.now()` in the browser, and it lives in `platform/`. In the headless runner there is no real time at all, so an agent can step 1,000 tics instantly. The core can't tell the difference.
+
+## 2. The module map: prefixes → folders
+
+C has no namespaces, so the original uses **function-name prefixes** as its module system. The prefix tells you the subsystem, and usually the file: `R_` functions live in `r_*.c`.
+
+| Prefix | Original files | Owns | Ours |
+|---|---|---|---|
+| `W_` | `w_wad.c` | Opening WADs, the lump directory, lookup by name (`W_GetNumForName`, `W_CacheLumpNum`) | `core/wad` |
+| `M_` (maths) | `m_fixed.c`, `tables.c`, `m_random.c`, `m_bbox.c` | `FixedMul`/`FixedDiv`, `finesine`/`finetangent`/`tantoangle`, `P_Random`/`M_Random`, bounding boxes | `core/math` |
+| `P_` (setup) | `p_setup.c` | Turning map lumps into level structures (`P_SetupLevel`, `P_LoadLineDefs`, …) | `core/map` |
+| `R_` | `r_main.c`, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_things.c`, `r_draw.c`, `r_data.c`, `r_sky.c` | The software renderer: BSP walk, walls, visplanes, sprites, column/span drawers, texture compositing | `core/render` |
+| `P_` (play) | `p_tick.c`, `p_mobj.c`, `p_map.c`, `p_maputl.c`, `p_user.c`, `p_enemy.c`, `p_inter.c`, `p_spec.c`, `p_doors.c`, …, `info.c` | The **playsim**: thinkers, map objects, movement and **collision**, AI, damage, doors/lifts, the `states`/`mobjinfo` tables | `core/sim` |
+| `G_` | `g_game.c` | The game state machine: gamestate, `G_Ticker`, `G_BuildTiccmd`, level start/exit, skill, demo record/playback | `core/game` |
+| `D_` | `d_main.c`, `d_net.c` | The main loop (`D_DoomLoop`, `TryRunTics`, `D_Display`), startup, netgame tic sync | split: loop driver → `platform/*`; `D_Display` logic → `core/game` |
+| `S_` | `s_sound.c`, `sounds.c` | Sound logic: picking channels, distance attenuation, stereo separation, music changes | `core/audio` (decoders) + sound *events* from `core/sim`; mixing and playback → `platform/*` |
+| `HU_` | `hu_stuff.c`, `hu_lib.c` | Heads-up text: messages, chat, level name | `core/ui` |
+| `ST_` | `st_stuff.c`, `st_lib.c` | The status bar: ammo, health, the face | `core/ui` |
+| `AM_` | `am_map.c` | The automap | `core/ui` |
+| `WI_` | `wi_stuff.c` | The intermission screen between levels | `core/ui` |
+| `F_` | `f_finale.c`, `f_wipe.c` | End-of-episode text/art, the screen melt | `core/ui` |
+| `M_` (menu) | `m_menu.c` | Menus | `core/ui` |
+| `V_` | `v_video.c` | Drawing patches and blocks into the screen buffers | `core/render` (shared drawing helpers) |
+| `I_` | `i_video.c`, `i_sound.c`, `i_system.c`, `i_net.c`, `i_main.c` | **The machine**: display, input, audio device, timer, network, `main()` | `platform/browser`, `platform/node` |
+| `Z_` | `z_zone.c` | A zone memory allocator over one big `malloc`, with purge levels for cached lumps | *none*: the JS garbage collector replaces it |
+
+Note that `M_` is overloaded in the original: `m_fixed.c`, `m_random.c` and `m_menu.c` all share it. "M" for "misc" outgrew itself. We split it by meaning instead.
+
+### Dependency direction
+
+```
+                     platform/browser   platform/node        (I_, D_DoomLoop)
+                              │               │
+                              ▼               ▼
+                     ┌───────────────── core/game ──────────────────┐   (G_, D_Display)
+                     │               │                │             │
+                     ▼               ▼                ▼             ▼
+                 core/ui        core/render       core/sim      core/audio
+                (HU_ ST_ AM_     (R_ V_)          (P_ play)       (S_ decoders)
+                 WI_ F_ M_menu)      │                │
+                     │               │                │
+                     └───────┬───────┴────────┬───────┘
+                             ▼                ▼
+                         core/map  ───▶   core/wad
+                        (P_Setup)          (W_)
+                             │                │
+                             └──────┬─────────┘
+                                    ▼
+                               core/math  (M_ fixed, tables, random, bbox)
+```
+
+Arrows point at what a module may import. Two rules matter:
+
+- **Nothing in `core` imports `platform`.** Lesson 00's architecture test enforces this.
+- **`render` reads `sim` state but never writes it.** That is the tic/frame split from §1, expressed as a dependency rule. (`sim` doesn't import `render` at all.)
+
+Where does a given question get answered?
+
+| Question | Module |
+|---|---|
+| "Where is the lump called `E1M1`?" | `core/wad` |
+| "Can the player walk through this line?" (collision) | `core/sim` (`P_TryMove`, p_map.c) |
+| "What colour is screen pixel (160, 100)?" (rendering) | `core/render` (`R_RenderPlayerView`, r_main.c) |
+| "Which tic are we on, and which level?" | `core/game` |
+| "What is sin(this angle)?" | `core/math` |
+| "What key did the user press?" | `platform/*`: core only ever sees the resulting ticcmd |
