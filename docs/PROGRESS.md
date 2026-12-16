@@ -2,14 +2,14 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 00
-**Status:** Lesson 00 in progress
+**Current lesson:** 01
+**Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
 
 | # | Lesson | Status | Branch | Completed | Quiz |
 |---|---|---|---|---|---|
-| 00 | Tooling & project skeleton | in-progress | lesson/00-tooling-project-skeleton | | |
+| 00 | Tooling & project skeleton | done | lesson/00-tooling-project-skeleton | 2026-12-16 | skipped |
 | 01 | The big picture | todo | | | |
 | 02 | Reading binary data in JS | todo | | | |
 | 03 | WAD header & directory | todo | | | |
@@ -76,3 +76,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 ## Notes
 
 <!-- Curriculum changes (splits, reorders) and other decisions made during the course -->
+- 2026-12-16 · Lesson 00: `master` renamed to `main` (local and GitHub). TypeScript pinned to 6.x because ts-jest doesn't support the native TS 7 compiler. Lesson 00 quiz skipped; take it later with `/quiz 00`.
