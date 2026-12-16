@@ -141,3 +141,28 @@ Where does a given question get answered?
 | "Which tic are we on, and which level?" | `core/game` |
 | "What is sin(this angle)?" | `core/math` |
 | "What key did the user press?" | `platform/*`: core only ever sees the resulting ticcmd |
+
+## 3. Engine vs data: the WAD
+
+The executable contains **no levels, graphics, sounds or music**. It's all in a WAD ("Where's All the Data?"): one file holding a flat list of named binary blobs called **lumps**, plus a directory at the end that says where each lump starts and how long it is.
+
+```
+ freedoom2.wad
+ ┌────────────┬──────────────────────────────────────────────┬──────────────────────────┐
+ │ header     │ lump data …                                  │ directory                │
+ │ "IWAD"     │ PLAYPAL  COLORMAP  MAP01  THINGS  LINEDEFS … │ {offset, size, name[8]}  │
+ │ numlumps   │                                              │ × numlumps               │
+ │ dir offset─┼──────────────────────────────────────────────┼─▶                        │
+ └────────────┴──────────────────────────────────────────────┴──────────────────────────┘
+```
+
+Web-dev analogy: it's a zip file without compression. The directory plays the role of the zip *central directory*: read it once, then seek straight to any entry by name.
+
+Why id split engine from data:
+
+- **One engine, many games.** Shareware, registered and commercial releases differ only in their IWAD. Freedoom works for the same reason: it's a different IWAD for an engine that only understands the *format*.
+- **Modding without source.** A PWAD ("patch WAD") loaded after the IWAD can replace any lump by name, because later lumps win in name lookup (`W_GetNumForName` searches backwards). Fans shipped new levels in 1994, years before the source was released.
+- **Memory.** Lumps load on demand and can be evicted (`W_CacheLumpNum` + `Z_`), so the game never needs the whole 11 MB file in about 4 MB of RAM.
+- **Tooling.** Level designers worked on map data in their own editors on NeXT workstations. The engine only needed to read the result.
+
+In MCP-Doom the platform supplies the WAD bytes as an `ArrayBuffer` (fetched in the browser, read from disk in Node). Core parses them, and it never knows where they came from. Lessons 02–04 build the reader.
