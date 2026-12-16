@@ -1,0 +1,11 @@
+{
+  // App config: browser platform, tests, tools and config files.
+  // DOM + Node types are allowed here. The engine core gets its own,
+  // stricter config (tsconfig.core.json).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src", "test", "tools", "e2e", "*.config.ts"]
+}
