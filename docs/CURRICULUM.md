@@ -1,0 +1,634 @@
+# MCP-Doom curriculum: building a WAD-format engine from scratch
+
+This is the full build journey: **59 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
+
+## How a lesson works
+
+1. `/lesson`: the agent creates `lesson/NN-slug` from `main`, recaps the previous lesson and explains the concept (why, then how). It then builds the code in small, explained increments and writes tests.
+2. The agent writes `docs/lessons/NN-slug.md`: the lesson notes for future reference.
+3. `/quiz`: 3–5 comprehension questions, asked one at a time and graded.
+4. `/finish-lesson`: checks pass, PROGRESS is updated, and the branch is merged.
+
+## Lesson template
+
+Every lesson below uses these fields:
+
+- **Goal**: one sentence. The single outcome of the lesson.
+- **Concepts**: what you'll understand afterwards.
+- **You'll build**: the files and modules created or changed.
+- **Tests**: how we prove it works.
+- **Done when**: concrete, checkable exit criteria.
+- **Original refs**: the matching original engine functions and files (linuxdoom-1.10), for cross-referencing.
+- **Size**: S (≈30–45 min) or M (≈45–90 min).
+
+## Phase overview
+
+| Phase | Lessons | Outcome |
+|---|---|---|
+| 0. Setup & orientation | 00–01 | Tooling works; you know the engine's shape |
+| 1. The WAD file | 02–04 | Read any WAD's directory; `wad-info` CLI |
+| 2. Engine maths | 05–07 | Fixed point, binary angles, trig tables, deterministic RNG |
+| 3. Map data | 08–10 | Full level parsed into typed structures |
+| 4. Pixels on screen | 11–15 | Browser shell, palettes, automap, game loop, a moving player |
+| 5. BSP | 16–17 | Understand and traverse the BSP tree |
+| 6. Walls | 18–25 | Textured, lit, occluded 3D walls |
+| 7. Floors, ceilings, sky | 26–28 | Visplanes, flats, sky |
+| 8. Sprites | 29–31 | Things drawn correctly in the world |
+| 9. Moving through the world | 32–34 | Collision, sliding, steps, gravity |
+| 10. Things that think | 35–40 | Thinkers, state machines, doors, lifts, pickups |
+| 11. Combat | 41–48 | Weapons, monster AI, damage, level flow |
+| 12. UI, audio & polish | 49–56 | HUD, menus, wipes, sound, music |
+| 13. Capstone & hand-off | 57–58 | Demo playback, headless runner for MCP |
+
+---
+
+## Phase 0: Setup & orientation
+
+### Lesson 00: Tooling & project skeleton
+- **Goal:** A strict TypeScript ESM project where `npm run check` runs a passing typecheck, Jest test and Playwright test.
+- **Concepts:** Why the engine core is DOM-free; how `tsconfig.core.json` (no DOM lib) enforces that at compile time; Jest with ts-jest ESM; Playwright's `webServer` with Vite; serving `wads/` through a small Vite plugin.
+- **You'll build:** `package.json` scripts (`dev`, `test`, `test:e2e`, `typecheck`, `check`), `"type": "module"`, licence → GPL-2.0-or-later; `tsconfig.json` + `tsconfig.core.json`; `jest.config.ts`; `playwright.config.ts`; `vite.config.ts` (with `/wads/` middleware); the folder skeleton from CLAUDE.md; `test/helpers/describeIfWad.ts`; `src/core/architecture.test.ts` (core must not import platform/DOM/Node). Rename `master` → `main`.
+- **Tests:** A trivial unit test, the architecture test, and a Playwright test that loads the blank page.
+- **Done when:** `npm run check` is green; adding `document` to a core file fails typecheck; `describeIfWad` skips with a message when `wads/` is empty.
+- **Original refs:** none (modern tooling).
+- **Size:** M
+
+### Lesson 01: The big picture
+- **Goal:** Be able to sketch, from memory, how one frame and one tic flow through the engine.
+- **Concepts:** The main loop (`D_DoomLoop`): input → ticcmds → `G_Ticker` (playsim) → `D_Display` (render) → blit. Sim vs render separation. Module prefixes: `W_` wad, `R_` render, `P_` play, `G_` game, `S_` sound, `M_` misc, `I_` system, `HU_`/`ST_`/`AM_`/`WI_`/`F_` UI. How those prefixes map to our `src/core/*` folders. What a WAD is and why id split the engine from the data.
+- **You'll build:** `docs/architecture.md` (diagram of the frame/tic flow and module map) and typed placeholder `index.ts` files per core module, each with a header comment describing its future responsibility.
+- **Tests:** none new (the architecture test still passes).
+- **Done when:** The quiz shows you can explain tic vs frame and name which module owns collision, rendering and lump lookup.
+- **Original refs:** `d_main.c` (`D_DoomLoop`, `D_Display`), `g_game.c` (`G_Ticker`), `d_net.c` (`TryRunTics`).
+- **Size:** S
+
+---
+
+## Phase 1: The WAD file
+
+### Lesson 02: Reading binary data in JS
+- **Goal:** A `BinaryReader` that reads little-endian integers and fixed-length ASCII names from an `ArrayBuffer`.
+- **Concepts:** `ArrayBuffer` vs typed arrays vs `DataView`; endianness; signed vs unsigned (`int16`, `uint16`, `int32`); null-padded 8-byte names; why the original just `memcpy`'d structs, and why we can't.
+- **You'll build:** `src/core/wad/BinaryReader.ts` (`u8`, `i16`, `u16`, `i32`, `u32`, `name8`, `seek`, `slice`) and `test/helpers/BinaryWriter.ts` (its mirror, for building test fixtures).
+- **Tests:** Round-trip writer → reader; negative int16s; names with and without null padding; bounds errors.
+- **Done when:** All reader methods are tested, including edge cases.
+- **Original refs:** `w_wad.c` struct reads, `SHORT()`/`LONG()` endian macros in `m_swap.h`.
+- **Size:** S
+
+### Lesson 03: WAD header & directory
+- **Goal:** Parse a WAD into a lump directory and fetch any lump's bytes by name.
+- **Concepts:** The 12-byte header (`IWAD`/`PWAD`, `numlumps`, `infotableofs`); 16-byte directory entries (`filepos`, `size`, `name`); last-match-wins lookup (how PWADs override IWADs); case-insensitive names.
+- **You'll build:** `src/core/wad/Wad.ts` (`Wad.fromBuffer`, `lumps`, `getLump(name)`, `findLumpIndex(name, from?)`) and `test/helpers/wadBuilder.ts` (builds synthetic WADs from `{name, data}` lists).
+- **Tests:** Synthetic WAD round-trips; duplicate names resolve to the last one; missing lumps return `undefined`/throw clearly; `describeIfWad` lists the lump count of freedoom2.wad.
+- **Done when:** Any lump in a real WAD can be fetched by name.
+- **Original refs:** `w_wad.c`: `W_AddFile`, `W_CheckNumForName`, `W_GetNumForName`, `W_CacheLumpNum`.
+- **Size:** S
+
+### Lesson 04: Markers, namespaces & the `wad-info` CLI
+- **Goal:** List every map in a WAD and the contents of each namespace (sprites, flats, patches) from a CLI.
+- **Concepts:** Zero-length marker lumps; map markers (`E1M1` / `MAP01`) followed by a fixed lump order (THINGS, LINEDEFS, SIDEDEFS, VERTEXES, SEGS, SSECTORS, NODES, SECTORS, REJECT, BLOCKMAP); `S_START/S_END`, `F_START/F_END`, `P_START/P_END` ranges; IWAD vs PWAD in practice.
+- **You'll build:** `src/core/wad/namespaces.ts` (`listMaps`, `getMapLumps(mapName)`, `lumpsBetween(start, end)`) and `tools/wad-info.ts` (`npm run wad-info -- <wad> [lump|map]`: summary, maps, namespace counts, a hexdump of a lump).
+- **Tests:** A synthetic WAD with markers; a map lump set in the correct order; a real-WAD test for freedoom2 maps.
+- **Done when:** `npm run wad-info -- wads/freedoom2.wad` prints maps and namespace counts, and `/wad-inspect` works.
+- **Original refs:** `p_setup.c` (`P_SetupLevel` lump offsets, `ML_*` enum), `r_data.c` (`R_InitFlats`, `R_InitSpriteLumps` using `firstflat`/`firstspritelump`).
+- **Size:** M
+
+---
+
+## Phase 2: Engine maths
+
+### Lesson 05: 16.16 fixed-point numbers
+- **Goal:** Correct `FixedMul`/`FixedDiv` that exactly match the original's integer results, with no precision loss in JS.
+- **Concepts:** Why fixed point existed (no FPU; integer ALU is fast); `FRACBITS = 16`, `FRACUNIT = 65536`; int32 wraparound via `| 0`; why `a * b` is unsafe in JS (above 2^53); computing the high 32 bits of a 64-bit product by splitting into 16-bit halves; `FixedDiv` overflow guard (`(abs(a) >> 14) >= abs(b)`); arithmetic `>>` vs logical `>>>`.
+- **You'll build:** `src/core/math/fixed.ts` (`FRACBITS`, `FRACUNIT`, `toFixed`, `fromFixed` (debug only), `FixedMul`, `FixedDiv`, `fixedToString`).
+- **Tests:** A table of known results (including negatives, overflow cases and `MININT`/`MAXINT`); property test comparing against a `BigInt` reference implementation over random inputs.
+- **Done when:** `FixedMul` matches the BigInt reference for 100k seeded random pairs.
+- **Original refs:** `m_fixed.c`, `m_fixed.h` (`FixedMul`, `FixedDiv`, `FixedDiv2`).
+- **Size:** M
+
+### Lesson 06: Binary angles (BAM) & trig tables
+- **Goal:** Angles as 32-bit unsigned ints, with table-driven sine, cosine, tangent and `R_PointToAngle`.
+- **Concepts:** BAM: the full circle is 2^32 and wraps for free; `ANG90`, `ANG180`; `ANGLETOFINESHIFT` (32-bit angle → 8192-entry "fine" index); `finesine` (10240 entries, so `finecosine` is a view offset by a quarter turn); `finetangent`; `tantoangle` and the octant trick in `R_PointToAngle`; why tables instead of `Math.sin`.
+- **You'll build:** `src/core/math/angle.ts` (constants, `angleAdd`, `toFineIndex`) and `src/core/math/tables.ts` (canonical tables ported with attribution; a generator script to show how they *could* be made, plus a diff against canonical); `pointToAngle(x, y)`.
+- **Tests:** Known table values; `finecosine[i] === finesine[i + 2048]`; `pointToAngle` in all 8 octants; wraparound arithmetic.
+- **Done when:** `pointToAngle` returns the canonical value for points in every octant.
+- **Original refs:** `tables.c`/`tables.h` (`finesine`, `finetangent`, `tantoangle`, `SlopeDiv`), `r_main.c` (`R_PointToAngle`, `R_PointToAngle2`).
+- **Size:** M
+
+### Lesson 07: The deterministic RNG table
+- **Goal:** Reproducible randomness with separate sim and cosmetic streams.
+- **Concepts:** Why a 256-byte table rather than a PRNG (speed and reproducibility); `P_Random` (sim, affects demo sync) vs `M_Random` (menus, wipes; must not affect sim); index reset on level start; the "seed" is just the index; why this makes demos and future agent replays possible.
+- **You'll build:** `src/core/math/random.ts` (`Random` class with `pRandom()`, `mRandom()`, `clear()`, `state` getter/setter for snapshots).
+- **Tests:** First N values match the canonical sequence; the streams are independent; snapshot and restore reproduce the same sequence.
+- **Done when:** Core has a single RNG source and the architecture test bans `Math.random` in `src/core`.
+- **Original refs:** `m_random.c` (`rndtable`, `P_Random`, `M_Random`, `M_ClearRandom`).
+- **Size:** S
+
+---
+
+## Phase 3: Map data
+
+### Lesson 08: Geometry lumps: vertexes, linedefs, sidedefs, sectors
+- **Goal:** Parse a map's geometry into typed structures with cross-references resolved.
+- **Concepts:** A map is 2D with heights per sector ("2.5D"). VERTEXES (4 bytes); LINEDEFS (14 bytes: v1, v2, flags, special, tag, right and left sidedef, where `0xFFFF` means none); SIDEDEFS (30 bytes: offsets, upper/lower/middle texture names, sector); SECTORS (26 bytes: floor/ceiling heights, flats, light, special, tag). One-sided vs two-sided lines. Line flags (`ML_BLOCKING`, `ML_TWOSIDED`, `ML_DONTPEGTOP`…). Converting map units to fixed point at load.
+- **You'll build:** `src/core/map/types.ts` and `src/core/map/loadGeometry.ts` (lines get `frontSector`/`backSector` refs, `dx`/`dy`, `slopeType`, `bbox`).
+- **Tests:** A synthetic one-room map (4 verts, 4 lines, 4 sides, 1 sector) parsed exactly; a two-sector map with a two-sided line; freedoom2 MAP01 counts.
+- **Done when:** MAP01 loads with all line → side → sector references valid.
+- **Original refs:** `p_setup.c` (`P_LoadVertexes`, `P_LoadLineDefs`, `P_LoadSideDefs`, `P_LoadSectors`), `doomdata.h`, `r_defs.h`.
+- **Size:** M
+
+### Lesson 09: BSP lumps: segs, subsectors, nodes (+ things)
+- **Goal:** Parse the precomputed BSP data and the thing list, and understand what each structure represents.
+- **Concepts:** The node builder ran *offline*: what it outputs and why. SEGS (12 bytes: pieces of linedefs split by partitions, with angle and offset); SSECTORS (4 bytes: a convex region = a run of segs); NODES (28 bytes: partition line, two child bounding boxes, children where bit 15 `NF_SUBSECTOR` marks a leaf); THINGS (10 bytes: x, y, angle, type, flags). Each subsector's sector is found through its first seg.
+- **You'll build:** `src/core/map/loadBsp.ts`, `src/core/map/loadThings.ts` and `src/core/map/Level.ts` (`loadLevel(wad, mapName)` assembling everything so far).
+- **Tests:** A synthetic two-subsector map with one node; leaf-flag decoding; freedoom2 MAP01 node, subsector and seg counts; every subsector has ≥1 seg.
+- **Done when:** `loadLevel` returns a complete level object and `wad-info <wad> MAP01` prints a level summary.
+- **Original refs:** `p_setup.c` (`P_LoadSegs`, `P_LoadSubsectors`, `P_LoadNodes`, `P_LoadThings`, `P_GroupLines`).
+- **Size:** M
+
+### Lesson 10: BLOCKMAP & REJECT
+- **Goal:** Parse the two acceleration structures and be able to explain what questions they answer quickly.
+- **Concepts:** BLOCKMAP: a 128×128-unit grid; header (`originx`, `originy`, `columns`, `rows`) plus per-block offsets; line lists (start with 0, end with `-1`). Used for "which lines and things are near me?". REJECT: a sectors×sectors bit matrix for "can sector A possibly see sector B?", used for sight early-out. Mapping a world position to a block.
+- **You'll build:** `src/core/map/loadBlockmap.ts` (`blockAt(x, y)`, `linesInBlock(bx, by)`) and `src/core/map/loadReject.ts` (`canPossiblySee(s1, s2)`); add both to `Level`.
+- **Tests:** A synthetic blockmap with known contents; position → block maths including negative coords; reject bit indexing; a real map's blockmap covers every linedef.
+- **Done when:** For any point in MAP01, you can list its nearby lines via the blockmap.
+- **Original refs:** `p_setup.c` (`P_LoadBlockMap`, reject loading), `p_maputl.c` (`P_BlockLinesIterator`), `p_sight.c`.
+- **Size:** S
+
+---
+
+## Phase 4: Pixels on screen
+
+### Lesson 11: The browser shell & framebuffer
+- **Goal:** A 320×200 palette-index framebuffer in core, drawn to a scaled canvas in the browser.
+- **Concepts:** Mode 13h: 320×200, 256 colours, 1 byte per pixel; why core writes palette *indices* (not RGBA); converting to `ImageData` with a precomputed `Uint32Array` palette; integer scaling with `image-rendering: pixelated`; the 1.2 pixel aspect ratio of the original; loading a WAD in the browser (`fetch('/wads/…')`, with drag-and-drop as a fallback); the `window.__MCP-Doom` test hook.
+- **You'll build:** `src/core/render/Framebuffer.ts` (`width`, `height`, `pixels: Uint8Array`, `clear`, `fillRect`, `hash()`), `src/platform/browser/main.ts`, `index.html`, `src/platform/browser/blit.ts` and `src/platform/browser/debugHook.ts`.
+- **Tests:** Unit tests for `Framebuffer` ops and the hash; Playwright: page loads, the canvas exists, and a test pattern's framebuffer hash matches.
+- **Done when:** `npm run dev` shows a test pattern scaled crisply, and Playwright asserts its hash.
+- **Original refs:** `v_video.c` (`screens[]`), `i_video.c` (`I_FinishUpdate`).
+- **Size:** M
+
+### Lesson 12: PLAYPAL & COLORMAP
+- **Goal:** Render a WAD's real palette and light tables, and understand how lighting is "just a lookup".
+- **Concepts:** PLAYPAL: 14 palettes × 256 RGB triplets (normal, damage reds, pickup yellows, radiation suit green); COLORMAP: 34 × 256 index remaps (32 light levels, invulnerability, all-black). Lighting in 1993 meant remapping indices, not maths per pixel. Palette switching as a full-screen effect.
+- **You'll build:** `src/core/render/palette.ts` (`loadPlaypal`, `loadColormap`) and `src/core/render/debugViews.ts` (`drawPaletteSwatch`, `drawColormapGrid`); a browser view toggle.
+- **Tests:** Lump sizes validated; synthetic palette → RGBA conversion; a colormap 0 identity-ish check on real data; Playwright hash of the swatch view.
+- **Done when:** The browser shows a 16×16 palette swatch and a 34-row colormap grid from freedoom2.wad.
+- **Original refs:** `r_data.c` (`R_InitColormaps`), `i_video.c` (`I_SetPalette`), `st_stuff.c` (palette effects).
+- **Size:** S
+
+### Lesson 13: The automap
+- **Goal:** Draw any map's linedefs as a 2D overhead view with pan and zoom.
+- **Concepts:** World → screen transform (scale and offset, in fixed point); Bresenham line drawing into the framebuffer; colour-coding lines (one-sided, two-sided, height change, secret); clipping lines to the screen (Cohen–Sutherland).
+- **You'll build:** `src/core/render/drawLine.ts` (Bresenham + clipping) and `src/core/ui/automap.ts` (`drawAutomap(fb, level, view)`); browser controls for pan and zoom, plus a map selector.
+- **Tests:** Bresenham pixel sets for known lines (all octants); clipping cases; Playwright hash of MAP01's automap at a fixed view.
+- **Done when:** You can browse every map in freedoom2.wad as an automap.
+- **Original refs:** `am_map.c` (`AM_Drawer`, `AM_drawWalls`, `AM_clipMline`, `AM_drawFline`).
+- **Size:** M
+
+### Lesson 14: The game loop & ticcmds
+- **Goal:** A fixed 35 Hz simulation loop decoupled from rendering, driven by `TicCmd` input.
+- **Concepts:** Fixed timestep vs variable `requestAnimationFrame` deltas; the accumulator pattern (how many tics are due?); why determinism needs fixed steps; `TicCmd` (`forwardmove`, `sidemove`, `angleturn`, `buttons`) as *the* input abstraction, and why it suits networking, demos and future agents; building ticcmds from keyboard state.
+- **You'll build:** `src/core/game/ticcmd.ts`, `src/core/game/Game.ts` (`tick(cmd)`, counts gametics), `src/platform/browser/loop.ts` (rAF + accumulator) and `src/platform/browser/input.ts` (keys → `TicCmd`, as in `G_BuildTiccmd`).
+- **Tests:** The accumulator runs the correct number of tics for simulated time deltas (fake clock); ticcmd building from key state; `Game.tick` advances `gametic`.
+- **Done when:** An on-screen debug overlay shows the tic count rising at exactly 35/s regardless of display refresh rate.
+- **Original refs:** `d_main.c` (`D_DoomLoop`), `d_net.c` (`TryRunTics`), `g_game.c` (`G_BuildTiccmd`, `G_Ticker`), `d_ticcmd.h`.
+- **Size:** M
+
+### Lesson 15: A player that moves (on the automap)
+- **Goal:** Spawn the player at player-1 start and drive them around the automap with momentum and friction.
+- **Concepts:** Player state (x, y, angle, momx, momy) in fixed point; thrust along an angle using `finecosine`/`finesine`; friction (`FRICTION = 0xe800`); `MAXMOVE`; turning via `angleturn`; why there's no collision yet (Phase 9).
+- **You'll build:** `src/core/sim/player.ts` (minimal `thrust`, `applyFriction`, `movePlayer(cmd)`), spawning from THINGS type 1, and a player arrow on the automap.
+- **Tests:** Thrust maths for cardinal angles; friction decays momentum to zero; a recorded sequence of ticcmds produces an exact final position (a determinism test).
+- **Done when:** Arrow keys drive the player arrow around MAP01's automap smoothly.
+- **Original refs:** `p_user.c` (`P_Thrust`, `P_MovePlayer`), `p_mobj.c` (`P_XYMovement` friction part).
+- **Size:** S
+
+---
+
+## Phase 5: BSP
+
+### Lesson 16: BSP theory & point-on-side
+- **Goal:** Find which subsector (and sector) any point is in by walking the BSP tree.
+- **Concepts:** Binary space partitioning: recursive halving of the map by partition lines; each leaf is a convex subsector; the cross-product side test, done in fixed point with the original's fast-path shortcuts; tree descent in O(depth).
+- **You'll build:** `src/core/render/bsp.ts` (`pointOnSide(x, y, node)` and `pointInSubsector(level, x, y)`); the automap highlights the player's current subsector and sector.
+- **Tests:** `pointOnSide` for axis-aligned and diagonal partitions; synthetic map lookups; real-map points inside known sectors.
+- **Done when:** As you drive around, the automap highlights the subsector under the player correctly.
+- **Original refs:** `r_main.c` (`R_PointOnSide`, `R_PointInSubsector`).
+- **Size:** S
+
+### Lesson 17: Front-to-back traversal & bbox culling
+- **Goal:** Visit subsectors in front-to-back order from the viewpoint, skipping nodes entirely outside the view.
+- **Concepts:** Why front-to-back order lets us draw near walls first and *stop* drawing occluded pixels (unlike painter's algorithm); recursive traversal (near child first, then far); child bounding boxes and the `R_CheckBBox` view-angle test; the order is visualised as a heatmap.
+- **You'll build:** `renderBspNode(level, viewer, visit)` and `checkBBox` in `src/core/render/bsp.ts`; an automap debug mode that colours subsectors by visit order and greys culled ones.
+- **Tests:** Traversal order on a synthetic map from known viewpoints; bbox culling with views facing away; a stable visit-order hash on MAP01.
+- **Done when:** Turning on the spot visibly changes which subsectors are culled and the order in which they're visited.
+- **Original refs:** `r_bsp.c` (`R_RenderBSPNode`, `R_CheckBBox`, `checkcoord` table).
+- **Size:** M
+
+---
+
+## Phase 6: Walls
+
+### Lesson 18: Projection: angles to screen columns
+- **Goal:** Map any view-relative angle to a screen x column and back.
+- **Concepts:** 90° horizontal FOV; `centerx`, `projection`, `focal length`; precomputed `viewangletox[]` and `xtoviewangle[]` tables (`R_InitTextureMapping`); `clipangle`; why the view is 320 wide but a 3D view is 320×168 above the status bar.
+- **You'll build:** `src/core/render/view.ts` (`initViewTables(width, height)`, `ViewSetup` from the player: `viewx`, `viewy`, `viewz`, `viewangle`, sin/cos).
+- **Tests:** Table monotonicity; centre angle → `centerx`; FOV edges → x = 0 and x = width; round-trip angle → x → angle within one column.
+- **Done when:** A debug overlay can draw a vertical marker at the screen column of any map vertex in view.
+- **Original refs:** `r_main.c` (`R_InitTextureMapping`, `R_SetupFrame`, `R_ExecuteSetViewSize`).
+- **Size:** S
+
+### Lesson 19: Segs to screen columns: first walls
+- **Goal:** Draw the screen-space column span of every visible seg as flat colour, front to back.
+- **Concepts:** Per seg: two angles from the viewer → back-face cull (angle span ≥ 180°) → clip to the FOV → `x1..x2` columns. This lesson ignores height (full-height bars) to isolate the horizontal problem.
+- **You'll build:** `src/core/render/segs.ts` (`addLine`: angle maths, culling, clipping) and `src/core/render/Renderer.ts` (`renderFrame(level, view, fb)`).
+- **Tests:** Synthetic room: expected `x1`/`x2` ranges from fixed viewpoints; back-facing segs are rejected; segs behind the viewer are rejected.
+- **Done when:** The 3D view shows coloured vertical bands that slide correctly as you turn (no occlusion yet; overdraw is expected).
+- **Original refs:** `r_bsp.c` (`R_AddLine`).
+- **Size:** M
+
+### Lesson 20: Occlusion with solid segs
+- **Goal:** Never draw a column that a nearer solid wall has already covered.
+- **Concepts:** The `solidsegs` clip-range list (a sorted list of covered column intervals); clipping a new seg against it (`R_ClipSolidWallSegment` vs `R_ClipPassWallSegment`); early-out when the screen is fully covered, which stops the BSP walk. This is the key insight behind the renderer's speed.
+- **You'll build:** `src/core/render/clipRanges.ts` (`ClipRanges` with `clipSolid`, `clipPass` and `isFull`), wired into the renderer; a debug overlay showing remaining open ranges.
+- **Tests:** Interval merge and split cases (exhaustive small cases); renderer stops traversal when full; overdraw count is 0 on a solid-walled synthetic room.
+- **Done when:** Bands no longer overdraw, and the BSP walk terminates early (shown as a debug counter).
+- **Original refs:** `r_bsp.c` (`solidsegs`, `R_ClipSolidWallSegment`, `R_ClipPassWallSegment`, `R_ClearClipSegs`).
+- **Size:** M
+
+### Lesson 21: Wall heights & perspective
+- **Goal:** Draw one-sided walls with correct perspective height per column.
+- **Concepts:** Distance via the perpendicular `rw_distance`; `scale = projection / distance`, computed per column endpoint (`R_ScaleFromGlobalAngle`) and stepped linearly across the seg; top and bottom screen y from (ceiling − viewz) and (floor − viewz) × scale; `centery`; why stepping scale linearly is an approximation and when it shows.
+- **You'll build:** `R_StoreWallRange`-style `storeWallRange` and `renderSegLoop` in `src/core/render/walls.ts`; solid-colour columns with per-sector shades.
+- **Tests:** Scale at known distances; column top and bottom for a synthetic wall at fixed views; a Playwright framebuffer hash for a fixed MAP01 view.
+- **Done when:** MAP01 renders as solid-colour 3D rooms that look correct as you move.
+- **Original refs:** `r_segs.c` (`R_StoreWallRange`, `R_RenderSegLoop`), `r_main.c` (`R_ScaleFromGlobalAngle`).
+- **Size:** M
+
+### Lesson 22: Two-sided lines: portals, uppers & lowers
+- **Goal:** Render steps, ledges and windows by drawing upper and lower wall pieces and seeing through openings.
+- **Concepts:** Two-sided lines are portals; upper wall where the back ceiling < front ceiling, lower wall where the back floor > front floor; the `ceilingclip[]`/`floorclip[]` per-column arrays that narrow the open window; why these segs are "pass" segs (no solid clip) unless the opening is closed (a closed door).
+- **You'll build:** Upper and lower handling in `walls.ts`, clip arrays in `Renderer`, closed-door detection → solid.
+- **Tests:** Synthetic stair map: column spans for upper and lower; a closed opening becomes solid; real-map hash at a fixed view.
+- **Done when:** Steps, windows and raised platforms in MAP01 render correctly.
+- **Original refs:** `r_bsp.c` (`R_AddLine` two-sided branch), `r_segs.c` (`toptexture`/`bottomtexture` paths, `markceiling`/`markfloor`), `r_plane.c` (`ceilingclip`, `floorclip`).
+- **Size:** M
+
+### Lesson 23: Patches & composite textures
+- **Goal:** Build any wall texture from its patches and view it in a texture browser.
+- **Concepts:** Patch format: column-major "posts" (`topdelta`, `length`, pixels) with transparency gaps; why column-major (the renderer draws columns); PNAMES (patch name list); TEXTURE1/TEXTURE2 (`maptexture_t` with patch placements); compositing into a column cache; texture name → number.
+- **You'll build:** `src/core/render/patch.ts` (`decodePatch`, `drawPatch(fb, x, y)`), `src/core/render/textures.ts` (`loadTextures`, `getTextureColumn(tex, col)` with power-of-2 width wrapping) and a texture browser debug view.
+- **Tests:** Synthetic patch with gaps decodes exactly; multi-patch composite correctness; real WAD: texture count and known texture dimensions.
+- **Done when:** The texture browser can page through every wall texture in freedoom2.wad.
+- **Original refs:** `r_data.c` (`R_InitTextures`, `R_GenerateComposite`, `R_GenerateLookup`, `R_GetColumn`), `v_video.c` (`V_DrawPatch`).
+- **Size:** M
+
+### Lesson 24: Textured walls
+- **Goal:** Draw walls with correctly mapped, aligned textures.
+- **Concepts:** Horizontal texture coordinate per column (`texturecolumn` from `rw_offset` + distance along the seg via `finetangent`); vertical stepping (`dc_iscale` = 1/scale, `dc_texturemid`); `R_DrawColumn` as the innermost loop; texture offsets from sidedefs; upper/lower unpegged flags; wrapping with `& heightmask`.
+- **You'll build:** `src/core/render/drawColumn.ts` (`drawColumn(fb, x, yl, yh, column, iscale, texturemid, colormap)`); texture mapping in `walls.ts`, including pegging rules.
+- **Tests:** `drawColumn` on a synthetic column; texture alignment on synthetic walls with offsets and pegging (exact pixels); real-map hash at fixed views.
+- **Done when:** MAP01 walls are textured with door tracks and step faces aligned as expected.
+- **Original refs:** `r_draw.c` (`R_DrawColumn`), `r_segs.c` (`rw_offset`, `rw_midtexturemid`, pegging logic).
+- **Size:** M
+
+### Lesson 25: Lighting
+- **Goal:** Light walls by sector light level and distance, with "fake contrast".
+- **Concepts:** Sector light (0–255) → `LIGHTLEVELS` (16) bands; `scalelight[][]` tables mapping (light, scale) → colormap; diminishing light with distance; fake contrast (walls along the x axis darker, along the y axis brighter); `extralight` (muzzle flash).
+- **You'll build:** `src/core/render/lighting.ts` (`initLightTables`, `wallColormap(sectorLight, scale, seg)`), wired into wall drawing.
+- **Tests:** Table values for known inputs; fake contrast for horizontal and vertical lines; hash of a dark vs bright sector view.
+- **Done when:** Distant walls fade into darkness and dark sectors look dark.
+- **Original refs:** `r_main.c` (`R_InitLightTables`, `scalelight`, `LIGHTSEGSHIFT`, `LIGHTSCALESHIFT`), `r_segs.c` (`walllights`).
+- **Size:** S
+
+---
+
+## Phase 7: Floors, ceilings, sky
+
+### Lesson 26: Visplanes
+- **Goal:** Collect, during wall rendering, the screen regions where each floor and ceiling is visible.
+- **Concepts:** Floors and ceilings aren't drawn from geometry but from *gaps between walls*; a visplane = (height, flat, light) + per-column `top[x]`/`bottom[x]`; `R_FindPlane` (reuse matching planes) and `R_CheckPlane` (split if columns overlap); the original 128-visplane limit (and the overflow crash); marking planes from `ceilingclip`/`floorclip` in the seg loop.
+- **You'll build:** `src/core/render/planes.ts` (`Visplane`, `findPlane`, `checkPlane`, marking in `renderSegLoop`) and a debug view filling each visplane with a distinct colour.
+- **Tests:** Find and merge logic; split on overlap; synthetic room produces the expected plane count and coverage; the vanilla-limit counter is reported.
+- **Done when:** The debug view shows floors and ceilings fully covered by coloured visplanes with no gaps.
+- **Original refs:** `r_plane.c` (`R_FindPlane`, `R_CheckPlane`, `R_ClearPlanes`), `r_segs.c` (`markfloor`, `markceiling`).
+- **Size:** M
+
+### Lesson 27: Drawing flats with spans
+- **Goal:** Texture floors and ceilings by converting visplane columns into horizontal spans.
+- **Concepts:** Flats are 64×64 raw pixels (`F_START`..`F_END`); a constant-z plane has constant distance along a screen row, so draw rows (spans), not columns; `R_MakeSpans` turns column extents into spans; `R_MapPlane` computes distance (`yslope`), texture steps (`distscale`) and the colormap per row; `R_DrawSpan` with 64×64 wrapping.
+- **You'll build:** `src/core/render/flats.ts` (load flats), `makeSpans`/`mapPlane`/`drawPlanes` in `planes.ts`, and `src/core/render/drawSpan.ts`.
+- **Tests:** Span generation from synthetic plane columns; `mapPlane` maths at known rows; real-map hash of a fixed view.
+- **Done when:** Floors and ceilings are textured and lit, and scroll correctly as you move and turn.
+- **Original refs:** `r_plane.c` (`R_MakeSpans`, `R_MapPlane`, `R_DrawPlanes`, `yslope`, `distscale`), `r_draw.c` (`R_DrawSpan`).
+- **Size:** M
+
+### Lesson 28: The sky
+- **Goal:** Render sky ceilings as a view-angle-mapped sky texture.
+- **Concepts:** `F_SKY1` as a magic flat; the sky is drawn as *columns*, not spans, indexed by view angle (wrapping 4× around 360°); always full-bright; the "sky hack" for upper walls between two sky sectors.
+- **You'll build:** Sky handling in `planes.ts` and `walls.ts`; sky texture selection by map.
+- **Tests:** Sky column index for angles; sky planes are drawn as columns; real-map hash with sky in view.
+- **Done when:** Outdoor areas of MAP01 show a sky that rotates with view yaw but not position.
+- **Original refs:** `r_sky.c` (`R_InitSkyMap`, `skyflatnum`), `r_plane.c` (sky branch in `R_DrawPlanes`), `r_segs.c` (sky hack).
+- **Size:** S
+
+---
+
+## Phase 8: Sprites
+
+### Lesson 29: Sprite lumps, frames & rotations
+- **Goal:** Index every sprite into frames and 8 rotations, and pick the right image for a viewing angle.
+- **Concepts:** Sprite naming `NNNNFR` (4-char name, frame letter, rotation 0–8), with optional mirrored pairs (`TROOA2A8`); rotation 0 = all angles; `spritedef → spriteframe → lump + flip`; choosing a rotation from (viewer → thing angle − thing facing).
+- **You'll build:** `src/core/render/sprites.ts` (`initSprites(spriteNames)`, `getSpriteFrame`, `pickRotation`) and a sprite browser debug view.
+- **Tests:** Name parsing including mirrored pairs; rotation selection for 8 directions; real WAD: known sprites have complete rotation sets.
+- **Done when:** The sprite browser shows any sprite's frames and rotations, with flips applied.
+- **Original refs:** `r_things.c` (`R_InitSprites`, `R_InstallSpriteLump`, `sprnames`), `info.c` (`sprnames` list).
+- **Size:** S
+
+### Lesson 30: Projecting things into vissprites
+- **Goal:** Place map things in the 3D view as correctly scaled sprites sorted by distance.
+- **Concepts:** Transform the thing into view space (`tx`, `tz`); reject if behind or too close; scale = projection / `tz`; screen x range from patch offsets; `vissprite_t`; sorting far → near; `R_DrawMaskedColumn` skipping transparent posts; things collected per sector during the BSP walk (`R_AddSprites`).
+- **You'll build:** `projectSprite`, `addSprites` and `sortVisSprites` in `sprites.ts`; basic `drawVisSprite` (no wall clipping yet); static map things temporarily get their spawn sprite.
+- **Tests:** Projection maths at known positions; sort order; masked column drawing over a synthetic background.
+- **Done when:** Barrels, lamps and monsters appear in MAP01 at the right size and position (they may draw through walls, which is fixed next).
+- **Original refs:** `r_things.c` (`R_ProjectSprite`, `R_AddSprites`, `R_SortVisSprites`, `R_DrawVisSprite`, `R_DrawMaskedColumn`).
+- **Size:** M
+
+### Lesson 31: Clipping sprites & masked mid-textures
+- **Goal:** Make sprites correctly hidden by nearer walls, and draw see-through middle textures (grates, fences).
+- **Concepts:** `drawseg_t` records each wall's screen span, scale range and silhouette; per sprite, build `clipbot[]`/`cliptop[]` from nearer drawsegs; masked mid-textures are deferred and drawn interleaved with sprites (`R_RenderMaskedSegRange`); the final `R_DrawMasked` pass.
+- **You'll build:** A `drawsegs` array recorded in `storeWallRange`; `drawSprite` with clipping; masked-segment rendering; `drawMasked`.
+- **Tests:** Synthetic: a sprite behind a wall is clipped exactly; a sprite in front is not; masked mid-texture transparency; real-map hash with sprites and walls.
+- **Done when:** Sprites never draw through walls, and fences and grates render with transparency.
+- **Original refs:** `r_things.c` (`R_DrawSprite`, `R_DrawMasked`), `r_segs.c` (`R_RenderMaskedSegRange`, `drawsegs`, silhouettes).
+- **Size:** M
+
+---
+
+## Phase 9: Moving through the world
+
+### Lesson 32: Blockmap collision
+- **Goal:** Stop the player walking through walls using box-vs-line tests over the blockmap.
+- **Concepts:** The player as a square bounding box (radius 16); `P_CheckPosition` → blockmap iteration → `PIT_CheckLine` (box/line overlap with `P_BoxOnLineSide`); `validcount` to avoid re-testing lines; blocking flags; `tmfloorz`/`tmceilingz`/`tmdropoffz` gathered from line openings (`P_LineOpening`).
+- **You'll build:** `src/core/sim/map.ts` (`checkPosition`, `tryMove`, `lineOpening`, `boxOnLineSide`) and `src/core/sim/blockIter.ts` (`blockLinesIterator`).
+- **Tests:** Synthetic: box vs line in all orientations; blocked by a one-sided line; passing through an open two-sided line; `validcount` prevents duplicate checks.
+- **Done when:** In 3D, you can't walk through walls (you stop dead; sliding is next).
+- **Original refs:** `p_map.c` (`P_CheckPosition`, `P_TryMove`, `PIT_CheckLine`), `p_maputl.c` (`P_BoxOnLineSide`, `P_LineOpening`, `P_BlockLinesIterator`).
+- **Size:** M
+
+### Lesson 33: Wall sliding
+- **Goal:** Slide smoothly along walls instead of stopping dead.
+- **Concepts:** On a blocked move, find the closest blocking line via path traversal from the box's leading corners; project the remaining movement onto the wall (`P_HitSlideLine`); retry; the original's "stairstep" fallback and its quirks (for example why corners sometimes feel sticky).
+- **You'll build:** `slideMove` in `src/core/sim/map.ts` (with a minimal local trace; full intercepts arrive in Lesson 41, so we use a simplified version here and replace it then).
+- **Tests:** Synthetic: diagonal movement into an axis-aligned wall slides along it; corner cases don't tunnel; deterministic sequence regression.
+- **Done when:** Running diagonally into walls slides along them like the original.
+- **Original refs:** `p_map.c` (`P_SlideMove`, `P_HitSlideLine`, `PTR_SlideTraverse`).
+- **Size:** M
+
+### Lesson 34: Heights: steps, drops, gravity & view bob
+- **Goal:** Climb steps up to 24 units, fall off ledges with gravity, and see a bobbing view at eye height.
+- **Concepts:** Step-up limit (24 units) and too-small openings (player height 56); dropoffs; `P_ZMovement` (gravity, landing, ceiling hits); `viewheight` 41 units; `P_CalcHeight` view bob from momentum; smooth step-up (`deltaviewheight`).
+- **You'll build:** `zMovement` in `src/core/sim/mobjMove.ts` and `calcHeight` in `player.ts`; the renderer uses the player's `viewz`.
+- **Tests:** Step heights 24 (pass) and 25 (block); fall speed per tic; bob amplitude bounds; deterministic regression of walking down stairs.
+- **Done when:** You can walk all of MAP01's stairs and ledges, with a convincing bob.
+- **Original refs:** `p_mobj.c` (`P_ZMovement`), `p_user.c` (`P_CalcHeight`), `p_map.c` (step logic in `P_TryMove`).
+- **Size:** M
+
+---
+
+## Phase 10: Things that think
+
+### Lesson 35: Thinkers & mobjs
+- **Goal:** A thinker list that runs every tic, and map things spawned as real `Mobj`s.
+- **Concepts:** The thinker list (a linked list of objects with a `think()`), which works like a list of reducers run every tic; `mobj_t` (position, momentum, flags, sector links, blockmap links); spawning from THINGS with skill and multiplayer flag filtering; linking into sector thing lists and blockmap (`P_SetThingPosition`); converting the player to a mobj.
+- **You'll build:** `src/core/sim/thinkers.ts` (`ThinkerList`: add, remove via deferred unlink, run), `src/core/sim/Mobj.ts` and `src/core/sim/spawn.ts` (`spawnMapThing`, `spawnMobj`, `setThingPosition`, `unsetThingPosition`).
+- **Tests:** Thinker add, remove and iterate safety (removal during iteration); skill filtering; blockmap and sector linking; thing counts per skill on a real map.
+- **Done when:** All map things exist as mobjs, the renderer draws them via sector lists, and the player is a mobj.
+- **Original refs:** `p_tick.c` (`P_RunThinkers`, `P_AddThinker`, `P_RemoveThinker`), `p_mobj.c` (`P_SpawnMobj`, `P_SpawnMapThing`), `p_maputl.c` (`P_SetThingPosition`).
+- **Size:** M
+
+### Lesson 36: The state machine: states & mobjinfo
+- **Goal:** Drive every thing's animation and behaviour from the data-driven `states` and `mobjinfo` tables.
+- **Concepts:** `state_t` = (sprite, frame, tics, action, nextstate), so everything is a state machine; `mobjinfo_t` (spawn, see, pain, death states, speed, radius, health, flags); action functions as function pointers (`A_*`); `P_SetMobjState` loops through zero-tic states; full-bright frames (`FF_FULLBRIGHT`). Porting the tables (GPL, attributed).
+- **You'll build:** `src/core/sim/info/states.ts`, `mobjinfo.ts` and `sprnames.ts` (ported tables, with actions referenced by name and resolved via a registry); `setMobjState`; the mobj thinker decrements tics.
+- **Tests:** Table integrity (every `nextstate` is valid; every action name is registered or stubbed); state cycling for a known animation; full-bright flag passes through to the renderer.
+- **Done when:** Map things animate in place (torches flicker, monsters idle).
+- **Original refs:** `info.c`/`info.h`, `p_mobj.c` (`P_SetMobjState`, `P_MobjThinker`).
+- **Size:** M
+
+### Lesson 37: Using lines & doors
+- **Goal:** Press use to open doors, which animate open, wait and close.
+- **Concepts:** The use trace (`P_UseLines`: 64-unit line in front of the player); line specials (numbers → behaviour); sector tags; door thinkers (`vldoor_t`: raise, wait 150 tics, lower; blocked by things); `T_MovePlane` as the shared floor and ceiling mover; finding the lowest neighbouring ceiling.
+- **You'll build:** `src/core/sim/specials/use.ts`, `doors.ts` and `movePlane.ts`, plus a `sectorUtils.ts` (`findLowestCeilingSurrounding` etc.). A minimal trace is used until Lesson 41.
+- **Tests:** Synthetic door sector opens to its target height and closes after the wait; blocked doors reverse; tagged remote doors.
+- **Done when:** Doors in MAP01 open and close with use.
+- **Original refs:** `p_map.c` (`P_UseLines`, `PTR_UseTraverse`), `p_doors.c` (`EV_DoDoor`, `EV_VerticalDoor`, `T_VerticalDoor`), `p_floor.c` (`T_MovePlane`), `p_spec.c` (`P_Find*Surrounding`).
+- **Size:** M
+
+### Lesson 38: Lifts, floors, crushers, switches & walk-over triggers
+- **Goal:** Make lifts, moving floors, crushers and switches work, triggered by use or by walking over lines.
+- **Concepts:** Platforms (`plat_t`: down, wait, up); floor movers; crushing ceilings and `P_ChangeSector` (squishing things); switch textures (`SW1`/`SW2` swaps, buttons that revert); walk-over (`W1`/`WR`) triggers via line crossing in `P_TryMove`; once vs repeatable specials.
+- **You'll build:** `specials/plats.ts`, `floors.ts`, `ceilings.ts`, `switches.ts` and `crossing.ts` (`crossSpecialLine` dispatch); `changeSector`.
+- **Tests:** Synthetic lift cycle timing; switch texture swap and revert; walk-over trigger fires once (`W1`) and repeats (`WR`); a crusher damages things.
+- **Done when:** MAP01's lifts and switches work.
+- **Original refs:** `p_plats.c`, `p_floor.c`, `p_ceilng.c`, `p_switch.c` (`P_ChangeSwitchTexture`), `p_spec.c` (`P_CrossSpecialLine`, `P_UseSpecialLine`), `p_map.c` (`P_ChangeSector`).
+- **Size:** M
+
+### Lesson 39: Animated textures, damaging floors, secrets & light effects
+- **Goal:** Make the world feel alive: animated walls and flats, flickering lights, damaging floors and secret tracking.
+- **Concepts:** The animation table (`animdefs`: first/last texture ranges cycling every 8 tics); scrolling walls (special 48); sector specials (light flicker, strobe, glow; damage floors 5/10/20%; secret sectors); `P_SpawnSpecials` at level start; `P_UpdateSpecials` per tic.
+- **You'll build:** `specials/animations.ts`, `lights.ts` and `sectorSpecials.ts`.
+- **Tests:** Animation frame cycling by tic; light thinker sequences (seeded with `P_Random`, so deterministic); damage applied on the correct tics; secret counting.
+- **Done when:** Nukage animates and hurts, lights flicker, and secrets are counted.
+- **Original refs:** `p_spec.c` (`P_InitPicAnims`, `P_UpdateSpecials`, `P_SpawnSpecials`, `P_PlayerInSpecialSector`), `p_lights.c` (`T_LightFlash`, `T_StrobeFlash`, `T_Glow`, `T_FireFlicker`).
+- **Size:** M
+
+### Lesson 40: Items, pickups & player stats
+- **Goal:** Pick up health, armour, ammo, keys and weapons, tracked in player state.
+- **Concepts:** `MF_SPECIAL` things; touching via `PIT_CheckThing` in movement; `P_TouchSpecialThing` dispatch by sprite; player state (health, armour type and points, ammo and max ammo, weapons owned, cards); pickup palette flash (`bonuscount`); keys and locked doors.
+- **You'll build:** `src/core/sim/interaction.ts` (`touchSpecialThing`), the player stats model, `PIT_CheckThing` in `checkPosition`, and locked-door checks in `doors.ts`.
+- **Tests:** Each pickup category; caps (200 health with a soulsphere, ammo max); a locked door refuses without the key; the bonus flash palette is selected.
+- **Done when:** You can walk over items to collect them and open key doors.
+- **Original refs:** `p_inter.c` (`P_TouchSpecialThing`, `P_GiveAmmo`, `P_GiveWeapon`, `P_GiveBody`, `P_GiveArmor`, `P_GiveCard`), `p_map.c` (`PIT_CheckThing`), `p_doors.c` (lock checks).
+- **Size:** M
+
+---
+
+## Phase 11: Combat
+
+### Lesson 41: Path traversal & intercepts
+- **Goal:** Trace a line through the blockmap and get every line and thing it crosses, sorted by distance.
+- **Concepts:** Walking a grid with a DDA (like Wolfenstein raycasting, but over blocks); `divline_t`; computing intercept fractions (`P_InterceptVector`); collect, sort and call back (`P_TraverseIntercepts`), with early stop; this one tool powers hitscan, use, sliding and autoaim. Replace the earlier minimal traces.
+- **You'll build:** `src/core/sim/pathTraverse.ts` (`pathTraverse(x1, y1, x2, y2, flags, cb)`), with `use` and `slideMove` refactored onto it.
+- **Tests:** Synthetic: traversal order and fractions; block-boundary edge cases (traces exactly along grid lines); earlier use and slide tests still pass.
+- **Done when:** All traces use `pathTraverse` and previous behaviour is unchanged (regression hashes match).
+- **Original refs:** `p_maputl.c` (`P_PathTraverse`, `P_InterceptVector`, `P_TraverseIntercepts`, `PIT_AddLineIntercepts`, `PIT_AddThingIntercepts`).
+- **Size:** M
+
+### Lesson 42: Player weapons I: psprites & hitscan
+- **Goal:** Hold, switch and fire hitscan weapons (fist, pistol, shotgun), with a weapon sprite on screen.
+- **Concepts:** Player sprites (`pspdef_t`: weapon and flash layers) running their own states; `A_WeaponReady`/`A_Lower`/`A_Raise`/`A_ReFire`; weapon bob; `P_AimLineAttack` (vertical autoaim) + `P_LineAttack` (the hitscan trace) → puffs and blood; spread via `P_Random`; muzzle flash `extralight`.
+- **You'll build:** `src/core/sim/pspr.ts`, `src/core/sim/weapons.ts` (action functions) and `src/core/sim/attack.ts` (`aimLineAttack`, `lineAttack`); `drawPlayerSprites` in the renderer.
+- **Tests:** Weapon raise and lower state timing; hitscan hits the expected thing or wall on a synthetic map; deterministic spread with a fixed RNG index.
+- **Done when:** You can shoot walls (puffs) and barrels or monsters (they take damage; death is in Lesson 47).
+- **Original refs:** `p_pspr.c` (all `A_*` weapon actions, `P_SetPsprite`, `P_MovePsprites`), `p_map.c` (`P_AimLineAttack`, `P_LineAttack`, `PTR_ShootTraverse`), `r_things.c` (`R_DrawPSprite`).
+- **Size:** M
+
+### Lesson 43: Player weapons II: projectiles, splash & melee
+- **Goal:** Fire rockets and plasma that fly, collide and explode with splash damage.
+- **Concepts:** Missiles as mobjs with `MF_MISSILE`; `P_SpawnPlayerMissile` (autoaim slope); missile collision in `P_XYMovement` → `P_ExplodeMissile`; `P_RadiusAttack` (blockmap thing iteration, distance falloff, sight check); melee (fist and chainsaw range); barrels chain-exploding.
+- **You'll build:** `src/core/sim/missiles.ts`, `radiusAttack` in `attack.ts`, `blockThingsIterator`, and the remaining weapon actions.
+- **Tests:** Missile travel per tic; impact on a wall and on a thing; splash damage falloff; a barrel chain reaction on a synthetic map.
+- **Done when:** All player weapons work.
+- **Original refs:** `p_mobj.c` (`P_SpawnMissile`, `P_SpawnPlayerMissile`, `P_ExplodeMissile`), `p_map.c` (`P_RadiusAttack`, `PIT_RadiusAttack`), `p_maputl.c` (`P_BlockThingsIterator`).
+- **Size:** M
+
+### Lesson 44: Line of sight
+- **Goal:** Decide whether one thing can see another, quickly and exactly.
+- **Concepts:** REJECT as an early-out; `P_CheckSight` walking the BSP (not the blockmap) between two points; checking each crossed two-sided line's opening against top and bottom sight slopes; `validcount` again; why this is separate from hitscan.
+- **You'll build:** `src/core/sim/sight.ts` (`checkSight(a, b)`, `crossBSPNode`, `crossSubsector`).
+- **Tests:** Synthetic: wall blocks sight; a window allows it; a raised floor blocks low sight; REJECT bit early-out; symmetry sanity checks.
+- **Done when:** A debug overlay can colour every monster on MAP01 by whether it sees the player.
+- **Original refs:** `p_sight.c` (`P_CheckSight`, `P_CrossBSPNode`, `P_CrossSubsector`, `P_DivlineSide`).
+- **Size:** S
+
+### Lesson 45: Monster AI I: look, wake & chase
+- **Goal:** Monsters notice the player (by sight or sound) and chase them around obstacles.
+- **Concepts:** `A_Look` (sight cone, `P_LookForPlayers`, ambush flag); sound propagation through sectors (`P_NoiseAlert`, `P_RecursiveSound`, sound-blocking lines); `A_Chase`: 8-direction movement (`movedir`), `P_NewChaseDir` (pick a direction toward the target with fallbacks), `P_Move`/`P_TryWalk`, `movecount`; reaction time; why monsters "feel" alive with such a simple algorithm.
+- **You'll build:** `src/core/sim/enemy.ts` (`look`, `chase`, `newChaseDir`, `move`, `noiseAlert`).
+- **Tests:** Synthetic: a monster with line of sight wakes; noise wakes monsters in connected sectors but not past sound-blockers; chase direction selection toward the target; deterministic path regression.
+- **Done when:** Firing in MAP01 wakes monsters, which then chase you around corners.
+- **Original refs:** `p_enemy.c` (`A_Look`, `A_Chase`, `P_NewChaseDir`, `P_Move`, `P_TryWalk`, `P_LookForPlayers`, `P_NoiseAlert`, `P_RecursiveSound`).
+- **Size:** M
+
+### Lesson 46: Monster AI II: attacks, pain, death & infighting
+- **Goal:** Monsters attack (melee, hitscan, projectile), flinch in pain, die and fight each other.
+- **Concepts:** `P_CheckMissileRange` and `P_CheckMeleeRange`; attack actions (`A_PosAttack`, `A_TroopAttack`, `A_FaceTarget`…); pain chance (`P_Random < painchance`); death and xdeath (gib) states, corpses (`MF_CORPSE`), dropped items; infighting by switching `target` on damage; special deaths that trigger map events (`A_BossDeath`).
+- **You'll build:** Attack actions in `enemy.ts`; pain and death state transitions; `killMobj` in `interaction.ts`.
+- **Tests:** Range-check maths; attack action outcomes with a fixed RNG; death state and item drop; an infighting target switch.
+- **Done when:** Combat in MAP01 plays like the original: monsters shoot back, flinch, die and infight.
+- **Original refs:** `p_enemy.c` (`A_*Attack`, `A_FaceTarget`, `A_Pain`, `A_Fall`, `A_BossDeath`, `P_CheckMissileRange`, `P_CheckMeleeRange`), `p_inter.c` (`P_KillMobj`).
+- **Size:** M
+
+### Lesson 47: Damage, player death & restart
+- **Goal:** The player takes damage through armour, can die and respawns at the level start.
+- **Concepts:** `P_DamageMobj` (armour absorption ratios, thrust from damage, pain, retarget); player damage palette (`damagecount`); `P_DeathThink` (camera drops, faces the killer); `G_DoReborn` and level restart; god mode as a debug cheat.
+- **You'll build:** Full `damageMobj` in `interaction.ts`, `deathThink` in `player.ts`, and reborn in `Game.ts`.
+- **Tests:** Damage with green and blue armour; thrust direction and magnitude; death → restart flow; damage palette selection.
+- **Done when:** You can die in MAP01, see the death view and restart.
+- **Original refs:** `p_inter.c` (`P_DamageMobj`), `p_user.c` (`P_DeathThink`, `P_PlayerThink`), `g_game.c` (`G_DoReborn`, `G_PlayerReborn`).
+- **Size:** S
+
+### Lesson 48: Level flow & skill
+- **Goal:** Exit a level, carry inventory to the next and support all five skill levels.
+- **Concepts:** Exit specials (normal and secret); `G_ExitLevel` → `G_DoCompleted` → next map; persistent vs reset player state; skill effects (damage and ammo multipliers, fast monsters, respawn on Nightmare); the `gamestate` machine (`GS_LEVEL`, `GS_INTERMISSION`, `GS_FINALE`); map order for episodic vs MAPxx WADs.
+- **You'll build:** A `gamestate` machine in `Game.ts` (`initNew(skill, map)`, `exitLevel`, `worldDone`) and skill tables.
+- **Tests:** Exit → next map name for both naming schemes; inventory persistence rules; skill-dependent spawning and damage.
+- **Done when:** You can play from MAP01 into MAP02 (intermission screen comes in Lesson 52; a placeholder is fine).
+- **Original refs:** `g_game.c` (`G_InitNew`, `G_DoLoadLevel`, `G_ExitLevel`, `G_SecretExitLevel`, `G_DoCompleted`, `G_WorldDone`), `p_setup.c`.
+- **Size:** M
+
+---
+
+## Phase 12: UI, audio & polish
+
+### Lesson 49: Fonts & HUD messages
+- **Goal:** Draw text with the WAD's font and show pickup and status messages.
+- **Concepts:** Fonts as patch lumps per character (`STCFN033`…); text widgets; message timeouts in tics; the original's uppercase-only font; centring.
+- **You'll build:** `src/core/ui/font.ts` (`loadFont`, `drawText`, `textWidth`) and `src/core/ui/hud.ts` (message line, map title on the automap).
+- **Tests:** Text width maths; character mapping; message expiry timing; hash of rendered text.
+- **Done when:** Picking up an item shows a message that fades after the original duration.
+- **Original refs:** `hu_stuff.c` (`HU_Init`, `HU_Ticker`, `HU_Drawer`), `hu_lib.c`.
+- **Size:** S
+
+### Lesson 50: The status bar
+- **Goal:** A working status bar: ammo, health, armour, arms, keys and face.
+- **Concepts:** The `STBAR` background patch; big and small number widgets; key icons; the face state machine (look direction, pain, grin, ouch) driven by player state and `M_Random`; drawing only what changed (and why we don't need to).
+- **You'll build:** `src/core/ui/statusbar.ts` (`stTicker`, `stDrawer`); the 3D view height is reduced to 168.
+- **Tests:** Number widget rendering; face state transitions for damage directions; hash of the status bar with known player stats.
+- **Done when:** The status bar reflects live player state during play.
+- **Original refs:** `st_stuff.c` (`ST_Ticker`, `ST_Drawer`, `ST_updateFaceWidget`), `st_lib.c`.
+- **Size:** M
+
+### Lesson 51: The menu system
+- **Goal:** A navigable main menu: new game, skill select, options (sensitivity, sizes) and quit-to-title.
+- **Concepts:** Menu definitions as data (items, routines, previous menu); the `M_Responder` input-handling chain (menu → HUD → automap → game); the skull cursor animation; title screen and attract-mode basics.
+- **You'll build:** `src/core/ui/menu.ts` (menu tree, responder, drawer), a responder chain in `Game.ts`, and a title state.
+- **Tests:** Menu navigation state transitions; responder priority (the menu eats input); New Game → skill → level start flow.
+- **Done when:** The game boots to a title screen, and you can start a new game at any skill from the menu.
+- **Original refs:** `m_menu.c` (`M_Responder`, `M_Drawer`, `M_Ticker`, menu tables), `d_main.c` (`D_PageTicker`, `D_AdvanceDemo`).
+- **Size:** M
+
+### Lesson 52: Screen melt, intermission & finale
+- **Goal:** The melt wipe between screens, an intermission stats screen and end-of-episode text.
+- **Concepts:** The melt: per-column random start offsets (`M_Random`), columns sliding down at accelerating speed, needing two framebuffers; intermission counting animation (kills, items, secrets, time); finale text crawl on a flat background.
+- **You'll build:** `src/core/ui/wipe.ts`, `src/core/ui/intermission.ts` and `src/core/ui/finale.ts`, wired into the `gamestate` machine.
+- **Tests:** Wipe column offsets are deterministic for a given `M_Random` index; wipe completes in the expected tics; intermission count timing; finale text pacing.
+- **Done when:** Starting a level melts the screen, and finishing a level shows stats before the next one.
+- **Original refs:** `f_wipe.c` (`wipe_initMelt`, `wipe_doMelt`), `wi_stuff.c` (`WI_Ticker`, `WI_Drawer`), `f_finale.c`.
+- **Size:** M
+
+### Lesson 53: Sound effects
+- **Goal:** Decode DMX sound lumps and play them through WebAudio when the sim emits sound events.
+- **Concepts:** DMX format (`DS*` lumps: format 3, sample rate, sample count, 8-bit unsigned PCM with padding); the sound table (`sfxinfo`); core emits *events* (`{sfx, origin}`) and never plays audio itself; WebAudio `AudioBuffer` creation and resampling; the browser autoplay unlock.
+- **You'll build:** `src/core/audio/dmx.ts` (decoder), `src/core/audio/sounds.ts` (sfx table, event queue) and `src/platform/browser/audio.ts` (WebAudio player).
+- **Tests:** Decoder on a synthetic DMX lump; sfx name → lump mapping; the sim emits the expected sound events for a pistol shot; Playwright: the audio context unlocks on first input.
+- **Done when:** Doors, weapons and pickups make sounds.
+- **Original refs:** `s_sound.c` (`S_StartSound`), `sounds.c`/`sounds.h` (`S_sfx`), `i_sound.c`.
+- **Size:** M
+
+### Lesson 54: Positional sound & channels
+- **Goal:** Sounds pan and attenuate by position, with limited channels and priority.
+- **Concepts:** `S_AdjustSoundParams`: distance attenuation (`S_CLOSE_DIST`, `S_CLIPPING_DIST`) and stereo separation from angle; 8 channels with priority-based stealing; origin-tracked sounds updating as things move; one sound per origin (a monster's new sound cuts its old one).
+- **You'll build:** A channel manager in `src/core/audio/channels.ts` (pure logic: volume and separation per channel per tic); the platform applies them via `GainNode`/`StereoPannerNode`.
+- **Tests:** Attenuation and separation values for known positions; channel stealing by priority; origin replacement.
+- **Done when:** A monster to your left is heard on the left, quieter when far away.
+- **Original refs:** `s_sound.c` (`S_AdjustSoundParams`, `S_getChannel`, `S_UpdateSounds`, `S_StopSound`).
+- **Size:** S
+
+### Lesson 55: MUS music: parsing & sequencing
+- **Goal:** Parse MUS lumps into timed note events and play them with a simple WebAudio synth.
+- **Concepts:** MUS (a compact MIDI-like format: header, event types, delta times at 140 Hz, channel 15 = percussion); how MUS maps to MIDI; a sequencer scheduling against `AudioContext.currentTime` (look-ahead scheduling); a simple oscillator and envelope synth as a stand-in instrument; level → music lump mapping.
+- **You'll build:** `src/core/audio/mus.ts` (parser → event list with absolute times), `src/platform/browser/sequencer.ts` and `src/platform/browser/simpleSynth.ts`.
+- **Tests:** Parser on synthetic MUS data for all event types; delta-time decoding; real-WAD MUS lumps parse without error; tempo maths.
+- **Done when:** Each level plays its music (with a basic synth timbre).
+- **Original refs:** `s_sound.c` (`S_ChangeMusic`), `sounds.c` (`S_music`), the MUS format spec.
+- **Size:** M
+
+### Lesson 56 *(stretch)*: OPL2 FM synthesis with GENMIDI
+- **Goal:** Replace the simple synth with FM synthesis using the WAD's GENMIDI instrument bank.
+- **Concepts:** FM synthesis basics (carrier and modulator operators, envelopes, feedback); the `GENMIDI` lump (`#OPL_II#` header, 175 instruments, 2 voices each); voice allocation across 9 OPL channels; implementing a simplified OPL2 operator in an `AudioWorklet`.
+- **You'll build:** `src/core/audio/genmidi.ts` (parser) and `src/platform/browser/opl/` (worklet-based FM voice and allocator).
+- **Tests:** GENMIDI parsing; envelope stage maths; voice-allocation stealing rules.
+- **Done when:** Music sounds recognisably like period-correct FM music.
+- **Original refs:** `GENMIDI` lump format, DMX/OPL documentation (the original used a closed-source sound library, so this lesson works from the format specs).
+- **Size:** M (it may split into 56a and 56b)
+
+---
+
+## Phase 13: Capstone & hand-off
+
+### Lesson 57: Demo playback: the determinism test
+- **Goal:** Play back the WAD's recorded demos in sync, proving the sim is faithful.
+- **Concepts:** Demo format (v1.9 header: version, skill, episode, map, flags, players; 4-byte ticcmds; `0x80` terminator); `G_ReadDemoTiccmd` (the low byte of `angleturn` is dropped, a VANILLA QUIRK); how desyncs happen (one wrong `P_Random` call, one rounding difference) and how to debug them: per-tic state hashes, bisecting to the first divergent tic, and diffing mobj state; attract-mode demo loop.
+- **You'll build:** `src/core/game/demo.ts` (parse and play back), a per-tic sim state hash, a demo debug tool (`tools/demo-trace.ts` printing per-tic player position and RNG index), and attract mode on the title screen.
+- **Tests:** Demo header parsing; ticcmd decoding; end-of-demo state regression (final player position, kills and RNG index). The goal is the demo running to completion; full sync is the stretch.
+- **Done when:** DEMO1 from the reference WAD plays through, the desync tools exist, and any desyncs found are documented with a root cause or fixed.
+- **Original refs:** `g_game.c` (`G_DoPlayDemo`, `G_ReadDemoTiccmd`, `G_CheckDemoStatus`), `d_main.c` (`D_AdvanceDemo`).
+- **Size:** M (desync hunting may spawn follow-up lessons)
+
+### Lesson 58: Headless runner: hand-off to the MCP phase
+- **Goal:** Run the full game headless in Node with a `step(ticcmds) → observation` API and PNG screenshots.
+- **Concepts:** Why our architecture makes this trivial (core never touched the DOM); a session API (`createSession({wad, map, skill})`, `step(cmds, n)`, `observe()`, `screenshot()`); observations (framebuffer, player stats, position, visible things, game state); encoding a framebuffer to PNG in Node; snapshot and restore of sim state for agent exploration; what the MCP server will add next.
+- **You'll build:** `src/platform/node/Session.ts`, `src/platform/node/png.ts` and `tools/headless-demo.ts` (runs N tics with scripted ticcmds and saves PNGs).
+- **Tests:** Headless session determinism (same inputs → same framebuffer hash as the browser); screenshot PNG validity; snapshot and restore round-trip.
+- **Done when:** `npx tsx tools/headless-demo.ts` produces screenshots identical to the browser for the same inputs, ready for the MCP server.
+- **Original refs:** `d_main.c` (`D_DoomMain` init order), `g_game.c` (`G_Ticker`); no direct original equivalent.
+- **Size:** M
+
+---
+
+## After the curriculum
+
+The **MCP server** phase (separate plan): wrap `Session` in an MCP server whose tools are `new_game`, `step`, `observe`, `screenshot` and `snapshot`/`restore`, with observations suited to agents (text summaries alongside images).

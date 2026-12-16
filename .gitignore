@@ -37,3 +37,9 @@ test-results/
 playwright-report/
 playwright/.cache/
 .playwright-mcp/
+
+# WAD files (user-supplied game data — never commit)
+wads/*
+!wads/README.md
+*.wad
+*.WAD

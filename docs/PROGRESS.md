@@ -1,0 +1,78 @@
+# Progress
+
+> Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
+
+**Current lesson:** 00
+**Status:** not started
+
+Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
+
+| # | Lesson | Status | Branch | Completed | Quiz |
+|---|---|---|---|---|---|
+| 00 | Tooling & project skeleton | todo | | | |
+| 01 | The big picture | todo | | | |
+| 02 | Reading binary data in JS | todo | | | |
+| 03 | WAD header & directory | todo | | | |
+| 04 | Markers, namespaces & the `wad-info` CLI | todo | | | |
+| 05 | 16.16 fixed-point numbers | todo | | | |
+| 06 | Binary angles (BAM) & trig tables | todo | | | |
+| 07 | The deterministic RNG table | todo | | | |
+| 08 | Geometry lumps: vertexes, linedefs, sidedefs, sectors | todo | | | |
+| 09 | BSP lumps: segs, subsectors, nodes (+ things) | todo | | | |
+| 10 | BLOCKMAP & REJECT | todo | | | |
+| 11 | The browser shell & framebuffer | todo | | | |
+| 12 | PLAYPAL & COLORMAP | todo | | | |
+| 13 | The automap | todo | | | |
+| 14 | The game loop & ticcmds | todo | | | |
+| 15 | A player that moves (on the automap) | todo | | | |
+| 16 | BSP theory & point-on-side | todo | | | |
+| 17 | Front-to-back traversal & bbox culling | todo | | | |
+| 18 | Projection: angles to screen columns | todo | | | |
+| 19 | Segs to screen columns: first walls | todo | | | |
+| 20 | Occlusion with solid segs | todo | | | |
+| 21 | Wall heights & perspective | todo | | | |
+| 22 | Two-sided lines: portals, uppers & lowers | todo | | | |
+| 23 | Patches & composite textures | todo | | | |
+| 24 | Textured walls | todo | | | |
+| 25 | Lighting | todo | | | |
+| 26 | Visplanes | todo | | | |
+| 27 | Drawing flats with spans | todo | | | |
+| 28 | The sky | todo | | | |
+| 29 | Sprite lumps, frames & rotations | todo | | | |
+| 30 | Projecting things into vissprites | todo | | | |
+| 31 | Clipping sprites & masked mid-textures | todo | | | |
+| 32 | Blockmap collision | todo | | | |
+| 33 | Wall sliding | todo | | | |
+| 34 | Heights: steps, drops, gravity & view bob | todo | | | |
+| 35 | Thinkers & mobjs | todo | | | |
+| 36 | The state machine: states & mobjinfo | todo | | | |
+| 37 | Using lines & doors | todo | | | |
+| 38 | Lifts, floors, crushers, switches & walk-over triggers | todo | | | |
+| 39 | Animated textures, damaging floors, secrets & light effects | todo | | | |
+| 40 | Items, pickups & player stats | todo | | | |
+| 41 | Path traversal & intercepts | todo | | | |
+| 42 | Player weapons I: psprites & hitscan | todo | | | |
+| 43 | Player weapons II: projectiles, splash & melee | todo | | | |
+| 44 | Line of sight | todo | | | |
+| 45 | Monster AI I: look, wake & chase | todo | | | |
+| 46 | Monster AI II: attacks, pain, death & infighting | todo | | | |
+| 47 | Damage, player death & restart | todo | | | |
+| 48 | Level flow & skill | todo | | | |
+| 49 | Fonts & HUD messages | todo | | | |
+| 50 | The status bar | todo | | | |
+| 51 | The menu system | todo | | | |
+| 52 | Screen melt, intermission & finale | todo | | | |
+| 53 | Sound effects | todo | | | |
+| 54 | Positional sound & channels | todo | | | |
+| 55 | MUS music: parsing & sequencing | todo | | | |
+| 56 | OPL2 FM synthesis with GENMIDI *(stretch)* | todo | | | |
+| 57 | Demo playback: the determinism test | todo | | | |
+| 58 | Headless runner: hand-off to the MCP phase | todo | | | |
+
+## Quiz log
+
+<!-- /quiz appends entries here: date, lesson, score, weak spots to revisit -->
+
+## Notes
+
+<!-- Curriculum changes (splits, reorders) and other decisions made during the course -->

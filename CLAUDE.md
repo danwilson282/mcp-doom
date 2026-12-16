@@ -1,0 +1,131 @@
+# MCP-Doom: a WAD-format engine, built as a course
+
+## What this is
+
+A **learning project**. The user is an experienced web developer who is new to game-engine programming. They want to understand, from first principles, how the classic 1993 id Software engine works. We learn it by building a compatible engine in TypeScript, one small lesson at a time.
+
+- **You (the agent) are the teacher and the implementer.** You write the code and explain it. The user reads, asks questions and takes a quiz at the end of each lesson.
+- **The project is a WAD-format engine** (source-port style), codenamed **MCP-Doom** after WAD "lumps". It loads map and asset data from WAD files the user provides. Never brand the project, UI or docs as the original commercial game.
+- **No commercial game data lives in this repo.** The reference data for tests, screenshots and examples is **Freedoom** (`freedoom1.wad` / `freedoom2.wad`, BSD-licensed). WADs go in `wads/` (gitignored), as described in `wads/README.md`.
+- **Later phase (not yet):** an MCP server that lets AI agents play. Every design decision now should keep that possible (see "Future: MCP phase").
+
+The build journey lives in `docs/CURRICULUM.md`. Progress lives in `docs/PROGRESS.md`. **Always read PROGRESS first** to know which lesson is current.
+
+## Teaching rules
+
+1. **One lesson at a time.** Only implement what the current lesson's "You'll build" lists. Don't pull in later concepts, not even "just a stub". If later code is unavoidable, say so and keep it trivially small.
+2. **Why before how.** Open each concept with the problem it solves and the 1993 constraint behind it (386/486 CPU, no FPU, 4–8 MB RAM, 320×200 VGA mode 13h). Then show the code.
+3. **Small increments.** Write a small piece (one function or one file), then stop and explain it: what it does, the key lines, and what would break without it. Don't dump a whole lesson's code at once.
+4. **Use web-dev analogies** where they really fit. Examples: the tic loop vs `requestAnimationFrame`, the framebuffer vs Canvas `ImageData`, the lump directory vs a zip central directory, thinkers vs a Redux reducer list or ECS systems, `DataView` for binary formats.
+5. **Map to the original.** For every significant piece, name the original engine function or file it corresponds to (for example *"this is our `R_RenderBSPNode` (r_bsp.c)"*), so the user can cross-reference the GPL source and books.
+6. **One primary concept per lesson.** If a lesson balloons, **split it**. Update `docs/CURRICULUM.md` (renumber with a suffix such as `24a`/`24b`) and `docs/PROGRESS.md`, and tell the user.
+7. **Show, don't just tell.** Where it helps, add something visual: an ASCII diagram, a debug overlay, an automap visualisation or a test that prints a table.
+8. **End with the quiz** (`/quiz`). Questions test understanding (why/what-if), not recall of identifiers.
+
+## Skills (slash commands)
+
+| Command | Purpose |
+|---|---|
+| `/lesson [NN]` | Start the next (or given) lesson: branch, teach, build, test, write notes, quiz |
+| `/quiz [NN]` | Interactive comprehension quiz for a lesson |
+| `/explain <topic\|file\|symbol>` | Deep-dive on any concept or piece of code |
+| `/recap` | Where am I, what have I learned, what's next |
+| `/finish-lesson` | Verify, update progress, commit, merge/PR the lesson branch |
+| `/wad-inspect <wad> [lump\|map]` | Inspect WAD contents with the project's `wad-info` CLI (from Lesson 04) |
+
+Skill definitions live in `.claude/skills/<name>/SKILL.md`.
+
+## Architecture
+
+```
+src/
+  core/                 # PURE TypeScript. No DOM, no Node APIs, deterministic.
+    wad/                # WAD container: header, directory, lump lookup, namespaces
+    math/               # fixed point, angles (BAM), trig tables, RNG table, bbox
+    map/                # map lump parsing → typed level structures (P_SetupLevel)
+    render/             # software renderer → Uint8Array palette-index framebuffer
+    sim/                # playsim: thinkers, mobjs, movement, collision, specials, AI
+    game/               # game state machine: levels, skill, ticcmds, demos (g_game)
+    audio/              # format DECODERS only (DMX sounds, MUS); no playback
+    ui/                 # menus, HUD, status bar, wipes, drawn into the framebuffer
+  platform/
+    browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
+    node/               # (Lesson 58+) headless runner used by the future MCP server
+tools/                  # CLIs (e.g. wad-info), run with tsx
+test/helpers/           # synthetic WAD builder, describeIfWad(), framebuffer helpers
+e2e/                    # Playwright specs + screenshot baselines
+docs/
+  CURRICULUM.md         # the full build journey
+  PROGRESS.md           # source of truth for current lesson + quiz scores
+  lessons/NN-slug.md    # notes written during each lesson
+wads/                   # user-supplied WADs (gitignored except README.md)
+```
+
+**Hard rule: `src/core` never imports from `src/platform`, and never touches DOM or Node globals** (`window`, `document`, `fs`, `performance`, `Date`, …). Lesson 00 enforces this with two mechanisms:
+- `tsconfig.core.json` (`lib: ["ES2023"]`, `types: []`), so DOM types fail to type-check in core.
+- A Jest architecture test that scans `src/core/**` imports.
+
+Platforms *inject* things into core: WAD bytes as an `ArrayBuffer`, and ticcmds as plain objects. Core *returns* plain data: the framebuffer, the palette index and sound events.
+
+## Determinism & fidelity rules (the "faithful core")
+
+These make the sim replayable (demo playback) and make it a good target for agents later.
+
+- **Fixed point everywhere in the sim and renderer maths:** 16.16 `fixed_t` stored as JS numbers that are always int32. Use `| 0` and `Math.imul`, and never let a float leak into sim state. `FixedMul` must not lose precision: a plain `a * b` can exceed 2^53, so use the split technique taught in Lesson 05.
+- **Angles are BAM** (32-bit unsigned binary angles, `>>> 0`). Trig comes from lookup tables (`finesine`, `finetangent`, `tantoangle`), never `Math.sin` at runtime.
+- **35 Hz fixed tic** (`TICRATE = 35`). The sim advances only in whole tics. Rendering is decoupled.
+- **Randomness only from the 256-entry RNG table** (`P_Random` for the sim, `M_Random` for cosmetics). `Math.random` is banned in core.
+- **No wall clock in core.** Time is measured in tics.
+- **Renderer output is a `Uint8Array(320 * 200)` of palette indices**, plus the current palette number. The platform converts this to RGBA. This makes headless screenshots and pixel-exact tests possible.
+- **Input is a `TicCmd`** (`forwardmove`, `sidemove`, `angleturn`, `buttons`), as in the original. This is also the future MCP action space.
+- Keep the original's **numeric constants and units** (map units, `FRACUNIT`, `MAXMOVE`, 24-unit step height, etc.) and name them as the original does.
+- Where the original has quirks that matter for demo sync, reproduce them and comment them: `// VANILLA QUIRK: ...`.
+
+## Licensing
+
+Faithful reproduction needs data tables that exist only in the GPL-2.0 linuxdoom source: `rndtable`, `finesine`/`finetangent`/`tantoangle`, and the `states`/`mobjinfo`/`sprnames` tables. The project is therefore licensed **GPL-2.0-or-later** (set in Lesson 00).
+
+Write our own idiomatic TypeScript from the specs and our own understanding. Don't transliterate C files wholesale. Data tables may be ported verbatim, with attribution in a header comment.
+
+## Tech stack & commands
+
+- **Node 24**, **TypeScript** (strict, ESM, `"type": "module"`), **Vite** (browser shell and dev server), **Jest** (ts-jest, ESM preset), **Playwright** (e2e and screenshots), **tsx** (running CLIs).
+- Commands (**established in Lesson 00**; update this list if they change):
+  - `npm run dev`: Vite dev server (browser shell; serves `wads/` at `/wads/`)
+  - `npm test`: Jest unit tests
+  - `npm run test:e2e`: Playwright
+  - `npm run typecheck`: `tsc` for both the app and core configs
+  - `npm run wad-info -- <wad> [lump|map]`: WAD inspection CLI (from Lesson 04)
+  - `npm run check`: typecheck + test + test:e2e (used by `/finish-lesson`)
+
+## Testing conventions
+
+- Unit tests are **colocated**: `foo.ts` → `foo.test.ts`.
+- **Synthetic WADs first:** `test/helpers/wadBuilder.ts` builds tiny in-memory WADs, maps and patches, so most tests need no real WAD and are exact.
+- **Real-WAD tests** use `describeIfWad('freedoom2.wad', ...)`, which skips (with a visible message) if the file isn't in `wads/`. Never fail CI because a WAD is missing.
+- **Maths tests** compare against known values from the original tables and specs.
+- **Playwright** covers browser integration and visuals. The browser shell exposes a debug hook `window.__MCP-Doom` in dev/test builds: load a map, set the player position and angle, step N tics, and read the framebuffer hash and player state. Prefer **framebuffer hash** assertions (deterministic) over pixel screenshots. Use screenshot baselines only for human-visible checks.
+- Every lesson adds tests that prove its "Done when" criteria.
+
+## Git workflow
+
+- `main` is the integration branch. Each lesson is built on **`lesson/NN-slug`** (for example `lesson/05-fixed-point`), branched from an up-to-date `main`.
+- Commit messages: `lesson NN: <what>`. Small commits within a lesson are fine.
+- `/finish-lesson` runs checks, updates PROGRESS and merges: it opens a PR with `gh` if a remote exists, otherwise it does a local `--no-ff` merge after confirmation.
+- Never commit anything in `wads/` other than `README.md`.
+
+## Future: MCP phase (keep this possible)
+
+After the curriculum, a Node MCP server will let agents play. Keep these properties now:
+- Core runs **headless in Node** with no browser.
+- A clean **`step(ticcmd[]) → observation`** boundary. Observations include the framebuffer, player state and level info.
+- **Deterministic** given (WAD, map, skill, ticcmd sequence).
+- Lesson 58 builds the headless runner that the MCP server will wrap.
+
+## References
+
+- *The Unofficial Doom Specs* (Matthew Fell): WAD, map lump, patch and texture formats.
+- Doom Wiki (doomwiki.org) format pages: WAD, Linedef, Sidedef, Node, Blockmap, Reject, Patch, PLAYPAL, COLORMAP, MUS, Demo.
+- Fabien Sanglard, *Game Engine Black Book: DOOM*: architecture, renderer and visplanes.
+- linuxdoom-1.10 source (id Software, GPL-2.0): cross-reference by function name.
+- Freedoom (freedoom.github.io): the reference IWADs.
