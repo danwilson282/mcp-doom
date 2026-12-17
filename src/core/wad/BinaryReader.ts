@@ -9,16 +9,47 @@
  * explicitly with a DataView, always passing `littleEndian = true`.
  */
 export class BinaryReader {
-  private readonly view: DataView;
+  private readonly view: DataView<ArrayBuffer>;
   private pos = 0;
 
-  constructor(buffer: ArrayBuffer) {
-    this.view = new DataView(buffer);
+  /**
+   * Reads `byteLength` bytes of `buffer` starting at `byteOffset` (by default,
+   * all of it). The bytes are viewed, never copied.
+   */
+  constructor(buffer: ArrayBuffer, byteOffset = 0, byteLength = buffer.byteLength - byteOffset) {
+    this.view = new DataView(buffer, byteOffset, byteLength);
   }
 
   /** Current cursor position, in bytes from the start of this reader. */
   get offset(): number {
     return this.pos;
+  }
+
+  /** Total bytes this reader covers. */
+  get length(): number {
+    return this.view.byteLength;
+  }
+
+  /** Bytes left between the cursor and the end. */
+  get remaining(): number {
+    return this.length - this.pos;
+  }
+
+  /** Moves the cursor to an absolute offset, from 0 up to and including `length`. */
+  seek(offset: number): void {
+    if (offset < 0 || offset > this.length) {
+      throw new RangeError(`BinaryReader: cannot seek to offset ${offset} (length ${this.length})`);
+    }
+    this.pos = offset;
+  }
+
+  /**
+   * Takes the next `length` bytes as a new reader (with its own cursor at 0)
+   * and moves this cursor past them. Zero-copy: both share one ArrayBuffer.
+   */
+  slice(length: number): BinaryReader {
+    const start = this.advance(length);
+    return new BinaryReader(this.view.buffer, this.view.byteOffset + start, length);
   }
 
   u8(): number {
@@ -60,9 +91,17 @@ export class BinaryReader {
     return name;
   }
 
-  /** Moves the cursor forward by `size` and returns where the read starts. */
+  /**
+   * Bounds-checks a `size`-byte read at the cursor, moves the cursor past it
+   * and returns where the read starts. On failure the cursor doesn't move.
+   */
   private advance(size: number): number {
     const start = this.pos;
+    if (size < 0 || start + size > this.length) {
+      throw new RangeError(
+        `BinaryReader: cannot read ${size} bytes at offset ${start} (length ${this.length})`,
+      );
+    }
     this.pos += size;
     return start;
   }

@@ -80,3 +80,73 @@ describe('BinaryReader.name8', () => {
     expect(new BinaryReader(bytes(...ascii('sky1', 8))).name8()).toBe('sky1');
   });
 });
+
+describe('BinaryReader.seek', () => {
+  it('moves the cursor to an absolute offset', () => {
+    const r = new BinaryReader(bytes(0x00, 0x00, 0x00, 0x2a));
+    r.seek(3);
+    expect(r.u8()).toBe(42);
+    r.seek(0);
+    expect(r.offset).toBe(0);
+  });
+
+  it('allows seeking to the very end, but not past it', () => {
+    const r = new BinaryReader(bytes(1, 2, 3, 4));
+    r.seek(4);
+    expect(r.remaining).toBe(0);
+    expect(() => r.seek(5)).toThrow(RangeError);
+    expect(() => r.seek(-1)).toThrow(RangeError);
+  });
+});
+
+describe('BinaryReader.slice', () => {
+  it('returns a reader over the next n bytes, starting at its own offset 0', () => {
+    const r = new BinaryReader(bytes(0xaa, 0x34, 0x12, 0xbb));
+    r.u8();
+    const sub = r.slice(2);
+    expect(sub.length).toBe(2);
+    expect(sub.offset).toBe(0);
+    expect(sub.u16()).toBe(0x1234);
+    // The parent skipped past the sliced bytes.
+    expect(r.u8()).toBe(0xbb);
+  });
+
+  it('cannot read past the end of the slice, even though the buffer continues', () => {
+    const r = new BinaryReader(bytes(1, 2, 3, 4));
+    const sub = r.slice(2);
+    expect(() => sub.i32()).toThrow(RangeError);
+  });
+
+  it('shares bytes with the parent instead of copying them', () => {
+    const buf = bytes(0, 0);
+    const sub = new BinaryReader(buf).slice(2);
+    new Uint8Array(buf)[0] = 7;
+    expect(sub.u8()).toBe(7);
+  });
+});
+
+describe('BinaryReader bounds', () => {
+  it('throws a RangeError that names the read, offset and length', () => {
+    const r = new BinaryReader(bytes(1, 2, 3));
+    r.u16();
+    expect(() => r.i32()).toThrow('cannot read 4 bytes at offset 2 (length 3)');
+  });
+
+  it('does not move the cursor when a read fails', () => {
+    const r = new BinaryReader(bytes(1, 2, 3));
+    r.u16();
+    expect(() => r.u16()).toThrow(RangeError);
+    expect(r.offset).toBe(2);
+    expect(r.u8()).toBe(3);
+  });
+
+  it('rejects a name8 that runs off the end', () => {
+    expect(() => new BinaryReader(bytes(0x41, 0x42)).name8()).toThrow(RangeError);
+  });
+
+  it('rejects a slice longer than what remains', () => {
+    const r = new BinaryReader(bytes(1, 2, 3));
+    r.u8();
+    expect(() => r.slice(3)).toThrow('cannot read 3 bytes at offset 1 (length 3)');
+  });
+});
