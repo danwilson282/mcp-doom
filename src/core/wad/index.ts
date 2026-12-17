@@ -9,3 +9,5 @@
  */
 
 export { BinaryReader } from './BinaryReader';
+export { Wad } from './Wad';
+export type { LumpInfo, WadHeader, WadType } from './Wad';
