@@ -20,7 +20,7 @@ Use these sections, skipping any that don't apply:
 
 1. **One-line answer**: what it is, in one sentence.
 2. **The problem it solves**: including the 1993 constraint (no FPU, slow memory, 320×200).
-3. **How it works**: step by step. Use an ASCII diagram for anything spatial (BSP splits, clip ranges, column/span drawing, blockmap grids).
+3. **How it works**: step by step, with a **Mermaid diagram** (the user's preference): a flowchart for data flow or a tree (BSP splits), a sequence diagram for call order, a state diagram for state machines. Use ASCII only where Mermaid can't express it (byte layouts, pixel grids, clip ranges along the screen columns, blockmap cells). If the lesson notes have a screenshot of it (`docs/lessons/img/`), point to it.
 4. **Worked example**: concrete numbers traced through the code. For example: `FixedMul(0x18000, 0x20000)` → 1.5 × 2 = 3.0 → `0x30000`, shown step by step through our implementation.
 5. **In our code**: `file:line` references and the key lines, quoted.
 6. **In the original**: function and file names (e.g. `R_RenderSegLoop` in r_segs.c), noting any deliberate differences.

@@ -15,18 +15,20 @@ The build journey lives in `docs/CURRICULUM.md`. Progress lives in `docs/PROGRES
 
 1. **One lesson at a time.** Only implement what the current lesson's "You'll build" lists. Don't pull in later concepts, not even "just a stub". If later code is unavoidable, say so and keep it trivially small.
 2. **Why before how.** Open each concept with the problem it solves and the 1993 constraint behind it (386/486 CPU, no FPU, 4–8 MB RAM, 320×200 VGA mode 13h). Then show the code.
-3. **Small increments.** Write a small piece (one function or one file), then stop and explain it: what it does, the key lines, and what would break without it. Don't dump a whole lesson's code at once.
+3. **Small increments, tests first.** Work test-first (TDD): write a failing test for one small piece, run it and show it fail (red), write the code that passes it (green), then tidy (refactor). Then stop and explain: what it does, the key lines, and what would break without it. Don't dump a whole lesson's code at once.
 4. **Use web-dev analogies** where they really fit. Examples: the tic loop vs `requestAnimationFrame`, the framebuffer vs Canvas `ImageData`, the lump directory vs a zip central directory, thinkers vs a Redux reducer list or ECS systems, `DataView` for binary formats.
 5. **Map to the original.** For every significant piece, name the original engine function or file it corresponds to (for example *"this is our `R_RenderBSPNode` (r_bsp.c)"*), so the user can cross-reference the GPL source and books.
 6. **One primary concept per lesson.** If a lesson balloons, **split it**. Update `docs/CURRICULUM.md` (renumber with a suffix such as `24a`/`24b`) and `docs/PROGRESS.md`, and tell the user.
-7. **Show, don't just tell.** Where it helps, add something visual: an ASCII diagram, a debug overlay, an automap visualisation or a test that prints a table.
-8. **End with the quiz** (`/quiz`). Questions test understanding (why/what-if), not recall of identifiers.
+7. **Show, don't just tell.** The user prefers **Mermaid diagrams** (` ```mermaid ` blocks): flowcharts for data flow and dependencies, sequence diagrams for loops and call order, state diagrams for state machines, class diagrams for data structures. Fall back to ASCII only where Mermaid can't express the idea (byte layouts, pixel grids, screen-column spans). For anything drawn on screen, capture a **Playwright screenshot** into the lesson notes (see Testing conventions). Debug overlays, automap views and tests that print tables are also good.
+8. **Notes skeleton first.** A lesson starts by writing the framework of `docs/lessons/NN-slug.md`: the goal, key concepts, Mermaid diagrams and the observable outcome, with the other sections as placeholders. The detail is filled in as the lesson is built.
+9. **Every lesson has an observable outcome.** Something the user can run, see or hear at the end (a browser view, CLI output, a printed test table, a screenshot), listed as **Observable outcome** in CURRICULUM. Show it working before the quiz.
+10. **End with the quiz** (`/quiz`). Every lesson ends with one. Questions test understanding (why/what-if), not recall of identifiers.
 
 ## Skills (slash commands)
 
 | Command | Purpose |
 |---|---|
-| `/lesson [NN]` | Start the next (or given) lesson: branch, teach, build, test, write notes, quiz |
+| `/lesson [NN]` | Start the next (or given) lesson: branch, notes skeleton, teach, build test-first, show the outcome, fill in notes, quiz |
 | `/quiz [NN]` | Interactive comprehension quiz for a lesson |
 | `/explain <topic\|file\|symbol>` | Deep-dive on any concept or piece of code |
 | `/recap` | Where am I, what have I learned, what's next |
@@ -58,6 +60,7 @@ docs/
   CURRICULUM.md         # the full build journey
   PROGRESS.md           # source of truth for current lesson + quiz scores
   lessons/NN-slug.md    # notes written during each lesson
+  lessons/img/          # Playwright screenshots embedded in the notes
 wads/                   # user-supplied WADs (gitignored except README.md)
 ```
 
@@ -101,12 +104,20 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
 
 ## Testing conventions
 
-- Unit tests are **colocated**: `foo.ts` → `foo.test.ts`.
+- **Test-first (TDD).** Write the test before the code it tests, and run it to see it fail for the right reason before making it pass.
+- Unit tests are **colocated**, written alongside the code: `foo.ts` → `foo.test.ts` in the same folder. Only shared test helpers live in `test/helpers/`, and Playwright specs live in `e2e/`.
 - **Synthetic WADs first:** `test/helpers/wadBuilder.ts` builds tiny in-memory WADs, maps and patches, so most tests need no real WAD and are exact.
 - **Real-WAD tests** use `describeIfWad('freedoom2.wad', ...)`, which skips (with a visible message) if the file isn't in `wads/`. Never fail CI because a WAD is missing.
 - **Maths tests** compare against known values from the original tables and specs.
 - **Playwright** covers browser integration and visuals. The browser shell exposes a debug hook `window.__MCP-Doom` in dev/test builds: load a map, set the player position and angle, step N tics, and read the framebuffer hash and player state. Prefer **framebuffer hash** assertions (deterministic) over pixel screenshots. Use screenshot baselines only for human-visible checks.
-- Every lesson adds tests that prove its "Done when" criteria.
+- **Lesson screenshots:** when a lesson draws something, its Playwright spec drives the shell to a fixed, deterministic state and saves the canvas (`page.locator('canvas').screenshot({ path })`, not the whole page, so the image is stable) to `docs/lessons/img/NN-<what>.png`. The lesson notes embed it. Commit the images.
+- Every lesson adds tests that prove its "Done when" criteria and its observable outcome.
+
+## TypeScript conventions
+
+- **No `any`.** Not as an annotation, not as `as any`, not as `any[]` or `Record<string, any>`, and not in tests, tools or e2e specs either. Use `unknown` and narrow it (type guards, `instanceof`, discriminated unions), generics, or a precise type. For test doubles, type them against the real interface (`satisfies`, `Partial<T>` plus a cast through `unknown` only if unavoidable, with a comment).
+- No `@ts-ignore`. `@ts-expect-error` is allowed only in a test that proves something fails to type-check, with a comment saying why.
+- Keep `strict` (and `noImplicitAny` with it) on in every tsconfig.
 
 ## Git workflow
 

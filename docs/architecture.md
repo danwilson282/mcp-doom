@@ -60,19 +60,39 @@ Three things to notice:
 
 Core has no clock (Lesson 00's rule), so the *platform* owns real time and asks core to step:
 
+```mermaid
+sequenceDiagram
+    participant P as platform/browser (Lesson 14)
+    participant G as core/game
+    participant R as core/render
+    loop every requestAnimationFrame(t)
+        P->>P: accumulate real time
+        loop while ≥ 1/35 s is banked
+            P->>P: keys → TicCmd
+            P->>G: game.ticker(ticcmd)
+            Note over G: G_Ticker → P_Ticker …<br/>world' = f(world, ticcmd)
+        end
+        P->>R: render(world)
+        R-->>P: Uint8Array(320×200) + palette number
+        P->>P: PLAYPAL → RGBA → canvas ImageData (I_FinishUpdate)
+    end
 ```
-platform/browser (Lesson 14)                core (pure, deterministic)
-─────────────────────────────               ──────────────────────────────────────
-requestAnimationFrame(t) ──┐
-  accumulate real time     │
-  while (≥ 1/35 s banked): │
-    keys → TicCmd  ────────┼──────────────▶ game.ticker(ticcmd)     G_Ticker → P_Ticker …
-                           │                  (world' = f(world, ticcmd))
-  render ──────────────────┼──────────────▶ render(world) → Uint8Array(320×200) + palette #
-  blit ◀───────────────────┘  RGBA via PLAYPAL → canvas ImageData        (I_FinishUpdate)
 
-platform/node (Lesson 58, the future MCP server)
-  step(ticcmds[]) ───────────────────────▶ same ticker, same render, no canvas
+The Node runner (Lesson 58, the future MCP server) drives the same two calls with no clock and no canvas:
+
+```mermaid
+sequenceDiagram
+    participant A as agent / MCP server
+    participant N as platform/node (Lesson 58)
+    participant G as core/game
+    participant R as core/render
+    A->>N: step(ticcmds[])
+    loop for each ticcmd
+        N->>G: game.ticker(ticcmd)
+    end
+    N->>R: render(world)
+    R-->>N: framebuffer
+    N-->>A: observation
 ```
 
 `I_GetTime` becomes `performance.now()` in the browser, and it lives in `platform/`. In the headless runner there is no real time at all, so an agent can step 1,000 tics instantly. The core can't tell the difference.
@@ -105,28 +125,23 @@ Note that `M_` is overloaded in the original: `m_fixed.c`, `m_random.c` and `m_m
 
 ### Dependency direction
 
-```
-                     platform/browser   platform/node        (I_, D_DoomLoop)
-                              │               │
-                              ▼               ▼
-                     ┌───────────────── core/game ──────────────────┐   (G_, D_Display)
-                     │               │                │             │
-                     ▼               ▼                ▼             ▼
-                 core/ui        core/render       core/sim      core/audio
-                (HU_ ST_ AM_     (R_ V_)          (P_ play)       (S_ decoders)
-                 WI_ F_ M_menu)      │                │
-                     │               │                │
-                     └───────┬───────┴────────┬───────┘
-                             ▼                ▼
-                         core/map  ───▶   core/wad
-                        (P_Setup)          (W_)
-                             │                │
-                             └──────┬─────────┘
-                                    ▼
-                               core/math  (M_ fixed, tables, random, bbox)
+```mermaid
+flowchart TD
+    browser["platform/browser<br/>(I_, D_DoomLoop)"] --> game
+    node["platform/node<br/>(I_, D_DoomLoop)"] --> game
+    game["core/game<br/>(G_, D_Display)"] --> ui & render & sim & audio
+    ui["core/ui<br/>(HU_ ST_ AM_ WI_ F_ M_menu)"] --> map & wad
+    render["core/render<br/>(R_ V_)"] --> map & wad
+    render -. "reads, never writes" .-> sim
+    sim["core/sim<br/>(P_ play)"] --> map & wad
+    audio["core/audio<br/>(S_ decoders)"]
+    map["core/map<br/>(P_Setup)"] --> wad
+    wad["core/wad<br/>(W_)"] --> math
+    map --> math
+    math["core/math<br/>(M_ fixed, tables, random, bbox)"]
 ```
 
-Arrows point at what a module may import. Two rules matter:
+Arrows point at what a module may import (the dotted arrow is a read-only dependency). Two rules matter:
 
 - **Nothing in `core` imports `platform`.** Lesson 00's architecture test enforces this.
 - **`render` reads `sim` state but never writes it.** That is the tic/frame split from §1, expressed as a dependency rule. (`sim` doesn't import `render` at all.)
