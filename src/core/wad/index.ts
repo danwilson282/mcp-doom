@@ -11,3 +11,12 @@
 export { BinaryReader } from './BinaryReader';
 export { Wad } from './Wad';
 export type { LumpInfo, WadHeader, WadType } from './Wad';
+export {
+  getMapLumps,
+  isMapName,
+  listMaps,
+  lumpsBetween,
+  MAP_LUMP_ORDER,
+  NAMESPACES,
+} from './namespaces';
+export type { MapLumpName, MapLumps, Namespace } from './namespaces';

@@ -99,7 +99,7 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
   - `npm test`: Jest unit tests
   - `npm run test:e2e`: Playwright
   - `npm run typecheck`: `tsc` for both the app and core configs
-  - `npm run wad-info -- <wad> [lump|map]`: WAD inspection CLI (added in Lesson 04; not yet present)
+  - `npm run wad-info -- <wad> [lump|map]`: WAD inspection CLI (added in Lesson 04; a bare file name is looked up in `wads/`)
   - `npm run check`: typecheck + test + test:e2e (used by `/finish-lesson`)
 
 ## Testing conventions

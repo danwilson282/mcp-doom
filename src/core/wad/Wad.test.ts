@@ -146,3 +146,22 @@ describe('Wad#getLump', () => {
     expect(() => wad.getLump('PLAYPAL')).toThrow('Wad: lump "PLAYPAL" not found');
   });
 });
+
+describe('Wad#lumpData', () => {
+  const wad = Wad.fromBuffer(
+    buildWad([
+      { name: 'THINGS', data: [1, 2] },
+      { name: 'THINGS', data: [3, 4, 5] },
+    ]),
+  );
+
+  it('returns the bytes of a lump by its index, even when names repeat', () => {
+    expect([...wad.lumpData(0)]).toEqual([1, 2]);
+    expect([...wad.lumpData(1)]).toEqual([3, 4, 5]);
+  });
+
+  it('throws for an index outside the directory', () => {
+    expect(() => wad.lumpData(2)).toThrow('Wad: lump index 2 out of range (2 lumps)');
+    expect(() => wad.lumpData(-1)).toThrow('out of range');
+  });
+});

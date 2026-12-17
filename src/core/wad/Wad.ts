@@ -82,8 +82,21 @@ export class Wad {
       // W_GetNumForName's I_Error: "W_GetNumForName: %s not found!"
       throw new Error(`Wad: lump ${JSON.stringify(name)} not found`);
     }
-    const { filepos, size } = this.lumps[index]!;
-    return new Uint8Array(this.buffer, filepos, size);
+    return this.lumpData(index);
+  }
+
+  /**
+   * The bytes of lump number `index`, as a zero-copy view. This is our
+   * `W_CacheLumpNum` (w_wad.c). Use it for lumps found by position rather
+   * than name, such as a map's lumps (every map has a THINGS) or flats.
+   */
+  lumpData(index: number): Uint8Array<ArrayBuffer> {
+    const lump = this.lumps[index];
+    if (lump === undefined) {
+      // W_CacheLumpNum's I_Error: "W_CacheLumpNum: %i >= numlumps"
+      throw new Error(`Wad: lump index ${index} out of range (${this.lumps.length} lumps)`);
+    }
+    return new Uint8Array(this.buffer, lump.filepos, lump.size);
   }
 }
 
