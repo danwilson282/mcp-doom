@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 06
+**Current lesson:** 07
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -15,7 +15,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 03 | WAD header & directory | done | lesson/03-wad-header-directory | 2026-12-17 | 0.5/4 |
 | 04 | Markers, namespaces & the `wad-info` CLI | done | lesson/04-markers-namespaces-wad-info-cli | 2026-12-17 | skipped |
 | 05 | 16.16 fixed-point numbers | done | lesson/05-fixed-point | 2026-12-17 | skipped |
-| 06 | Binary angles (BAM) & trig tables | todo | | | |
+| 06 | Binary angles (BAM) & trig tables | done | lesson/06-binary-angles-trig-tables | 2026-12-17 | skipped |
 | 07 | The deterministic RNG table | todo | | | |
 | 08 | Geometry lumps: vertexes, linedefs, sidedefs, sectors | todo | | | |
 | 09 | BSP lumps: segs, subsectors, nodes (+ things) | todo | | | |
@@ -82,3 +82,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-16 · Lesson 01: quiz skipped; take it later with `/quiz 01`.
 - 2026-12-17 · Lesson 04: quiz skipped; take it later with `/quiz 04`. Added `Wad#lumpData(index)` (`W_CacheLumpNum`), needed for position-based lookups.
 - 2026-12-17 · Lesson 05: quiz skipped; take it later with `/quiz 05`.
+- 2026-12-17 · Lesson 06: quiz skipped; take it later with `/quiz 06`. Raw table data lives in `tables.data.ts` (ported mechanically from tables.c); `pointToAngle` takes the vector instead of reading a global `viewx`/`viewy`.

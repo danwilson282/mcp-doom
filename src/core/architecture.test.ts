@@ -58,7 +58,16 @@ const BANNED_GLOBALS: [RegExp, string][] = [
   [/\bperformance\b/, 'performance (no wall clock)'],
   [/\b(?:setTimeout|setInterval|requestAnimationFrame)\b/, 'timers (the platform drives tics)'],
   [/\b(?:window|document|globalThis|process)\b/, 'host global'],
+  [
+    /\bMath\.(?:sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|PI)\b/,
+    'float trig (use the trig tables: finesine, finetangent, tantoangle)',
+  ],
 ];
+
+/** Why `source` breaks the "no host globals" rule: one reason per banned global it uses. */
+export function bannedGlobals(source: string): string[] {
+  return BANNED_GLOBALS.filter(([re]) => re.test(source)).map(([, why]) => why);
+}
 
 /** Drop comments so prose like "no Date here" doesn't trip the scan. */
 function stripComments(source: string): string {
@@ -86,9 +95,7 @@ describe('src/core architecture', () => {
   it('uses no banned host globals', () => {
     const violations = files.flatMap((file) => {
       const source = stripComments(readFileSync(file, 'utf8'));
-      return BANNED_GLOBALS.filter(([re]) => re.test(source)).map(
-        ([, why]) => `${relative(CORE_DIR, file)}: ${why}`,
-      );
+      return bannedGlobals(source).map((why) => `${relative(CORE_DIR, file)}: ${why}`);
     });
     expect(violations).toEqual([]);
   });
@@ -120,5 +127,23 @@ describe('import scanner', () => {
 
   it.each(['../math/fixed', './r_bsp', '../wad/wad'])('allows %s', (spec) => {
     expect(importViolation(coreFile, spec)).toBeNull();
+  });
+});
+
+describe('banned globals scanner', () => {
+  it.each([
+    ['Math.random()', /RNG table/],
+    ['Date.now()', /wall clock/],
+    ['Math.sin(a)', /trig tables/],
+    ['Math.cos(a)', /trig tables/],
+    ['Math.tan(a)', /trig tables/],
+    ['Math.atan2(y, x)', /trig tables/],
+    ['Math.PI * 2', /trig tables/],
+  ])('rejects %s', (src, why) => {
+    expect(bannedGlobals(src).join('\n')).toMatch(why);
+  });
+
+  it.each(['finesine[toFineIndex(a)]', 'Math.imul(a, b)', 'Math.abs(x) | 0', 'const sine = 1'])('allows %s', (src) => {
+    expect(bannedGlobals(src)).toEqual([]);
   });
 });

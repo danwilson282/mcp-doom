@@ -11,3 +11,17 @@
  */
 
 export { FixedDiv, FixedMul, FRACBITS, FRACUNIT, fixedToString, fromFixed, MAXINT, MININT, toFixed } from './fixed';
+export {
+  ANG45,
+  ANG90,
+  ANG180,
+  ANG270,
+  angleAdd,
+  angleToDegrees,
+  ANGLETOFINESHIFT,
+  FINEANGLES,
+  FINEMASK,
+  toFineIndex,
+} from './angle';
+export { finecosine, finesine, finetangent, SLOPERANGE, tantoangle } from './tables';
+export { pointToAngle, pointToAngle2, SlopeDiv } from './pointToAngle';
