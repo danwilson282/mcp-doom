@@ -32,7 +32,7 @@ The build journey lives in `docs/CURRICULUM.md`. Progress lives in `docs/PROGRES
 | `/quiz [NN]` | Interactive comprehension quiz for a lesson |
 | `/explain <topic\|file\|symbol>` | Deep-dive on any concept or piece of code |
 | `/recap` | Where am I, what have I learned, what's next |
-| `/finish-lesson` | Verify, update progress, commit, merge/PR the lesson branch |
+| `/finish-lesson` | Verify, update progress, make the lesson's single commit, PR and squash-merge |
 | `/wad-inspect <wad> [lump\|map]` | Inspect WAD contents with the project's `wad-info` CLI (from Lesson 04) |
 
 Skill definitions live in `.claude/skills/<name>/SKILL.md`.
@@ -122,8 +122,9 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
 ## Git workflow
 
 - `main` is the integration branch. Each lesson is built on **`lesson/NN-slug`** (for example `lesson/05-fixed-point`), branched from an up-to-date `main`.
-- Commit messages: `lesson NN: <what>`. Small commits within a lesson are fine.
-- `/finish-lesson` runs checks, updates PROGRESS and merges: it opens a PR with `gh` if a remote exists, otherwise it does a local `--no-ff` merge after confirmation.
+- **`/lesson` never commits.** All lesson work stays uncommitted on the branch so the user can review the full diff. `/finish-lesson` makes one commit (`lesson NN: <Title>`), opens the PR and, on confirmation, **squash-merges** it.
+- **No AI attribution** in commits, PR descriptions or squash-merge messages: no `Co-Authored-By: Claude`, no "Generated with Claude Code" or similar.
+- `/finish-lesson` runs checks, updates PROGRESS, commits and merges: it opens a PR with `gh` if a remote exists (squash-merged after confirmation), otherwise it does a local squash merge after confirmation.
 - Never commit anything in `wads/` other than `README.md`.
 
 ## Future: MCP phase (keep this possible)

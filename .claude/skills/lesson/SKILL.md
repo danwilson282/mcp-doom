@@ -15,7 +15,7 @@ Argument: `$ARGUMENTS` (optional lesson number, e.g. `05`). If empty, use the **
 
 1. Read `docs/PROGRESS.md` and the lesson's entry in `docs/CURRICULUM.md`. Also read the **previous** lesson's notes in `docs/lessons/` if they exist.
 2. If the requested lesson is ahead of the first `todo`/`in-progress` lesson, warn that earlier lessons are incomplete and ask whether to continue anyway.
-3. If the lesson is already `in-progress`, **resume**. Check out its branch, read its partial notes (the **Plan** checklist shows which steps are done) and `git log main..HEAD`, summarise where things stand and continue from there. Skip §2 and §3 (create the notes skeleton only if it's missing).
+3. If the lesson is already `in-progress`, **resume**. Check out its branch, read its partial notes (the **Plan** checklist shows which steps are done) and the uncommitted work (`git status`, `git diff --stat`), summarise where things stand and continue from there. Skip §2 and §3 (create the notes skeleton only if it's missing).
 4. Read the lesson's **Observable outcome** in CURRICULUM. If it's missing, propose one before starting.
 
 ## 2. Branch
@@ -79,7 +79,7 @@ flowchart LR
 <spec sections, Doom Wiki pages, Black Book chapters>
 ````
 
-Check the Mermaid syntax is valid (quote labels that contain brackets, parentheses or `#`; use `<br/>` for line breaks). Commit: `lesson NN: notes skeleton`.
+Check the Mermaid syntax is valid (quote labels that contain brackets, parentheses or `#`; use `<br/>` for line breaks). Don't commit.
 
 ## 4. Open the lesson (short, in chat)
 
@@ -97,10 +97,10 @@ For each step, red → green → refactor:
 3. **Refactor** if needed, with the tests still green.
 4. **Explain** in chat: what it does, the 2–5 key lines (quote them), the original engine function it maps to, and what would break without it. Point out any `// VANILLA QUIRK:`.
 5. Tick the step in the notes' **Plan** checklist and jot what was built into **What we built** (a line or two; polish comes in §7).
-6. Make a small commit: `lesson NN: <what>` (test and code together).
-7. Pause briefly ("Any questions before we move on?") only at natural checkpoints, at most 2–3 per lesson, not after every step.
+6. Pause briefly ("Any questions before we move on?") only at natural checkpoints, at most 2–3 per lesson, not after every step.
 
 Rules:
+- **Never commit during a lesson.** The branch is created in §2, but every change (code, tests, notes, PROGRESS, screenshots) stays uncommitted in the working tree so the user can review the whole lesson as one diff (`git diff`, `git status`). `/finish-lesson` makes the single commit. Don't `git add` either.
 - Stay inside the lesson's **You'll build** scope. If you notice scope creep, stop and propose splitting the lesson (update CURRICULUM and PROGRESS with an `a`/`b` suffix).
 - Respect the determinism rules: fixed point, BAM, no `Math.random`/`Date`/DOM in `src/core`.
 - **No `any`** anywhere (code, tests, tools, e2e). Use `unknown` plus narrowing, generics or precise types. See CLAUDE.md's TypeScript conventions.
@@ -121,8 +121,8 @@ Replace every `TODO` placeholder in `docs/lessons/NN-slug.md`:
 - Update the Mermaid diagrams if the design changed while building.
 - **Quiz**: 3–5 why/what-if questions, each with a `<details><summary>Answer</summary>…</details>` answer.
 
-No placeholders may remain. Commit: `lesson NN: notes`.
+No placeholders may remain.
 
 ## 8. Quiz
 
-Every lesson ends with the quiz. Run the `/quiz` flow for this lesson (follow `.claude/skills/quiz/SKILL.md`), using the questions from the notes. When it finishes, tell the user to run `/finish-lesson` when ready.
+Every lesson ends with the quiz. Run the `/quiz` flow for this lesson (follow `.claude/skills/quiz/SKILL.md`), using the questions from the notes. When it finishes, remind the user that nothing is committed yet (they can review it with `git status` / `git diff`), and tell them to run `/finish-lesson` when ready.
