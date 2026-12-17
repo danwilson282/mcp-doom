@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 03
+**Current lesson:** 04
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -12,7 +12,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 00 | Tooling & project skeleton | done | lesson/00-tooling-project-skeleton | 2026-12-16 | skipped |
 | 01 | The big picture | done | lesson/01-the-big-picture | 2026-12-16 | skipped |
 | 02 | Reading binary data in JS | done | lesson/02-reading-binary-data-in-js | 2026-12-17 | 3/5 |
-| 03 | WAD header & directory | todo | | | |
+| 03 | WAD header & directory | done | lesson/03-wad-header-directory | 2026-12-17 | 0.5/4 |
 | 04 | Markers, namespaces & the `wad-info` CLI | todo | | | |
 | 05 | 16.16 fixed-point numbers | todo | | | |
 | 06 | Binary angles (BAM) & trig tables | todo | | | |
@@ -73,6 +73,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 
 <!-- /quiz appends entries here: date, lesson, score, weak spots to revisit -->
 - 2026-12-17 · Lesson 02 · 3/5 · weak: typed arrays vs DataView (alignment, host byte order); shared memory in zero-copy views
+- 2026-12-17 · Lesson 03 · 0.5/4 · weak: directory order & last-match-wins lookup (load order, not sorted); load-time offset validation; typed arrays vs DataView (repeat from 02)
 
 ## Notes
 
