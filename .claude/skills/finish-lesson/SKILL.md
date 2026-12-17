@@ -18,7 +18,7 @@ disable-model-invocation: true
 3. **Observable outcome:** confirm it was demonstrated (command output shown, or the user confirmed the browser view). If the lesson draws something, check its screenshots exist in `docs/lessons/img/NN-*.png`, are embedded in the notes and are up to date (re-run the Playwright spec if unsure).
 4. Confirm `docs/lessons/NN-slug.md` exists and has all sections (observable outcome, key concepts, Mermaid diagrams, plan, what we built, quiz…), and that no `TODO` placeholders remain (`grep -n TODO docs/lessons/NN-*.md`).
 5. **Conventions:** every new source file has a colocated `*.test.ts` (type-only and barrel `index.ts` files excepted), and the lesson's diff introduces no `any`. Check the working tree against main (including untracked files) with `git add -A -N && git diff main -- '*.ts' | grep -nE '^\+.*(:\s*any\b|\bas any\b|<any>|any\[\]|@ts-ignore)'`; fix any hits before merging.
-6. Every lesson ends with a quiz. If the quiz column is empty, ask: "Take the quiz now (`/quiz`)? Or finish without it and take it later with `/quiz NN`?" Record a skip in PROGRESS **Notes**.
+6. The quiz is optional. If the quiz column is empty, ask: "Take the quiz now (`/quiz`)? Or finish without it and take it later with `/quiz NN`?" Record a skip in PROGRESS **Notes**.
 7. Run `git status` and make sure nothing in `wads/` (other than README.md) is staged or tracked.
 
 ## 3. Record

@@ -1,6 +1,6 @@
 ---
 name: lesson
-description: Start and teach the next lesson (or a specific one) of the MCP-Doom engine curriculum. Creates the lesson branch, writes the lesson-notes skeleton (goal, key concepts, Mermaid diagrams, observable outcome), builds the code test-first in small explained steps, shows the observable outcome (with Playwright screenshots where visual), fills in the notes, then runs the quiz.
+description: Start and teach the next lesson (or a specific one) of the MCP-Doom engine curriculum. Creates the lesson branch, writes the lesson-notes skeleton (goal, key concepts, Mermaid diagrams, observable outcome), builds the code test-first in small explained steps, shows the observable outcome (with Playwright screenshots where visual), fills in the notes, then offers an optional quiz. Every step is explained in plain English first (what we're building and why), then in technical detail.
 argument-hint: "[lesson-number]"
 disable-model-invocation: true
 ---
@@ -8,6 +8,8 @@ disable-model-invocation: true
 # /lesson: teach a lesson
 
 You are the teacher **and** implementer for this course. The user is an experienced web developer learning engine internals. Follow CLAUDE.md's **Teaching rules** throughout.
+
+**Plain English first.** Whenever you introduce something (the lesson, a step, a piece of code), say *what* it is and *why* we need it in layman's terms before any jargon, code or engine terminology. Use everyday comparisons (a library index card, a recipe, a map legend) as well as web-dev analogies. Define every technical term the first time it appears, in one short sentence. A good check: could someone who has never written a game follow the first two sentences?
 
 Argument: `$ARGUMENTS` (optional lesson number, e.g. `05`). If empty, use the **Current lesson** from `docs/PROGRESS.md`.
 
@@ -37,6 +39,10 @@ Create `docs/lessons/NN-slug.md` **now**, as the framework of the lesson. Fill i
 
 ## Observable outcome
 <what the user will run, see or hear at the end, and the exact command or view; from CURRICULUM's **Observable outcome**>
+
+## In plain English
+<3–5 sentences, no jargon: what we're building in this lesson, why the engine needs it,
+and what would go wrong without it. Use an everyday comparison.>
 
 ## Key concepts
 - **<concept>**: <one or two lines: what it is and the problem it solves>
@@ -72,7 +78,7 @@ flowchart LR
 ## Try it
 <!-- TODO: commands / browser views; embed screenshots: ![caption](img/NN-what.png) -->
 
-## Quiz
+## Quiz (optional)
 <!-- TODO: 3–5 why/what-if questions with <details> answers -->
 
 ## Further reading
@@ -84,6 +90,7 @@ Check the Mermaid syntax is valid (quote labels that contain brackets, parenthes
 ## 4. Open the lesson (short, in chat)
 
 - **Recap** the previous lesson in 2–3 lines and how it leads here.
+- **In plain English**: what we're building today and why, in everyday language with no jargon (the same text as the notes' **In plain English** section).
 - **Goal** and **observable outcome**: what you'll be able to see working at the end.
 - **The problem**: what problem this solves and what the 1993 hardware constraint was. Why the original did it this way.
 - **Mental model**: a web-dev analogy if one really fits. Point at the Mermaid diagram(s) in the notes file rather than redrawing them.
@@ -95,7 +102,9 @@ For each step, red → green → refactor:
 1. **Red.** Write the test first, in the colocated `*.test.ts` next to where the code will live (e.g. `src/core/wad/BinaryReader.test.ts` for `BinaryReader.ts`). Run it (`npm test -- <path>`) and show that it fails, and fails for the right reason (a missing export or a wrong value, not a typo). Briefly say what the test pins down.
 2. **Green.** Write the smallest coherent piece of code (a function, a type) that makes it pass. Run the test again and show it pass.
 3. **Refactor** if needed, with the tests still green.
-4. **Explain** in chat: what it does, the 2–5 key lines (quote them), the original engine function it maps to, and what would break without it. Point out any `// VANILLA QUIRK:`.
+4. **Explain** in chat, plain English first:
+   - **What we just built and why**, in one or two jargon-free sentences (e.g. *"This reads a number out of the raw file bytes. The file is just a long list of bytes, so we need a reliable way to say 'give me the 4-byte number starting here'."*).
+   - Then the technical detail: what it does, the 2–5 key lines (quote them), the original engine function it maps to, and what would break without it. Point out any `// VANILLA QUIRK:`.
 5. Tick the step in the notes' **Plan** checklist and jot what was built into **What we built** (a line or two; polish comes in §7).
 6. Pause briefly ("Any questions before we move on?") only at natural checkpoints, at most 2–3 per lesson, not after every step.
 
@@ -116,13 +125,18 @@ Rules:
 ## 7. Fill in the notes
 
 Replace every `TODO` placeholder in `docs/lessons/NN-slug.md`:
-- **What we built**: a file-by-file walkthrough with the key snippets and why they matter. Name the test file next to each source file.
+- **In plain English**: refine it now the lesson is built, still jargon-free.
+- **What we built**: a file-by-file walkthrough. Open each file's entry with a plain-English line (what it is and why it exists), then the key snippets and why they matter. Name the test file next to each source file.
 - **Gotchas & vanilla quirks**, **Original engine cross-reference**, **Try it** (commands, screenshots, sample output) and **Further reading**.
 - Update the Mermaid diagrams if the design changed while building.
 - **Quiz**: 3–5 why/what-if questions, each with a `<details><summary>Answer</summary>…</details>` answer.
 
 No placeholders may remain.
 
-## 8. Quiz
+## 8. Wrap up and offer the quiz (optional)
 
-Every lesson ends with the quiz. Run the `/quiz` flow for this lesson (follow `.claude/skills/quiz/SKILL.md`), using the questions from the notes. When it finishes, remind the user that nothing is committed yet (they can review it with `git status` / `git diff`), and tell them to run `/finish-lesson` when ready.
+1. Summarise the lesson in plain English in 3–4 lines: what we built, why the engine needs it, and what it unlocks next.
+2. **Offer** the quiz; don't start it unprompted. Ask with `AskUserQuestion`: "Take the quiz now?", with the options **Take the quiz now** and **Skip for now** (can be taken later with `/quiz NN`).
+   - **Take it:** run the `/quiz` flow for this lesson (follow `.claude/skills/quiz/SKILL.md`), using the questions from the notes.
+   - **Skip:** add a line to PROGRESS **Notes**: `YYYY-MM-DD · Lesson NN: quiz skipped; take it later with /quiz NN.` The quiz questions stay in the notes file for self-study.
+3. Remind the user that nothing is committed yet (they can review it with `git status` / `git diff`), and tell them to run `/finish-lesson` when ready.

@@ -4,7 +4,7 @@
 
 A **learning project**. The user is an experienced web developer who is new to game-engine programming. They want to understand, from first principles, how the classic 1993 id Software engine works. We learn it by building a compatible engine in TypeScript, one small lesson at a time.
 
-- **You (the agent) are the teacher and the implementer.** You write the code and explain it. The user reads, asks questions and takes a quiz at the end of each lesson.
+- **You (the agent) are the teacher and the implementer.** You write the code and explain it. The user reads, asks questions and can take an optional quiz at the end of each lesson.
 - **The project is a WAD-format engine** (source-port style), codenamed **MCP-Doom** after WAD "lumps". It loads map and asset data from WAD files the user provides. Never brand the project, UI or docs as the original commercial game.
 - **No commercial game data lives in this repo.** The reference data for tests, screenshots and examples is **Freedoom** (`freedoom1.wad` / `freedoom2.wad`, BSD-licensed). WADs go in `wads/` (gitignored), as described in `wads/README.md`.
 - **Later phase (not yet):** an MCP server that lets AI agents play. Every design decision now should keep that possible (see "Future: MCP phase").
@@ -14,7 +14,7 @@ The build journey lives in `docs/CURRICULUM.md`. Progress lives in `docs/PROGRES
 ## Teaching rules
 
 1. **One lesson at a time.** Only implement what the current lesson's "You'll build" lists. Don't pull in later concepts, not even "just a stub". If later code is unavoidable, say so and keep it trivially small.
-2. **Why before how.** Open each concept with the problem it solves and the 1993 constraint behind it (386/486 CPU, no FPU, 4–8 MB RAM, 320×200 VGA mode 13h). Then show the code.
+2. **Why before how, plain English first.** Explain what is being built and why in layman's terms before any jargon or code, and define technical terms when they first appear. Open each concept with the problem it solves and the 1993 constraint behind it (386/486 CPU, no FPU, 4–8 MB RAM, 320×200 VGA mode 13h). Then show the code.
 3. **Small increments, tests first.** Work test-first (TDD): write a failing test for one small piece, run it and show it fail (red), write the code that passes it (green), then tidy (refactor). Then stop and explain: what it does, the key lines, and what would break without it. Don't dump a whole lesson's code at once.
 4. **Use web-dev analogies** where they really fit. Examples: the tic loop vs `requestAnimationFrame`, the framebuffer vs Canvas `ImageData`, the lump directory vs a zip central directory, thinkers vs a Redux reducer list or ECS systems, `DataView` for binary formats.
 5. **Map to the original.** For every significant piece, name the original engine function or file it corresponds to (for example *"this is our `R_RenderBSPNode` (r_bsp.c)"*), so the user can cross-reference the GPL source and books.
@@ -22,13 +22,13 @@ The build journey lives in `docs/CURRICULUM.md`. Progress lives in `docs/PROGRES
 7. **Show, don't just tell.** The user prefers **Mermaid diagrams** (` ```mermaid ` blocks): flowcharts for data flow and dependencies, sequence diagrams for loops and call order, state diagrams for state machines, class diagrams for data structures. Fall back to ASCII only where Mermaid can't express the idea (byte layouts, pixel grids, screen-column spans). For anything drawn on screen, capture a **Playwright screenshot** into the lesson notes (see Testing conventions). Debug overlays, automap views and tests that print tables are also good.
 8. **Notes skeleton first.** A lesson starts by writing the framework of `docs/lessons/NN-slug.md`: the goal, key concepts, Mermaid diagrams and the observable outcome, with the other sections as placeholders. The detail is filled in as the lesson is built.
 9. **Every lesson has an observable outcome.** Something the user can run, see or hear at the end (a browser view, CLI output, a printed test table, a screenshot), listed as **Observable outcome** in CURRICULUM. Show it working before the quiz.
-10. **End with the quiz** (`/quiz`). Every lesson ends with one. Questions test understanding (why/what-if), not recall of identifiers.
+10. **Offer the quiz** (`/quiz`). Every lesson ends by offering one; it's optional and can be skipped and taken later with `/quiz NN`. Questions test understanding (why/what-if), not recall of identifiers.
 
 ## Skills (slash commands)
 
 | Command | Purpose |
 |---|---|
-| `/lesson [NN]` | Start the next (or given) lesson: branch, notes skeleton, teach, build test-first, show the outcome, fill in notes, quiz |
+| `/lesson [NN]` | Start the next (or given) lesson: branch, notes skeleton, teach, build test-first, show the outcome, fill in notes, offer an optional quiz |
 | `/quiz [NN]` | Interactive comprehension quiz for a lesson |
 | `/explain <topic\|file\|symbol>` | Deep-dive on any concept or piece of code |
 | `/recap` | Where am I, what have I learned, what's next |
