@@ -10,4 +10,4 @@
  * Built in: Lessons 05–07.
  */
 
-export {};
+export { FixedDiv, FixedMul, FRACBITS, FRACUNIT, fixedToString, fromFixed, MAXINT, MININT, toFixed } from './fixed';
