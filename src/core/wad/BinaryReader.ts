@@ -41,6 +41,25 @@ export class BinaryReader {
     return this.view.getUint32(this.advance(4), true);
   }
 
+  /**
+   * An 8-byte lump/texture/flat name. Shorter names are padded with \0, and a
+   * full 8-character name has no terminator. Always consumes 8 bytes, but the
+   * name ends at the first \0, so anything after it is ignored (strncpy semantics).
+   *
+   * We build the string from char codes because TextDecoder is a Web/Node API,
+   * not ECMAScript, so core can't use it.
+   */
+  name8(): string {
+    const start = this.advance(8);
+    let name = '';
+    for (let i = 0; i < 8; i++) {
+      const c = this.view.getUint8(start + i);
+      if (c === 0) break;
+      name += String.fromCharCode(c);
+    }
+    return name;
+  }
+
   /** Moves the cursor forward by `size` and returns where the read starts. */
   private advance(size: number): number {
     const start = this.pos;
