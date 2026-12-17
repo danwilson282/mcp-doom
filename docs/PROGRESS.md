@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 04
+**Current lesson:** 05
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -13,7 +13,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 01 | The big picture | done | lesson/01-the-big-picture | 2026-12-16 | skipped |
 | 02 | Reading binary data in JS | done | lesson/02-reading-binary-data-in-js | 2026-12-17 | 3/5 |
 | 03 | WAD header & directory | done | lesson/03-wad-header-directory | 2026-12-17 | 0.5/4 |
-| 04 | Markers, namespaces & the `wad-info` CLI | todo | | | |
+| 04 | Markers, namespaces & the `wad-info` CLI | done | lesson/04-markers-namespaces-wad-info-cli | 2026-12-17 | skipped |
 | 05 | 16.16 fixed-point numbers | todo | | | |
 | 06 | Binary angles (BAM) & trig tables | todo | | | |
 | 07 | The deterministic RNG table | todo | | | |
@@ -80,3 +80,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 <!-- Curriculum changes (splits, reorders) and other decisions made during the course -->
 - 2026-12-16 · Lesson 00: `master` renamed to `main` (local and GitHub). TypeScript pinned to 6.x because ts-jest doesn't support the native TS 7 compiler. Lesson 00 quiz skipped; take it later with `/quiz 00`.
 - 2026-12-16 · Lesson 01: quiz skipped; take it later with `/quiz 01`.
+- 2026-12-17 · Lesson 04: quiz skipped; take it later with `/quiz 04`. Added `Wad#lumpData(index)` (`W_CacheLumpNum`), needed for position-based lookups.
