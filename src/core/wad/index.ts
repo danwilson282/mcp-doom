@@ -8,4 +8,4 @@
  * Built in: Lessons 02–04.
  */
 
-export {};
+export { BinaryReader } from './BinaryReader';
