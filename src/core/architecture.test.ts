@@ -2,7 +2,7 @@
  * The "faithful core" boundary, enforced as a test.
  *
  * src/core must stay pure: no imports from src/platform, no Node built-ins,
- * and no host globals (DOM, timers, wall clock, Math.random). tsconfig.core.json
+ * and no host globals (DOM, timers, wall clock, Math.random, crypto). tsconfig.core.json
  * already rejects DOM globals at compile time; this test catches what the type
  * checker can't see: import paths and banned-but-typed globals like Math.random.
  */
@@ -54,6 +54,7 @@ export function importViolation(file: string, specifier: string): string | null 
 /** Host globals that must never appear in core, even if they would type-check. */
 const BANNED_GLOBALS: [RegExp, string][] = [
   [/\bMath\.random\b/, 'Math.random (use the RNG table)'],
+  [/\bcrypto\b/, 'crypto (a second randomness source; use the RNG table)'],
   [/\bDate\b/, 'Date (no wall clock; time is tics)'],
   [/\bperformance\b/, 'performance (no wall clock)'],
   [/\b(?:setTimeout|setInterval|requestAnimationFrame)\b/, 'timers (the platform drives tics)'],
@@ -133,6 +134,8 @@ describe('import scanner', () => {
 describe('banned globals scanner', () => {
   it.each([
     ['Math.random()', /RNG table/],
+    ['crypto.getRandomValues(buf)', /RNG table/],
+    ['crypto.randomUUID()', /RNG table/],
     ['Date.now()', /wall clock/],
     ['Math.sin(a)', /trig tables/],
     ['Math.cos(a)', /trig tables/],
