@@ -1,11 +1,15 @@
-// Diagnostic pictures of the colour lumps and the projection tables, drawn
+// Diagnostic pictures of the colour lumps, the projection tables and the
+// renderer's occlusion, drawn
 // as indices like everything else in core. The original had no such views
 // (id looked at the lumps in their own tools); they're how we check the
 // tables by eye.
 import { FixedMul, FRACBITS } from '../math/fixed';
 import type { Vertex } from '../map/types';
+import type { ClipRanges } from './clipRanges';
+import { drawDebugText } from './debugText';
 import type { Framebuffer } from './Framebuffer';
 import { COLORMAP_COUNT, type Colormaps, NUMCOLORMAPS } from './palette';
+import type { FrameStats } from './Renderer';
 import { pointToX, type ViewSetup, type ViewTables } from './view';
 
 /** White in palette 0 of every IWAD's PLAYPAL. Used for the colormap grid's frame. */
@@ -141,4 +145,50 @@ export function drawProjection<S>(
   ticks.sort((a, b) => b.shade - a.shade); // far first, so near ones end up on top
   for (const { x, shade } of ticks) fb.fillRect(x, 0, 1, TICK_HEIGHT, PROJECTION_RAMP[shade]!);
   for (const x of markers) fb.fillRect(x, 0, 1, tables.viewheight, ROOM_MARKER_COLOR);
+}
+
+/**
+ * Where the occlusion overlay goes in the status-bar rows (168–199 on a
+ * 320×200 screen), and its colours in palette 0: two lines of counters,
+ * then a strip with one pixel column per screen column.
+ */
+export const CLIP_OVERLAY = {
+  line1Y: 170,
+  line2Y: 177,
+  stripY: 185,
+  stripHeight: 12,
+  text: WHITE,
+  /** Still open: nothing solid has been drawn in this column yet. */
+  open: 112,
+  /** Covered by a solid wall: the walk won't draw anything else here. */
+  covered: 0,
+} as const;
+
+/**
+ * Our debug view of occlusion, over the status-bar rows below the 3D view:
+ * how much of the map the BSP walk looked at, what it drew, and which
+ * columns are still open (green) or covered by solid walls (black).
+ * `maxSubsectors` says the walk was cut short on purpose.
+ */
+export function drawClipOverlay(
+  fb: Framebuffer,
+  viewheight: number,
+  stats: FrameStats,
+  totals: { subsectors: number; segs: number },
+  solidsegs: ClipRanges,
+  maxSubsectors?: number,
+): void {
+  const o = CLIP_OVERLAY;
+  fb.fillRect(0, viewheight, fb.width, fb.height - viewheight, STATUS_BAR_COLOR);
+
+  const walk = `WALK ${stats.subsectors}/${totals.subsectors} SUBSECTORS  ${stats.segs}/${totals.segs} SEGS`;
+  const state = stats.full ? 'SCREEN FULL' : maxSubsectors !== undefined ? `STOPPED AT ${maxSubsectors}` : 'OPEN';
+  const drawn = `SOLID ${stats.walls}  WINDOWS ${stats.passes}  COLUMNS ${stats.columns}  ${state}`;
+  drawDebugText(fb, 2, o.line1Y, walk, o.text);
+  drawDebugText(fb, 2, o.line2Y, drawn, o.text);
+
+  fb.fillRect(0, o.stripY, solidsegs.viewwidth, o.stripHeight, o.open);
+  for (const { first, last } of solidsegs.covered()) {
+    fb.fillRect(first, o.stripY, last - first + 1, o.stripHeight, o.covered);
+  }
 }

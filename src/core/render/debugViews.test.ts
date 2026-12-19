@@ -14,6 +14,8 @@ import {
   TICK_HEIGHT,
   WHITE,
 } from './debugViews';
+import { ClipRanges } from './clipRanges';
+import { CLIP_OVERLAY, drawClipOverlay } from './debugViews';
 import { Framebuffer } from './Framebuffer';
 import { COLORMAP_COUNT, loadColormap } from './palette';
 import { initViewTables, pointToX, setupFrame } from './view';
@@ -155,5 +157,48 @@ describe('drawProjection: where map vertices land on the screen', () => {
     expect(fb.getPixel(0, 167)).toBe(0);
     expect(fb.getPixel(0, 168)).toBe(STATUS_BAR_COLOR);
     expect(fb.getPixel(319, 199)).toBe(STATUS_BAR_COLOR);
+  });
+});
+
+describe('drawClipOverlay: the occlusion counter and the open columns', () => {
+  const viewheight = 168;
+  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 200, full: false };
+  const totals = { subsectors: 698, segs: 2233 };
+
+  function draw(solidsegs: ClipRanges): Framebuffer {
+    const fb = new Framebuffer();
+    fb.clear(1);
+    drawClipOverlay(fb, viewheight, stats, totals, solidsegs);
+    return fb;
+  }
+
+  it('draws only in the status-bar rows: the 3D view above is untouched', () => {
+    const fb = draw(new ClipRanges(320));
+    for (let y = 0; y < viewheight; y++) for (let x = 0; x < 320; x++) expect(fb.getPixel(x, y)).toBe(1);
+  });
+
+  it('the strip shows each column open (green) or covered by a solid wall (black)', () => {
+    const solidsegs = new ClipRanges(320);
+    solidsegs.clipSolid(0, 99, () => {});
+    solidsegs.clipSolid(200, 249, () => {});
+    const fb = draw(solidsegs);
+    const { stripY, stripHeight, open, covered } = CLIP_OVERLAY;
+    for (let x = 0; x < 320; x++) {
+      const want = x < 100 || (x >= 200 && x < 250) ? covered : open;
+      for (let y = stripY; y < stripY + stripHeight; y++) expect([x, y, fb.getPixel(x, y)]).toEqual([x, y, want]);
+    }
+  });
+
+  it('writes the counters in the text colour', () => {
+    const fb = draw(new ClipRanges(320));
+    let text = 0;
+    for (let y = viewheight; y < CLIP_OVERLAY.stripY; y++) {
+      for (let x = 0; x < 320; x++) if (fb.getPixel(x, y) === CLIP_OVERLAY.text) text++;
+    }
+    expect(text).toBeGreaterThan(100);
+  });
+
+  it('is deterministic: the same frame always hashes the same', () => {
+    expect(draw(new ClipRanges(320)).hash()).toBe(draw(new ClipRanges(320)).hash());
   });
 });

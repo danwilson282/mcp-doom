@@ -3,10 +3,16 @@
 import { Game, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
-import { drawColormapGrid, drawPaletteSwatch, drawProjection, STATUS_BAR_COLOR } from '../../core/render/debugViews';
+import {
+  drawClipOverlay,
+  drawColormapGrid,
+  drawPaletteSwatch,
+  drawProjection,
+  STATUS_BAR_COLOR,
+} from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
-import { Renderer } from '../../core/render/Renderer';
+import { type FrameStats, Renderer } from '../../core/render/Renderer';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
 import { type Player, VIEWHEIGHT } from '../../core/sim';
@@ -79,6 +85,11 @@ let automap: AutomapView | null = null;
 const viewTables = initViewTables();
 const renderer = new Renderer(viewTables);
 
+// --- The 3D view's occlusion debugging (Lesson 20): C shows the overlay, - and = cut the walk short ---
+let clipOverlay = false;
+let walkLimit: number | null = null;
+let frameStats: FrameStats | null = null;
+
 /** This frame's viewpoint (R_SetupFrame): the player, eyes VIEWHEIGHT above the floor they stand on. */
 function viewFrom(lvl: Level, player: Player): ViewSetup {
   return setupFrame(player, pointInSubsector(lvl, player.x, player.y).sector.floorheight + VIEWHEIGHT);
@@ -94,7 +105,12 @@ function render(): void {
   else if (view === 'projection') fb.clear(0); // no map loaded
   else if (view === '3d' && level && game.player) {
     fb.clear(STATUS_BAR_COLOR); // the renderer draws only the view window above it
-    renderer.renderFrame(level, viewFrom(level, game.player), fb);
+    const options = walkLimit === null ? {} : { maxSubsectors: walkLimit };
+    frameStats = renderer.renderFrame(level, viewFrom(level, game.player), fb, options);
+    if (clipOverlay) {
+      const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
+      drawClipOverlay(fb, viewTables.viewheight, frameStats, totals, renderer.solidsegs, walkLimit ?? undefined);
+    }
   }
   else if (view === '3d') fb.clear(0); // no map loaded
   else if (view === 'automap') fb.clear(0); // no map loaded
@@ -103,6 +119,35 @@ function render(): void {
   else if (view === 'colormap') fb.clear(0); // no COLORMAP to show
   else drawTestPattern(fb);
   present();
+}
+
+function setClipOverlay(on: boolean): void {
+  clipOverlay = on;
+  render();
+}
+
+function setWalkLimit(n: number | null): void {
+  walkLimit = n === null ? null : Math.max(0, n);
+  render();
+}
+
+/**
+ * The 3D view's occlusion keys: C toggles the overlay; - stops the walk one
+ * subsector sooner (and shows the overlay, which explains the black); =
+ * one later, back to the whole walk once that fills the screen. Returns
+ * true if the key was one of them.
+ */
+function occlusionKeyDown(code: string): boolean {
+  if (view !== '3d') return false;
+  if (code === 'KeyC') setClipOverlay(!clipOverlay);
+  else if (code === 'Minus') {
+    clipOverlay = true;
+    setWalkLimit((walkLimit ?? frameStats?.subsectors ?? 0) - 1);
+  } else if (code === 'Equal' && walkLimit !== null) {
+    setWalkLimit(walkLimit + 1);
+    if (frameStats?.full) setWalkLimit(null); // the walk ended on its own: no limit needed
+  } else return false;
+  return true;
 }
 
 function setView(next: View): void {
@@ -325,11 +370,12 @@ function automapKeyDown(code: string): boolean {
 }
 
 // Game keys are recorded as held, for the next tic's TicCmd; the automap
-// gets first pick. V cycles the views; [ and ] step through the 14 palettes
-// (the screen-flash effects); P pauses.
+// gets first pick, then (in the 3D view) the occlusion keys C - =. V cycles
+// the views; [ and ] step through the 14 palettes (the screen-flash
+// effects); P pauses.
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
-  if (automapKeyDown(e.code) || input.keyDown(e.code)) e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
+  if (automapKeyDown(e.code) || occlusionKeyDown(e.code) || input.keyDown(e.code)) e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
   else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
   else if (e.key === ']') setPalette(paletteNum + 1);
   else if (e.key === '[') setPalette(paletteNum - 1);
@@ -387,4 +433,7 @@ installDebugHook({
     if (!level || !game.player) return null;
     return pointToX(viewTables, viewFrom(level, game.player), x * FRACUNIT, y * FRACUNIT);
   },
+  setClipOverlay,
+  setWalkLimit,
+  frameStats: () => (frameStats ? { ...frameStats } : null),
 });

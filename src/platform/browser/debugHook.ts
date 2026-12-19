@@ -3,6 +3,7 @@
 // the devtools console) drive the engine and read its state. Dev/test builds
 // only.
 import type { TicCmd } from '../../core/game';
+import type { FrameStats } from '../../core/render';
 import type { Player } from '../../core/sim';
 import type { WadType } from '../../core/wad';
 
@@ -69,6 +70,12 @@ export interface McpDoomDebugHook {
    * level is loaded.
    */
   columnOf(x: number, y: number): number | null;
+  /** Turn the 3D view's occlusion overlay (counters and open-column strip) on or off, and redraw (like C). */
+  setClipOverlay(on: boolean): void;
+  /** Stop the 3D view's BSP walk after n subsectors, or null for the whole walk, and redraw (like - and =). */
+  setWalkLimit(n: number | null): void;
+  /** What the last 3D frame did, or null if none has been drawn. */
+  frameStats(): FrameStats | null;
 }
 
 /** Where the player is in the level's BSP tree (`R_PointInSubsector`). */
