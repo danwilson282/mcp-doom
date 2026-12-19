@@ -26,7 +26,10 @@ import {
   NO_CONTROLS,
   PLAYER_ARROW,
   rotate,
+  SECTOR_HIGHLIGHT,
+  SUBSECTOR_HIGHLIGHT,
   toggleFollow,
+  toggleSubsectorHighlight,
   M_ZOOMIN,
   M_ZOOMOUT,
   mtof,
@@ -397,5 +400,62 @@ describe('automapTicker (AM_Ticker)', () => {
     const following = createAutomapView(level, W, H);
     automapTicker(following, p, { ...NO_CONTROLS, panY: F_PANINC });
     expect(following.followPlayer).toBe(false);
+  });
+});
+
+describe('the subsector highlight (B, a debug view; not in vanilla)', () => {
+  const at = (x: number, y: number): Player => ({ x: toFixed(x), y: toFixed(y), angle: 0, momx: 0, momy: 0 });
+  /** The colour drawn at a map point (whole units). */
+  const colourAt = (fb: Framebuffer, view: AutomapView, x: number, y: number): number =>
+    fb.getPixel(cxmtof(view, toFixed(x)), cymtof(view, toFixed(y)));
+
+  function draw(level: ReturnType<typeof twoRoomLevel>, player: Player, highlight = true) {
+    const view = createAutomapView(level, W, H);
+    zoomOutFull(view); // both rooms on screen
+    if (highlight) toggleSubsectorHighlight(view);
+    const fb = new Framebuffer(W, H);
+    drawAutomap(fb, level, view, player);
+    return { fb, view };
+  }
+
+  it('is off by default, and B toggles it', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    expect(view.showSubsector).toBe(false);
+    toggleSubsectorHighlight(view);
+    expect(view.showSubsector).toBe(true);
+    const { fb } = draw(twoRoomLevel(), at(64, 64), false);
+    expect(fb.pixels).not.toContain(SUBSECTOR_HIGHLIGHT);
+    expect(fb.pixels).not.toContain(SECTOR_HIGHLIGHT);
+  });
+
+  it('fills the subsector under the player, and nothing in the other room', () => {
+    const level = twoRoomLevel();
+    const west = draw(level, at(64, 64));
+    expect(colourAt(west.fb, west.view, 32, 32)).toBe(SUBSECTOR_HIGHLIGHT);
+    expect(colourAt(west.fb, west.view, 100, 100)).toBe(SUBSECTOR_HIGHLIGHT);
+    expect(colourAt(west.fb, west.view, 192, 32)).toBe(BACKGROUND);
+
+    const east = draw(level, at(192, 64));
+    expect(colourAt(east.fb, east.view, 32, 32)).toBe(BACKGROUND);
+    expect(colourAt(east.fb, east.view, 192, 32)).toBe(SUBSECTOR_HIGHLIGHT);
+  });
+
+  it('fills the rest of the player’s sector in a darker shade', () => {
+    // The same two subsectors, but both rooms are now one sector.
+    const oneSector = loadLevel(
+      Wad.fromBuffer(
+        buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, sidedefs: TWO_ROOM_MAP.sidedefs.map((s) => ({ ...s, sector: 0 })) })),
+      ),
+      'MAP01',
+    );
+    const { fb, view } = draw(oneSector, at(64, 64));
+    expect(colourAt(fb, view, 32, 32)).toBe(SUBSECTOR_HIGHLIGHT);
+    expect(colourAt(fb, view, 192, 32)).toBe(SECTOR_HIGHLIGHT);
+  });
+
+  it('draws under the walls and the player arrow', () => {
+    const { fb, view } = draw(twoRoomLevel(), at(64, 64));
+    expect(colourAt(fb, view, 64, 0)).toBe(WALLCOLORS); // the south wall
+    expect(fb.pixels).toContain(WHITE);
   });
 });

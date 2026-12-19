@@ -2,6 +2,7 @@
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
 import { Game, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
+import { pointInSubsector } from '../../core/render/bsp';
 import { drawColormapGrid, drawPaletteSwatch } from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
@@ -17,6 +18,7 @@ import {
   M_ZOOMIN,
   M_ZOOMOUT,
   toggleFollow,
+  toggleSubsectorHighlight,
   zoomOutFull,
 } from '../../core/ui/automap';
 import { engineBanner } from '../../core/version';
@@ -274,8 +276,9 @@ function togglePause(): void {
 /**
  * The automap's key handling, as in vanilla's AM_Responder. Zoom (= -) and,
  * with follow off, pan (arrows) are held keys, applied once per tic by
- * automapTicker. 0 (whole map) and F (follow) act at once. Returns true if
- * the automap took the key, so the game doesn't see it.
+ * automapTicker. 0 (whole map), F (follow) and B (our sector/subsector
+ * highlight) act at once. Returns true if the automap took the key, so the
+ * game doesn't see it.
  */
 function automapKeyDown(code: string): boolean {
   if (view !== 'automap' || !automap) return false;
@@ -284,6 +287,9 @@ function automapKeyDown(code: string): boolean {
     render();
   } else if (code === 'KeyF') {
     toggleFollow(automap);
+  } else if (code === 'KeyB') {
+    toggleSubsectorHighlight(automap);
+    render();
   } else if (ZOOM_IN_KEYS.includes(code) || ZOOM_OUT_KEYS.includes(code)) {
     automapKeys.add(code);
   } else if (PAN_KEYS.includes(code) && !automap.followPlayer) {
@@ -340,4 +346,9 @@ installDebugHook({
   },
   runTics: (n) => loop.runTics(n),
   player: () => (game.player ? { ...game.player } : null),
+  subsector: () => {
+    if (!level || !game.player) return null;
+    const sub = pointInSubsector(level, game.player.x, game.player.y);
+    return { subsector: level.subsectors.indexOf(sub), sector: level.sectors.indexOf(sub.sector) };
+  },
 });
