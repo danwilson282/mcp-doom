@@ -1,11 +1,13 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
+import { drawColormapGrid, drawPaletteSwatch } from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
+import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
 import { blit, buildPaletteLut, palette332 } from './blit';
-import { installDebugHook, type WadSummary } from './debugHook';
+import { installDebugHook, type View, VIEWS, type WadSummary } from './debugHook';
 import { fitCanvas } from './scale';
 
 const DEFAULT_WAD = 'freedoom2.wad';
@@ -20,7 +22,39 @@ canvas.width = fb.width;
 canvas.height = fb.height;
 const image = ctx.createImageData(fb.width, fb.height);
 const imageWords = new Uint32Array(image.data.buffer); // 1 word = 1 RGBA pixel
-const lut = buildPaletteLut(palette332()); // stand-in until Lesson 12's PLAYPAL
+
+// --- Colour: the WAD's PLAYPAL and COLORMAP, once loaded ---
+let playpal: Playpal | null = null;
+let colormaps: Colormaps | null = null;
+let paletteNum = 0;
+let lut = buildPaletteLut(palette332()); // stand-in until a WAD's PLAYPAL is loaded
+
+/** Our I_SetPalette: rebuild the index → RGBA table. Costs 256 entries, not 64,000 pixels. */
+function setPalette(n: number): void {
+  paletteNum = ((n % NUMPALETTES) + NUMPALETTES) % NUMPALETTES; // wraps both ways
+  lut = buildPaletteLut(playpal?.[paletteNum] ?? palette332());
+  showStatus();
+  present(); // the framebuffer is untouched: only what its indices mean has changed
+}
+
+// --- What's on screen: one of the debug views ---
+const viewParam = new URLSearchParams(location.search).get('view');
+let view: View = VIEWS.find((v) => v === viewParam) ?? 'test-pattern';
+
+/** Draws the current view into the framebuffer (core's job), then shows it. */
+function render(): void {
+  if (view === 'palette') drawPaletteSwatch(fb);
+  else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
+  else if (view === 'colormap') fb.clear(0); // no COLORMAP to show
+  else drawTestPattern(fb);
+  present();
+}
+
+function setView(next: View): void {
+  view = next;
+  showStatus();
+  render();
+}
 
 /** Our I_FinishUpdate: indices → RGBA → canvas. */
 function present(): void {
@@ -37,9 +71,35 @@ function resize(): void {
 
 // --- The WAD: fetched from /wads/ by the dev server, or dropped onto the page ---
 let wad: WadSummary | null = null;
+let wadStatus = 'loading…';
 
-function showStatus(text: string): void {
-  status.textContent = `${engineBanner()} · ${text}`;
+/** The status line: the WAD, then the view and palette. */
+function showStatus(text = wadStatus): void {
+  wadStatus = text;
+  const colour = playpal ? `palette ${paletteNum}` : 'stand-in palette';
+  status.textContent = `${engineBanner()} · ${text} · view ${view} · ${colour}`;
+}
+
+/**
+ * Picks up PLAYPAL and COLORMAP if the WAD has usable ones. A PWAD often has
+ * neither (it relies on the IWAD's), so a missing or short lump is a note in
+ * the status line, not a failed load.
+ */
+function loadColourLumps(parsed: Wad): string {
+  const problems: string[] = [];
+  try {
+    playpal = loadPlaypal(parsed.getLump('PLAYPAL'));
+  } catch (err) {
+    playpal = null;
+    problems.push(err instanceof Error ? err.message : String(err));
+  }
+  try {
+    colormaps = loadColormap(parsed.getLump('COLORMAP'));
+  } catch (err) {
+    colormaps = null;
+    problems.push(err instanceof Error ? err.message : String(err));
+  }
+  return problems.map((p) => ` · ${p}`).join('');
 }
 
 /** Hands the bytes to core. A bad file is reported, never thrown. */
@@ -48,7 +108,10 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     const parsed = Wad.fromBuffer(buffer);
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    showStatus(`${name} · ${wad.type} · ${wad.lumps} lumps · ${maps}`);
+    const problems = loadColourLumps(parsed);
+    showStatus(`${name} · ${wad.type} · ${wad.lumps} lumps · ${maps}${problems}`);
+    setPalette(0);
+    render();
   } catch (err) {
     wad = null;
     showStatus(`${name}: not a WAD (${err instanceof Error ? err.message : String(err)})`);
@@ -73,15 +136,25 @@ document.body.addEventListener('drop', (e) => {
   if (file) void file.arrayBuffer().then((buffer) => loadWad(file.name, buffer));
 });
 
+// V cycles the views; [ and ] step through the 14 palettes (the screen-flash effects).
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
+  else if (e.key === ']') setPalette(paletteNum + 1);
+  else if (e.key === '[') setPalette(paletteNum - 1);
+});
+
 // --- Start up ---
 window.addEventListener('resize', resize);
 resize();
-drawTestPattern(fb);
-present();
+showStatus();
+render();
 
 const ready = fetchWad(new URLSearchParams(location.search).get('wad') ?? DEFAULT_WAD);
 installDebugHook({
   whenReady: () => ready,
   framebufferHash: () => fb.hash(),
   wad: () => wad,
+  view: () => ({ view, palette: paletteNum }),
+  setView,
+  setPalette,
 });

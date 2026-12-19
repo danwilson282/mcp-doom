@@ -30,7 +30,8 @@ test.describe('the framebuffer shell', () => {
   test('shows the test pattern on a 320×200 canvas, scaled crisply to 4:3', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
-    await openShell(page);
+    // No WAD: the pattern's colours are picked for the stand-in 3-3-2 palette, not a PLAYPAL.
+    await openShell(page, '?wad=none.wad');
 
     const canvas = page.locator('canvas');
     expect(await canvas.evaluate((c: HTMLCanvasElement) => [c.width, c.height])).toEqual([320, 200]);

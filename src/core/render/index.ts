@@ -9,8 +9,32 @@
  *
  * Reads level and sim state; never modifies it (the frame never changes the world).
  *
- * Built in: Lessons 11 (the framebuffer) and 16–31.
+ * Built in: Lessons 11 (the framebuffer), 12 (PLAYPAL, COLORMAP and their
+ * debug views) and 16–31.
  */
 
+export {
+  COLORMAP_GRID,
+  drawColormapGrid,
+  drawPaletteSwatch,
+  PALETTE_SWATCH,
+  PALETTE_SWATCH_HASH,
+} from './debugViews';
 export { Framebuffer, fnv1a, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
+export {
+  COLORMAP_BYTES,
+  COLORMAP_COUNT,
+  INVERSECOLORMAP,
+  loadColormap,
+  loadPlaypal,
+  NUMBONUSPALS,
+  NUMCOLORMAPS,
+  NUMPALETTES,
+  NUMREDPALS,
+  PALETTE_BYTES,
+  RADIATIONPAL,
+  STARTBONUSPALS,
+  STARTREDPALS,
+} from './palette';
+export type { Colormaps, Playpal } from './palette';
 export { drawTestPattern, TEST_PATTERN_HASH } from './testPattern';

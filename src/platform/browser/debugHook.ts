@@ -12,6 +12,16 @@ export interface WadSummary {
   maps: string[];
 }
 
+/** What the shell draws: Lesson 11's test pattern, or one of Lesson 12's colour-lump views. */
+export const VIEWS = ['test-pattern', 'palette', 'colormap'] as const;
+export type View = (typeof VIEWS)[number];
+
+/** The current view, and which of PLAYPAL's 14 palettes the screen is shown through. */
+export interface ViewState {
+  view: View;
+  palette: number;
+}
+
 export interface McpDoomDebugHook {
   /** Resolves once the first frame is on screen and the startup WAD load has finished (or failed). */
   whenReady(): Promise<void>;
@@ -19,6 +29,12 @@ export interface McpDoomDebugHook {
   framebufferHash(): number;
   /** The loaded WAD, or null if none is loaded. */
   wad(): WadSummary | null;
+  /** The current view and palette number. */
+  view(): ViewState;
+  /** Switch view and redraw (like pressing V). */
+  setView(view: View): void;
+  /** Show the screen through palette n, 0–13 (like pressing [ or ]). */
+  setPalette(n: number): void;
 }
 
 declare global {
