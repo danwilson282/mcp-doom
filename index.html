@@ -12,15 +12,18 @@
       /* An overlay, so it never takes space from the canvas's scale. */
       #status { position: fixed; left: 8px; bottom: 8px; margin: 0; padding: 2px 6px; background: #000a; }
       #controls { position: fixed; left: 8px; top: 8px; padding: 2px 6px; background: #000a; }
+      /* The tic overlay (Lesson 14): the main loop's clock, its real rate, and the current ticcmd. */
+      #tics { position: fixed; right: 8px; top: 8px; margin: 0; padding: 4px 8px; background: #000a; color: #8f8; white-space: pre; }
       #controls select { font: inherit; background: #111; color: #ccc; border: 1px solid #444; }
     </style>
   </head>
   <body>
     <canvas id="screen"></canvas>
     <p id="status">loading…</p>
+    <pre id="tics"></pre>
     <div id="controls">
       <label>map <select id="map" disabled></select></label>
-      · arrows pan · = - zoom · 0 whole map · V view · [ ] palette
+      · arrows pan · = - zoom · 0 whole map · V view · [ ] palette · P pause
     </div>
     <script type="module" src="/src/platform/browser/main.ts"></script>
   </body>

@@ -1,5 +1,6 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
+import { Game, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { drawColormapGrid, drawPaletteSwatch } from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
@@ -20,13 +21,17 @@ import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
 import { blit, buildPaletteLut, palette332 } from './blit';
 import { installDebugHook, type View, VIEWS, type WadSummary } from './debugHook';
+import { KeyboardInput } from './input';
+import { MainLoop } from './loop';
 import { fitCanvas } from './scale';
+import { overlayText, RateMeter } from './ticOverlay';
 
 const DEFAULT_WAD = 'freedoom2.wad';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#screen')!;
 const status = document.querySelector<HTMLElement>('#status')!;
 const mapSelect = document.querySelector<HTMLSelectElement>('#map')!;
+const ticsOverlay = document.querySelector<HTMLElement>('#tics')!;
 const ctx = canvas.getContext('2d')!;
 
 // --- The screen: core's framebuffer, and the RGBA image it's blitted into ---
@@ -196,6 +201,44 @@ mapSelect.addEventListener('change', () => {
   mapSelect.blur(); // give the arrow keys back to the automap
 });
 
+// --- Time and input: the game, fed one TicCmd per tic by the main loop ---
+const game = new Game();
+const input = new KeyboardInput();
+const cmdBuilder = new TicCmdBuilder();
+const meter = new RateMeter();
+
+/** One tic (TryRunTics' inner loop): read the keys into a TicCmd (G_BuildTiccmd), run it (G_Ticker). */
+function runTic(): void {
+  game.tick(cmdBuilder.build(input.keys()));
+}
+
+/** Our D_Display, called every display refresh: redraw only if the game moved on. */
+function draw(ticsRun: number): void {
+  if (ticsRun > 0) render();
+  meter.frame(performance.now(), game.gametic);
+  ticsOverlay.textContent = overlayText({
+    gametic: game.gametic,
+    ticRate: meter.ticRate,
+    frameRate: meter.frameRate,
+    paused: loop.isPaused(),
+    cmd: game.cmd,
+  });
+}
+
+const loop = new MainLoop({
+  requestFrame: (callback) => requestAnimationFrame(callback),
+  runTic,
+  draw,
+  paused: params.has('paused'),
+});
+
+function togglePause(): void {
+  if (loop.isPaused()) {
+    meter.reset(); // the paused second would read as a slow one
+    loop.resume();
+  } else loop.pause();
+}
+
 /**
  * The automap keys, as in vanilla's AM_Responder: arrows pan, = and - zoom,
  * 0 zooms right out. Vanilla applies them once per tic while held; until the
@@ -215,20 +258,27 @@ function automapKey(key: string): boolean {
   return true;
 }
 
-// V cycles the views; [ and ] step through the 14 palettes (the screen-flash effects).
+// V cycles the views; [ and ] step through the 14 palettes (the screen-flash effects); P pauses.
+// Game keys are also recorded as held, for the next tic's TicCmd. Until the
+// automap has a player to follow (Lesson 15), the arrows do both jobs.
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
-  if (automapKey(e.key)) e.preventDefault(); // arrows would scroll the page
+  const gameKey = input.keyDown(e.code);
+  if (automapKey(e.key) || gameKey) e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
   else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
   else if (e.key === ']') setPalette(paletteNum + 1);
   else if (e.key === '[') setPalette(paletteNum - 1);
+  else if (e.key === 'p' || e.key === 'P') togglePause();
 });
+window.addEventListener('keyup', (e) => input.keyUp(e.code));
+window.addEventListener('blur', () => input.clear()); // keyups sent elsewhere never reach us
 
 // --- Start up ---
 window.addEventListener('resize', resize);
 resize();
 showStatus();
 render();
+loop.start();
 
 const ready = fetchWad(new URLSearchParams(location.search).get('wad') ?? DEFAULT_WAD);
 installDebugHook({
@@ -240,4 +290,13 @@ installDebugHook({
   setPalette,
   map: () => mapName,
   loadMap,
+  gametic: () => game.gametic,
+  ticcmd: () => ({ ...game.cmd }),
+  paused: () => loop.isPaused(),
+  pause: () => loop.pause(),
+  resume: () => {
+    meter.reset();
+    loop.resume();
+  },
+  runTics: (n) => loop.runTics(n),
 });

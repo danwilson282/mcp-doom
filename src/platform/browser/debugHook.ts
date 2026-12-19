@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 // The test hook: a small object on `window` that lets Playwright (and you, in
 // the devtools console) drive the engine and read its state. Dev/test builds
-// only. Later lessons add map loading, player placement and stepping tics.
+// only. Later lessons add player placement.
+import type { TicCmd } from '../../core/game';
 import type { WadType } from '../../core/wad';
 
 /** What the shell knows about the WAD it loaded. */
@@ -39,6 +40,18 @@ export interface McpDoomDebugHook {
   map(): string | null;
   /** Load a map by name and reset the automap to its start view (like the map selector). */
   loadMap(name: string): void;
+  /** Tics the game has run (`gametic`). */
+  gametic(): number;
+  /** The TicCmd the last tic ran with. */
+  ticcmd(): TicCmd;
+  /** Whether the main loop is paused (`?paused=1` starts it paused). */
+  paused(): boolean;
+  /** Stop running tics on the clock; frames still draw. */
+  pause(): void;
+  /** Run tics on the clock again, from now (the paused time is skipped). */
+  resume(): void;
+  /** Run exactly n tics now, with cmds built from the keys held now. */
+  runTics(n: number): void;
 }
 
 declare global {

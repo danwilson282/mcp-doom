@@ -1,0 +1,73 @@
+import { describe, expect, it } from '@jest/globals';
+import { ANGLETURN, FORWARDMOVE, type GameKeys, MAXPLMOVE, noKeys, SIDEMOVE, SLOWTURNTICS, TicCmdBuilder } from './buildTicCmd';
+import { BT_ATTACK, BT_USE } from './ticcmd';
+
+const held = (keys: Partial<GameKeys>): GameKeys => ({ ...noKeys(), ...keys });
+
+describe('G_BuildTiccmd constants', () => {
+  it('match g_game.c: walk/run speeds, turn speeds, slow-turn length', () => {
+    expect(FORWARDMOVE).toEqual([0x19, 0x32]);
+    expect(SIDEMOVE).toEqual([0x18, 0x28]);
+    expect(ANGLETURN).toEqual([640, 1280, 320]);
+    expect(SLOWTURNTICS).toBe(6);
+    expect(MAXPLMOVE).toBe(0x32);
+  });
+});
+
+describe('TicCmdBuilder', () => {
+  it('no keys held: an empty cmd', () => {
+    expect(new TicCmdBuilder().build(noKeys())).toEqual({ forwardmove: 0, sidemove: 0, angleturn: 0, buttons: 0 });
+  });
+
+  it.each([
+    ['forward', { forward: true }, 'forwardmove', 25],
+    ['forward running', { forward: true, speed: true }, 'forwardmove', 50],
+    ['backward', { backward: true }, 'forwardmove', -25],
+    ['strafe right key', { strafeRight: true }, 'sidemove', 24],
+    ['strafe left key running', { strafeLeft: true, speed: true }, 'sidemove', -40],
+    ['strafe modifier + turn right', { strafe: true, turnRight: true }, 'sidemove', 24],
+    ['strafe modifier + turn left', { strafe: true, turnLeft: true }, 'sidemove', -24],
+  ] as const)('%s', (_name, keys, field, value) => {
+    expect(new TicCmdBuilder().build(held(keys))[field]).toBe(value);
+  });
+
+  it('opposite keys cancel out', () => {
+    const cmd = new TicCmdBuilder().build(held({ forward: true, backward: true, turnLeft: true, turnRight: true }));
+    expect([cmd.forwardmove, cmd.angleturn]).toEqual([0, 0]);
+  });
+
+  it('strafing with the modifier does not turn', () => {
+    expect(new TicCmdBuilder().build(held({ strafe: true, turnLeft: true })).angleturn).toBe(0);
+  });
+
+  it('turns slowly for the first tics a turn key is held, then at full speed', () => {
+    const builder = new TicCmdBuilder();
+    const turns = Array.from({ length: 8 }, () => builder.build(held({ turnLeft: true })).angleturn);
+    // turnheld counts 1, 2, … and stays slow while it's below SLOWTURNTICS: 5 slow tics.
+    expect(turns).toEqual([320, 320, 320, 320, 320, 640, 640, 640]);
+  });
+
+  it('turning right is negative (clockwise), and running turns twice as fast', () => {
+    const builder = new TicCmdBuilder();
+    const turns = Array.from({ length: 7 }, () => builder.build(held({ turnRight: true, speed: true })).angleturn);
+    expect(turns).toEqual([-320, -320, -320, -320, -320, -1280, -1280]);
+  });
+
+  it('letting go of the turn keys resets the slow turn', () => {
+    const builder = new TicCmdBuilder();
+    for (let i = 0; i < 10; i++) builder.build(held({ turnLeft: true }));
+    builder.build(noKeys());
+    expect(builder.build(held({ turnLeft: true })).angleturn).toBe(320);
+  });
+
+  it('clamps sideways speed to MAXPLMOVE when strafe key and strafe modifier add up', () => {
+    // VANILLA QUIRK: 40 + 40 = 80 would strafe faster than running forward; the clamp caps it at 50.
+    const cmd = new TicCmdBuilder().build(held({ strafe: true, turnRight: true, strafeRight: true, speed: true }));
+    expect(cmd.sidemove).toBe(MAXPLMOVE);
+  });
+
+  it('sets button bits for fire and use', () => {
+    expect(new TicCmdBuilder().build(held({ fire: true })).buttons).toBe(BT_ATTACK);
+    expect(new TicCmdBuilder().build(held({ fire: true, use: true })).buttons).toBe(BT_ATTACK | BT_USE);
+  });
+});

@@ -47,7 +47,7 @@ test.describe('the framebuffer shell', () => {
     expect(errors).toEqual([]);
 
     // Hide the overlays: their text depends on which WADs you have.
-    await canvas.screenshot({ path: 'docs/lessons/img/11-test-pattern.png', style: '#status, #controls { visibility: hidden; }' });
+    await canvas.screenshot({ path: 'docs/lessons/img/11-test-pattern.png', style: '#status, #controls, #tics { visibility: hidden; }' });
   });
 });
 

@@ -31,7 +31,7 @@ function swatchCell(i: number): [number, number] {
 }
 
 /** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls { visibility: hidden; }';
+const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
 
 test.use({ viewport: { width: 1600, height: 1200 } });
 
