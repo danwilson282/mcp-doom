@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 16
+**Current lesson:** 17
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -25,7 +25,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 13 | The automap | done | lesson/13-automap | 2026-12-19 | skipped |
 | 14 | The game loop & ticcmds | done | lesson/14-game-loop-ticcmds | 2026-12-19 | skipped |
 | 15 | A player that moves (on the automap) | done | lesson/15-player-that-moves | 2026-12-19 | skipped |
-| 16 | BSP theory & point-on-side | todo | | | |
+| 16 | BSP theory & point-on-side | done | lesson/16-bsp-theory-point-on-side | 2026-12-19 | skipped |
 | 17 | Front-to-back traversal & bbox culling | todo | | | |
 | 18 | Projection: angles to screen columns | todo | | | |
 | 19 | Segs to screen columns: first walls | todo | | | |
@@ -98,3 +98,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 14: quiz skipped; take it later with `/quiz 14`.
 - 2026-12-19 · Lesson 15: the player's movement fields (`x`, `y`, `angle`, `momx`, `momy`) live on a minimal `Player` in `core/sim/player.ts` until mobjs arrive (Lesson 35); `PLAYERRADIUS` moved there from the automap. `Game.loadLevel` spawns the player, `Game.tick` runs `playerThink`. Follow mode, held-key zoom/pan per tic (`automapTicker` = `AM_Ticker`) and F are in: with follow on the arrows go to the player, with it off the automap takes them. `automap.spec` now opens paused (follow moves the view every tic), and Lesson 13's screenshots now include the 3-pixel player arrow.
 - 2026-12-19 · Lesson 15: quiz skipped; take it later with `/quiz 15`.
+- 2026-12-19 · Lesson 16: B toggles a sector/subsector highlight on the automap (our debug view, off by default, so earlier automap hashes are unchanged); the debug hook gains `subsector()`. `#controls` got a max-width so the longer hint no longer runs under the tic overlay.
+- 2026-12-19 · Lesson 16: quiz skipped; take it later with `/quiz 16`.

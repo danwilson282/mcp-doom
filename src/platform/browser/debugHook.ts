@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 // The test hook: a small object on `window` that lets Playwright (and you, in
 // the devtools console) drive the engine and read its state. Dev/test builds
-// only. Later lessons add player placement.
+// only.
 import type { TicCmd } from '../../core/game';
 import type { Player } from '../../core/sim';
 import type { WadType } from '../../core/wad';
@@ -55,6 +55,14 @@ export interface McpDoomDebugHook {
   runTics(n: number): void;
   /** A copy of the player's position, facing and momentum (fixed point, BAM), or null with no level. */
   player(): Player | null;
+  /** Which subsector (BSP leaf) and sector the player is in, by index, or null with no level. */
+  subsector(): PlayerLocation | null;
+}
+
+/** Where the player is in the level's BSP tree (`R_PointInSubsector`). */
+export interface PlayerLocation {
+  subsector: number;
+  sector: number;
 }
 
 declare global {

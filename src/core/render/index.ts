@@ -10,9 +10,11 @@
  * Reads level and sim state; never modifies it (the frame never changes the world).
  *
  * Built in: Lessons 11 (the framebuffer), 12 (PLAYPAL, COLORMAP and their
- * debug views), 13 (line drawing and clipping, for the automap) and 16–31.
+ * debug views), 13 (line drawing and clipping, for the automap), 16 (point in
+ * subsector) and 17–31.
  */
 
+export { BACK, FRONT, pointInSubsector, pointOnSide } from './bsp';
 export {
   COLORMAP_GRID,
   drawColormapGrid,

@@ -4,10 +4,11 @@
 // …). We keep the same values in one plain AutomapView object, so the shell
 // (and, later, a headless agent) can hold one per game.
 import type { Level } from '../map/Level';
-import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET } from '../map/types';
+import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET, type Sector } from '../map/types';
 import { toFineIndex } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT, MAXINT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
+import { pointInSubsector } from '../render/bsp';
 import { BOTTOM, clipFline, drawFline, type FLine, LEFT, RIGHT, TOP } from '../render/drawLine';
 import type { Framebuffer } from '../render/Framebuffer';
 import { type Player, PLAYERRADIUS } from '../sim/player';
@@ -18,6 +19,7 @@ const REDS = 256 - 5 * 16;
 const REDRANGE = 16;
 const GRAYS = 6 * 16;
 const BROWNS = 4 * 16;
+const GREENS = 7 * 16;
 const YELLOWS = 256 - 32 + 7;
 const BLACK = 0;
 /** The player arrow's colour in single player. */
@@ -37,6 +39,9 @@ export const CDWALLCOLORS = YELLOWS;
 export const SECRETWALLCOLORS = WALLCOLORS;
 /** The dot in the middle of the frame. */
 export const XHAIRCOLORS = GRAYS;
+/** Debug view (B), not in vanilla: the player's sector, dark, and the subsector under them, brighter. */
+export const SECTOR_HIGHLIGHT = GREENS + 12;
+export const SUBSECTOR_HIGHLIGHT = GREENS + 7;
 
 /** The line special for a walk-over teleporter, drawn in a darker red. */
 const TELEPORT_SPECIAL = 39;
@@ -79,6 +84,8 @@ export interface AutomapView {
   /** Where the player was when the window last followed them (`f_oldloc`). */
   oldLocX: number;
   oldLocY: number;
+  /** Debug view, not in vanilla: tint the player's sector and subsector (B). */
+  showSubsector: boolean;
 }
 
 /** Map-space points and lines (`mpoint_t`, `mline_t`): 16.16 fixed. */
@@ -161,6 +168,7 @@ export function createAutomapView(level: Level, fw: number, fh: number): Automap
     followPlayer: true,
     oldLocX: MAXINT, // nowhere: the first follow always recentres
     oldLocY: 0,
+    showSubsector: false,
   };
 
   // AM_initVariables: size the window, centre it, then clamp it.
@@ -245,6 +253,11 @@ export function followPlayer(view: AutomapView, player: Player): void {
 export function toggleFollow(view: AutomapView): void {
   view.followPlayer = !view.followPlayer;
   view.oldLocX = MAXINT; // recentre on the next tic
+}
+
+/** The B key: the sector and subsector highlight on or off. A debug view, not vanilla. */
+export function toggleSubsectorHighlight(view: AutomapView): void {
+  view.showSubsector = !view.showSubsector;
 }
 
 /**
@@ -350,7 +363,8 @@ export function wallColor(line: Line, reveal: boolean): number | null {
 /**
  * Draws the automap into the frame: our `AM_Drawer` (am_map.c), the parts
  * that exist so far: clear, walls, the player, crosshair. The grid, things
- * and marks aren't built.
+ * and marks aren't built. The sector/subsector highlight (B) is our own
+ * debug view, drawn first so the lines stay on top.
  */
 export function drawAutomap(
   fb: Framebuffer,
@@ -360,6 +374,7 @@ export function drawAutomap(
   reveal = true,
 ): void {
   fb.fillRect(0, 0, view.fw, view.fh, BACKGROUND); // AM_clearFB
+  if (view.showSubsector && player) drawSubsectorHighlight(fb, level, view, player);
 
   for (const line of level.lines) {
     // AM_drawWalls
@@ -375,6 +390,50 @@ export function drawAutomap(
 
   // AM_drawCrosshair: one pixel, at vanilla's (slightly odd) centre index.
   fb.pixels[(view.fw * (view.fh + 1)) / 2] = XHAIRCOLORS;
+}
+
+/**
+ * Debug view: tints every pixel whose map point is in the player's sector,
+ * and brighter if it's in the very subsector the player is in. Each pixel
+ * asks `pointInSubsector` (Lesson 16), so the picture is the BSP's own
+ * answer, partition by partition.
+ *
+ * Only pixels inside the sector's bounding box are asked: a sector is
+ * usually a small part of the map, and each question costs a tree walk.
+ */
+function drawSubsectorHighlight(fb: Framebuffer, level: Level, view: AutomapView, player: Player): void {
+  const here = pointInSubsector(level, player.x, player.y);
+  const box = sectorBox(level, here.sector);
+  // The box in frame pixels, clamped to the frame. y flips: north is up.
+  const x0 = Math.max(0, cxmtof(view, box.left));
+  const x1 = Math.min(view.fw - 1, cxmtof(view, box.right));
+  const y0 = Math.max(0, cymtof(view, box.top));
+  const y1 = Math.min(view.fh - 1, cymtof(view, box.bottom));
+  for (let fy = y0; fy <= y1; fy++) {
+    // The map point at the centre of the pixel: the inverse of CXMTOF / CYMTOF.
+    const my = (view.y + FixedMul(((view.fh - fy) << FRACBITS) - FRACUNIT / 2, view.scaleFtom)) | 0;
+    for (let fx = x0; fx <= x1; fx++) {
+      const mx = (view.x + FixedMul((fx << FRACBITS) + FRACUNIT / 2, view.scaleFtom)) | 0;
+      const sub = pointInSubsector(level, mx, my);
+      if (sub === here) fb.pixels[fy * view.fw + fx] = SUBSECTOR_HIGHLIGHT;
+      else if (sub.sector === here.sector) fb.pixels[fy * view.fw + fx] = SECTOR_HIGHLIGHT;
+    }
+  }
+}
+
+/** The bounding box of a sector's lines, fixed. (Vanilla precomputes it in `P_GroupLines`.) */
+function sectorBox(level: Level, sector: Sector): { top: number; bottom: number; left: number; right: number } {
+  const box = { top: -MAXINT, bottom: MAXINT, left: MAXINT, right: -MAXINT };
+  for (const line of level.lines) {
+    if (line.frontsector !== sector && line.backsector !== sector) continue;
+    for (const v of [line.v1, line.v2]) {
+      if (v.y > box.top) box.top = v.y;
+      if (v.y < box.bottom) box.bottom = v.y;
+      if (v.x < box.left) box.left = v.x;
+      if (v.x > box.right) box.right = v.x;
+    }
+  }
+  return box;
 }
 
 /**
