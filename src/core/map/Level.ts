@@ -1,7 +1,9 @@
 import { getMapLumps } from '../wad/namespaces';
 import type { Wad } from '../wad/Wad';
 import { loadNodes, loadSegs, loadSubsectors } from './loadBsp';
+import { type Blockmap, loadBlockmap } from './loadBlockmap';
 import { loadGeometry } from './loadGeometry';
+import { loadReject, type Reject } from './loadReject';
 import { loadThings } from './loadThings';
 import type { MapGeometry, MapThing, Node, Seg, Subsector } from './types';
 
@@ -17,14 +19,20 @@ export interface Level extends MapGeometry {
   /** The BSP tree. The root is the last node. */
   nodes: Node[];
   things: MapThing[];
+  /** Which lines are near a point: a 128-unit grid of line lists. */
+  blockmap: Blockmap;
+  /** Which sector pairs can never see each other. */
+  reject: Reject;
 }
 
 /**
  * Loads a map by name. Our `P_SetupLevel` (p_setup.c), the parts built so
- * far: BLOCKMAP and REJECT come in Lesson 10, spawning things in Lesson 35.
+ * far: spawning things comes in Lesson 35.
  *
  * Every loader runs after the ones it points into: segs need lines and
- * sides, subsectors need segs, nodes need the subsector count.
+ * sides, subsectors need segs, nodes need the subsector count, the
+ * blockmap the line count and reject the sector count. (Vanilla loads the
+ * blockmap first, but it checks nothing, so it doesn't need to wait.)
  */
 export function loadLevel(wad: Wad, mapName: string): Level {
   const geometry = loadGeometry(wad, mapName);
@@ -33,5 +41,7 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const subsectors = loadSubsectors(wad.lumpData(lumps.SSECTORS), segs);
   const nodes = loadNodes(wad.lumpData(lumps.NODES), subsectors.length);
   const things = loadThings(wad.lumpData(lumps.THINGS));
-  return { ...geometry, segs, subsectors, nodes, things };
+  const blockmap = loadBlockmap(wad.lumpData(lumps.BLOCKMAP), geometry.lines.length);
+  const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
+  return { ...geometry, segs, subsectors, nodes, things, blockmap, reject };
 }

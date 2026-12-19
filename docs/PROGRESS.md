@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 10
+**Current lesson:** 11
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -19,7 +19,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 07 | The deterministic RNG table | done | lesson/07-deterministic-rng-table | 2026-12-18 | skipped |
 | 08 | Geometry lumps: vertexes, linedefs, sidedefs, sectors | done | lesson/08-geometry-lumps | 2026-12-19 | skipped |
 | 09 | BSP lumps: segs, subsectors, nodes (+ things) | done | lesson/09-bsp-lumps | 2026-12-19 | skipped |
-| 10 | BLOCKMAP & REJECT | todo | | | |
+| 10 | BLOCKMAP & REJECT | done | lesson/10-blockmap-reject | 2026-12-19 | skipped |
 | 11 | The browser shell & framebuffer | todo | | | |
 | 12 | PLAYPAL & COLORMAP | todo | | | |
 | 13 | The automap | todo | | | |
@@ -86,3 +86,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-18 · Lesson 07: quiz skipped; take it later with `/quiz 07`. `Random` is an instance (not two globals) so headless games stay independent; the architecture test now also bans the global `crypto`. Vanilla resets the RNG only in `G_InitNew` (new game, demo, save load), not per map.
 - 2026-12-19 · Lesson 08: quiz skipped; take it later with `/quiz 08`. Texture/flat names stay as strings until the texture lessons (vanilla resolves them to numbers at load). Unlike vanilla, bad vertex/side/sector references throw at load time; `math/bbox.ts` has only the `BOX*` constants so far.
 - 2026-12-19 · Lesson 09: quiz skipped; take it later with `/quiz 09`. Shared `readRecords`/`lookup` moved to `map/records.ts`. Segs load before subsectors (vanilla links them later in `P_GroupLines`); the rest of `P_GroupLines` (sector line lists, bbox, sound origin) is deferred to Lesson 10. Things stay raw `mapthing_t` until spawning (Lesson 35).
+- 2026-12-19 · Lesson 10: the rest of `P_GroupLines` (sector line lists, bounding boxes, sound origins) is deferred again, to the first lesson that uses it (doors and lifts, or sound). The blockmap keeps vanilla's leading-0 list entry; REJECT shorter than n²/8 bits is zero-filled instead of reading past the end.
+- 2026-12-19 · Lesson 10: quiz skipped; take it later with `/quiz 10`.

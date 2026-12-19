@@ -9,6 +9,17 @@
  */
 
 export { type Level, loadLevel } from './Level';
+export {
+  blockAt,
+  type Blockmap,
+  type BlockmapOrigin,
+  linesInBlock,
+  loadBlockmap,
+  MAPBLOCKSHIFT,
+  MAPBLOCKSIZE,
+  MAPBLOCKUNITS,
+} from './loadBlockmap';
+export { canPossiblySee, loadReject, type Reject } from './loadReject';
 export { isSubsector, loadNodes, loadSegs, loadSubsectors, NF_SUBSECTOR, subsectorNum } from './loadBsp';
 export { loadThings, MTF_AMBUSH, MTF_EASY, MTF_HARD, MTF_NORMAL, MTF_NOTSINGLE } from './loadThings';
 export { loadGeometry, loadLineDefs, loadSectors, loadSideDefs, loadVertexes } from './loadGeometry';

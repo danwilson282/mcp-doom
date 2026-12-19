@@ -20,6 +20,15 @@ const LEAF = 0x8000;
  *
  * Seg angles are the on-disk shorts (BAM >> 16): east 0, north 0x4000,
  * west -0x8000, south -0x4000.
+ *
+ * The blockmap is what a node builder makes: origin 8 units below and left
+ * of the map, 128-unit blocks covering x -8..376, y -8..248.
+ *
+ *   by 1  │ 4 5     │ 3 4 6   │ 2 3     │
+ *   by 0  │ 0 5     │ 0 1 6   │ 1 2     │
+ *           bx 0      bx 1      bx 2
+ *
+ * The two rooms can see each other, so REJECT marks no pairs.
  */
 export const TWO_ROOM_MAP = {
   vertexes: [
@@ -86,4 +95,19 @@ export const TWO_ROOM_MAP = {
     { x: 64, y: 64, angle: 90, type: 1 }, // player 1 start, facing north
     { x: 192, y: 64, angle: 180, type: 3004, options: 4 | 8 }, // hard skill only, ambush
   ],
+  blockmap: {
+    originx: -8,
+    originy: -8,
+    columns: 3,
+    rows: 2,
+    blocks: [
+      [0, 5],
+      [0, 1, 6],
+      [1, 2],
+      [4, 5],
+      [3, 4, 6],
+      [2, 3],
+    ],
+  },
+  reject: [],
 } satisfies MapSpec;

@@ -156,6 +156,53 @@ export function thingsLump(things: readonly MapThingSpec[]): Uint8Array<ArrayBuf
   return bytesOf(w);
 }
 
+/**
+ * A BLOCKMAP lump. `blocks` lists the line numbers in each block, row by row
+ * from the bottom-left (`blocks[by * columns + bx]`); each list is written
+ * the way node builders do, as `0, lines…, -1`. Block lists are not shared.
+ */
+export interface MapBlockmapSpec {
+  originx: number;
+  originy: number;
+  columns: number;
+  rows: number;
+  blocks: readonly (readonly number[])[];
+}
+
+export function blockmapLump({ originx, originy, columns, rows, blocks }: MapBlockmapSpec): Uint8Array<ArrayBuffer> {
+  if (blocks.length !== columns * rows) {
+    throw new RangeError(`blockmapLump: ${blocks.length} block lists for a ${columns}×${rows} grid`);
+  }
+  const w = new BinaryWriter();
+  w.i16(originx).i16(originy).i16(columns).i16(rows);
+  // Offsets count 16-bit words from the start of the lump.
+  let offset = 4 + blocks.length;
+  for (const lines of blocks) {
+    w.u16(offset);
+    offset += lines.length + 2;
+  }
+  for (const lines of blocks) {
+    w.i16(0);
+    for (const line of lines) w.i16(line);
+    w.i16(-1);
+  }
+  return bytesOf(w);
+}
+
+/**
+ * A REJECT lump for `numsectors` sectors, with a bit set ("can never see")
+ * for each `[s1, s2]` pair in `blind`. Bit `s1 * numsectors + s2`, low bit
+ * of each byte first.
+ */
+export function rejectLump(numsectors: number, blind: readonly (readonly [number, number])[]): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(Math.ceil((numsectors * numsectors) / 8));
+  for (const [s1, s2] of blind) {
+    const bit = s1 * numsectors + s2;
+    bytes[bit >> 3]! |= 1 << (bit & 7);
+  }
+  return bytes;
+}
+
 export interface MapSpec {
   vertexes?: readonly MapVertexSpec[];
   linedefs?: readonly MapLineDefSpec[];
@@ -165,11 +212,14 @@ export interface MapSpec {
   subsectors?: readonly MapSubsectorSpec[];
   nodes?: readonly MapNodeSpec[];
   things?: readonly MapThingSpec[];
+  blockmap?: MapBlockmapSpec;
+  /** Sector pairs `[s1, s2]` marked "can never see" in REJECT. */
+  reject?: readonly (readonly [number, number])[];
 }
 
 /**
  * A map marker plus its ten lumps in `ML_` order, ready for `buildWad`.
- * REJECT and BLOCKMAP (Lesson 10) are left empty.
+ * REJECT is sized for the spec's sectors; BLOCKMAP is empty unless given.
  */
 export function mapLumps(name: string, spec: MapSpec): LumpSpec[] {
   return [
@@ -182,8 +232,8 @@ export function mapLumps(name: string, spec: MapSpec): LumpSpec[] {
     { name: 'SSECTORS', data: subsectorsLump(spec.subsectors ?? []) },
     { name: 'NODES', data: nodesLump(spec.nodes ?? []) },
     { name: 'SECTORS', data: sectorsLump(spec.sectors ?? []) },
-    { name: 'REJECT' },
-    { name: 'BLOCKMAP' },
+    { name: 'REJECT', data: rejectLump(spec.sectors?.length ?? 0, spec.reject ?? []) },
+    spec.blockmap ? { name: 'BLOCKMAP', data: blockmapLump(spec.blockmap) } : { name: 'BLOCKMAP' },
   ];
 }
 
