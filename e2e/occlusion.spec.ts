@@ -1,0 +1,79 @@
+import { expect, test, type Page } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Game } from '../src/core/game';
+import { loadLevel } from '../src/core/map/Level';
+import { pointInSubsector } from '../src/core/render/bsp';
+import { drawClipOverlay, STATUS_BAR_COLOR } from '../src/core/render/debugViews';
+import { Framebuffer } from '../src/core/render/Framebuffer';
+import { type FrameStats, Renderer } from '../src/core/render/Renderer';
+import { setupFrame } from '../src/core/render/view';
+import { VIEWHEIGHT } from '../src/core/sim';
+import { Wad } from '../src/core/wad/Wad';
+import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
+
+const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
+const hasFreedoom2 = existsSync(FREEDOOM2);
+
+/** Screenshots hide the overlays: their text depends on which WADs you have. */
+const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
+
+/** Where to cut the walk short for the "half-built frame" screenshot. */
+const WALK_LIMIT = 20;
+
+test.use({ viewport: { width: 1600, height: 1200 } });
+
+test.describe('occlusion with solid segs on MAP01', () => {
+  test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
+
+  const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
+  const renderer = new Renderer();
+
+  /** The same frame in Node, at the MAP01 start, with the overlay: its hash and stats. */
+  function simulate(maxSubsectors?: number): { hash: number; stats: FrameStats } {
+    const level = loadLevel(wad!, 'MAP01');
+    const game = new Game();
+    game.loadLevel(level);
+    const player = game.player!;
+    const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
+    const fb = new Framebuffer();
+    fb.clear(STATUS_BAR_COLOR);
+    const stats = renderer.renderFrame(level, view, fb, maxSubsectors === undefined ? {} : { maxSubsectors });
+    const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
+    drawClipOverlay(fb, renderer.tables.viewheight, stats, totals, renderer.solidsegs, maxSubsectors);
+    return { hash: fb.hash(), stats };
+  }
+
+  /** Opens the shell paused on the 3D view at the MAP01 start, with the clip overlay on. */
+  async function open(page: Page): Promise<void> {
+    await page.goto('/?paused=1&view=3d');
+    await page.waitForFunction(() => window.__mcpDoom !== undefined);
+    await page.evaluate(() => window.__mcpDoom!.whenReady());
+    await page.evaluate(() => window.__mcpDoom!.setClipOverlay(true));
+  }
+
+  test('no overdraw, and the walk stops when the screen is full', async ({ page }) => {
+    await open(page);
+    const expected = simulate();
+    const stats = await page.evaluate(() => window.__mcpDoom!.frameStats());
+    expect(stats).toEqual(expected.stats);
+    expect(stats).toMatchObject({ full: true, columns: 320, subsectors: 94 }); // Lesson 19: 518 and 6013
+    expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
+    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/20-occlusion-start.png', style: HIDE_OVERLAYS });
+  });
+
+  test('cut short after 20 subsectors: only the nearest walls, the rest still open', async ({ page }) => {
+    await open(page);
+    await page.evaluate((n) => window.__mcpDoom!.setWalkLimit(n), WALK_LIMIT);
+    const expected = simulate(WALK_LIMIT);
+    const stats = await page.evaluate(() => window.__mcpDoom!.frameStats());
+    expect(stats).toEqual(expected.stats);
+    expect(stats).toMatchObject({ full: false, subsectors: WALK_LIMIT });
+    expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
+    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/20-occlusion-walk-20.png', style: HIDE_OVERLAYS });
+
+    // Back to the whole walk: the same frame as before.
+    await page.evaluate(() => window.__mcpDoom!.setWalkLimit(null));
+    expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(simulate().hash);
+  });
+});

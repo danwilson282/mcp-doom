@@ -15,14 +15,14 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
-
 /** How long to hold the turn-left key: the same third of a turn as Lessons 17 and 18. */
 const TURN_TICS = 14;
 
 test.use({ viewport: { width: 1600, height: 1200 } });
 
+// Lesson 19's screenshots (docs/lessons/img/19-walls-*.png) show the walls
+// before occlusion, with overdraw. Since Lesson 20 the renderer occludes,
+// so this spec no longer re-saves them; it still checks shell = core.
 test.describe('the first walls on MAP01', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
@@ -62,7 +62,6 @@ test.describe('the first walls on MAP01', () => {
     await play(page, 0);
     expect(await page.evaluate(() => window.__mcpDoom!.view().view)).toBe('3d');
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(simulate(0));
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/19-walls-start.png', style: HIDE_OVERLAYS });
   });
 
   test('after turning left on the spot: the bands have moved, and still match core', async ({ page }) => {
@@ -70,6 +69,5 @@ test.describe('the first walls on MAP01', () => {
     const hash = await page.evaluate(() => window.__mcpDoom!.framebufferHash());
     expect(hash).toBe(simulate(TURN_TICS));
     expect(hash).not.toBe(simulate(0));
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/19-walls-turned.png', style: HIDE_OVERLAYS });
   });
 });

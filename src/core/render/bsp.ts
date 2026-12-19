@@ -5,10 +5,12 @@
 import type { Level } from '../map/Level';
 import { isSubsector, subsectorNum } from '../map/loadBsp';
 import type { Node, Subsector } from '../map/types';
-import { ANG180 } from '../math/angle';
+import { ANG90, ANG180, ANGLETOFINESHIFT } from '../math/angle';
 import { type BBox, BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP } from '../math/bbox';
 import { FixedMul, FRACBITS } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
+import type { ClipRanges } from './clipRanges';
+import type { ViewTables } from './view';
 
 /** The right (front) side of a partition: `children[0]`, `bbox[0]`. */
 export const FRONT = 0;
@@ -90,6 +92,15 @@ export interface Viewer {
 }
 
 /**
+ * What the walk needs to skip what solid walls already hide: the
+ * angle-to-column table and this frame's solid-seg list.
+ */
+export interface Occlusion {
+  tables: Pick<ViewTables, 'viewangletox'>;
+  solidsegs: ClipRanges;
+}
+
+/**
  * Half the field of view: how far either side of straight ahead is still on
  * screen, BAM. Vanilla's `clipangle`, which `R_InitTextureMapping` sets to
  * `xtoviewangle[0]`: for a 320-wide view that is 0x20080000, one fine angle
@@ -125,11 +136,11 @@ export const CHECKCOORD: readonly (readonly [number, number, number, number])[] 
  * viewer, turn them into angles relative to the facing, and see whether
  * that range overlaps the view (facing ± `clipangle`).
  *
- * Vanilla goes on to turn the clipped angles into screen columns and ask
- * whether those columns are already covered by solid walls. Those need the
- * projection tables (Lesson 18) and the solid-seg list (Lesson 20).
+ * With `occlusion` it does the rest of `R_CheckBBox` too: turns the
+ * clipped angles into screen columns and asks whether solid walls already
+ * cover all of them (Lesson 20). Without it, only the angles are checked.
  */
-export function checkBBox(viewer: Viewer, box: BBox, clipangle = CLIPANGLE): boolean {
+export function checkBBox(viewer: Viewer, box: BBox, clipangle = CLIPANGLE, occlusion?: Occlusion): boolean {
   // Which of the 9 regions around the box is the viewer in?
   const boxx = viewer.x <= box[BOXLEFT] ? 0 : viewer.x < box[BOXRIGHT] ? 1 : 2;
   const boxy = viewer.y >= box[BOXTOP] ? 0 : viewer.y > box[BOXBOTTOM] ? 1 : 2;
@@ -166,9 +177,16 @@ export function checkBBox(viewer: Viewer, box: BBox, clipangle = CLIPANGLE): boo
     if (tspan >= span) return false; // entirely off the right
     angle2 = -clipangle >>> 0;
   }
-  // Vanilla turns angle1..angle2 into screen columns here (viewangletox,
-  // view.ts), and Lesson 20 asks whether solid walls already cover them.
-  return true;
+  if (!occlusion) return true;
+
+  // The columns the box spans: edges sx1..sx2, so columns sx1..sx2 − 1.
+  const { viewangletox } = occlusion.tables;
+  const sx1 = viewangletox[((angle1 + ANG90) >>> 0) >>> ANGLETOFINESHIFT]!;
+  const sx2 = viewangletox[((angle2 + ANG90) >>> 0) >>> ANGLETOFINESHIFT]!;
+  // Thinner than a column: nothing in it can cover a column either.
+  if (sx1 === sx2) return false;
+  // Visible unless one solid range already hides every one of them.
+  return !occlusion.solidsegs.covers(sx1, sx2 - 1);
 }
 
 /**
@@ -188,6 +206,7 @@ export function renderBspNode(
   level: Pick<Level, 'nodes' | 'subsectors'>,
   viewer: Viewer,
   visit: (subsector: number) => void,
+  occlusion?: Occlusion,
 ): void {
   // Vanilla starts at `numnodes - 1`: with no nodes that's -1, and -1 has
   // the NF_SUBSECTOR bit, which it special-cases as subsector 0.
@@ -206,7 +225,7 @@ export function renderBspNode(
     // inside the map is inside its box, so the check would only say yes.
     walk(node.children[side]);
     // The far side: only if some of its box could be on screen.
-    if (checkBBox(viewer, node.bbox[side ^ 1]!)) walk(node.children[side ^ 1]!);
+    if (checkBBox(viewer, node.bbox[side ^ 1]!, CLIPANGLE, occlusion)) walk(node.children[side ^ 1]!);
   };
   walk(level.nodes.length - 1);
 }

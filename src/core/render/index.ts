@@ -13,7 +13,8 @@
  * debug views), 13 (line drawing and clipping, for the automap), 16 (point in
  * subsector), 17 (the front-to-back walk and bbox culling), 18 (the
  * projection tables and the per-frame view), 19 (segs to screen columns, and
- * the frame loop) and 20–31.
+ * the frame loop), 20 (occlusion: the solid-seg clip list, and its debug
+ * overlay) and 21–31.
  */
 
 export {
@@ -22,13 +23,16 @@ export {
   checkBBox,
   CLIPANGLE,
   FRONT,
+  type Occlusion,
   pointInSubsector,
   pointOnSide,
   renderBspNode,
   type Viewer,
 } from './bsp';
 export {
+  CLIP_OVERLAY,
   COLORMAP_GRID,
+  drawClipOverlay,
   drawColormapGrid,
   drawPaletteSwatch,
   drawProjection,
@@ -55,8 +59,10 @@ export {
   STARTREDPALS,
 } from './palette';
 export type { Colormaps, Playpal } from './palette';
-export { type FrameStats, Renderer, WALL_COLORS } from './Renderer';
+export { type FrameOptions, type FrameStats, Renderer, WALL_COLORS } from './Renderer';
+export { type ClipRange, ClipRanges, type DrawColumns } from './clipRanges';
 export { addLine, type ColumnSpan } from './segs';
+export { drawDebugText, GLYPHS, textWidth } from './debugText';
 export { drawTestPattern, TEST_PATTERN_HASH } from './testPattern';
 export {
   FIELDOFVIEW,

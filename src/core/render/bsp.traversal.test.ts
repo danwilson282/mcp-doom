@@ -9,7 +9,9 @@ import { ANG45, ANG90, ANG180, ANG270 } from '../math/angle';
 import type { BBox } from '../math/bbox';
 import { toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
-import { checkBBox, renderBspNode, type Viewer } from './bsp';
+import { checkBBox, CLIPANGLE, renderBspNode, type Viewer } from './bsp';
+import { ClipRanges } from './clipRanges';
+import { initViewTables, pointToX, setupFrame } from './view';
 
 /** A box in whole map units: top (max y), bottom (min y), left (min x), right (max x). */
 const box = (top: number, bottom: number, left: number, right: number): BBox => [
@@ -94,6 +96,43 @@ function visitOrder(level: Parameters<typeof renderBspNode>[0], from: Viewer): n
   return order;
 }
 
+describe('checkBBox with the solid-seg list: is any of it not already hidden?', () => {
+  const tables = initViewTables();
+  const east = viewer(0, 0, 0);
+  const ahead = box(10, -10, 100, 200);
+  // The box's near face, x = 100 from y = 10 (left) to y = -10 (right),
+  // covers the column edges sx1..sx2, so columns sx1..sx2 - 1.
+  const view = setupFrame(east, 0);
+  const sx1 = pointToX(tables, view, toFixed(100), toFixed(10))!;
+  const sx2 = pointToX(tables, view, toFixed(100), toFixed(-10))!;
+  const covering = (first: number, last: number): ClipRanges => {
+    const solidsegs = new ClipRanges(tables.viewwidth);
+    solidsegs.clipSolid(first, last, () => {});
+    return solidsegs;
+  };
+
+  it('with nothing covered, it is as visible as the angles say', () => {
+    expect(checkBBox(east, ahead, CLIPANGLE, { tables, solidsegs: new ClipRanges(tables.viewwidth) })).toBe(true);
+  });
+
+  it('hidden when solid walls already cover every column it spans', () => {
+    expect(checkBBox(east, ahead, CLIPANGLE, { tables, solidsegs: covering(0, 319) })).toBe(false);
+    expect(checkBBox(east, ahead, CLIPANGLE, { tables, solidsegs: covering(sx1, sx2 - 1) })).toBe(false);
+  });
+
+  it('visible if even one of its columns is still open', () => {
+    expect(checkBBox(east, ahead, CLIPANGLE, { tables, solidsegs: covering(sx1, sx2 - 2) })).toBe(true);
+    expect(checkBBox(east, ahead, CLIPANGLE, { tables, solidsegs: covering(sx1 + 1, sx2 - 1) })).toBe(true);
+  });
+
+  it('a box thinner than a column (both edges on the same column edge) is skipped', () => {
+    // 1 unit tall, 5000 away: well under a column wide.
+    const speck = box(0.5, -0.5, 5000, 5001);
+    expect(checkBBox(east, speck)).toBe(true); // the angle half alone says yes
+    expect(checkBBox(east, speck, CLIPANGLE, { tables, solidsegs: new ClipRanges(tables.viewwidth) })).toBe(false);
+  });
+});
+
 describe('renderBspNode: front to back, skipping what is out of view', () => {
   const twoRooms = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
   // Subsector 0 is the east room, subsector 1 the west room.
@@ -139,6 +178,15 @@ describe('renderBspNode: front to back, skipping what is out of view', () => {
   it('facing north-east, away from the other three: whole halves are skipped at once', () => {
     // The west half's box is culled at the root, so SW and NW are never even looked at.
     expect(visitOrder(quadrants, viewer(100, 100, ANG45))).toEqual([NE]);
+  });
+
+  it('with a full solid-seg list, nothing past your own subsector is visited', () => {
+    const tables = initViewTables();
+    const full = new ClipRanges(tables.viewwidth);
+    full.clipSolid(0, 319, () => {});
+    const order: number[] = [];
+    renderBspNode(quadrants, viewer(100, 100, ANG180 + ANG45), (s) => order.push(s), { tables, solidsegs: full });
+    expect(order).toEqual([NE]);
   });
 
   it('a map with no nodes is one subsector, always visited', () => {
