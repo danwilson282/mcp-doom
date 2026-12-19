@@ -31,7 +31,7 @@ test.describe('the framebuffer shell', () => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     // No WAD: the pattern's colours are picked for the stand-in 3-3-2 palette, not a PLAYPAL.
-    await openShell(page, '?wad=none.wad');
+    await openShell(page, '?wad=none.wad&view=test-pattern');
 
     const canvas = page.locator('canvas');
     expect(await canvas.evaluate((c: HTMLCanvasElement) => [c.width, c.height])).toEqual([320, 200]);
@@ -46,8 +46,8 @@ test.describe('the framebuffer shell', () => {
     expect(await canvasPixel(page, 160, 170)).not.toEqual(await canvasPixel(page, 161, 170));
     expect(errors).toEqual([]);
 
-    // Hide the status overlay: its text depends on which WADs you have.
-    await canvas.screenshot({ path: 'docs/lessons/img/11-test-pattern.png', style: '#status { visibility: hidden; }' });
+    // Hide the overlays: their text depends on which WADs you have.
+    await canvas.screenshot({ path: 'docs/lessons/img/11-test-pattern.png', style: '#status, #controls { visibility: hidden; }' });
   });
 });
 

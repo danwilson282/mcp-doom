@@ -1,0 +1,281 @@
+import { describe, expect, it } from '@jest/globals';
+import { mapLumps } from '../../../test/helpers/mapBuilder';
+import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
+import { buildWad } from '../../../test/helpers/wadBuilder';
+import { loadLevel } from '../map/Level';
+import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET } from '../map/types';
+import { Framebuffer } from '../render/Framebuffer';
+import { FixedDiv, FixedMul, FRACUNIT, toFixed } from '../math/fixed';
+import { Wad } from '../wad/Wad';
+import {
+  type AutomapView,
+  BACKGROUND,
+  CDWALLCOLORS,
+  createAutomapView,
+  cxmtof,
+  drawAutomap,
+  FDWALLCOLORS,
+  cymtof,
+  F_PANINC,
+  ftom,
+  INITSCALEMTOF,
+  M_ZOOMIN,
+  M_ZOOMOUT,
+  mtof,
+  panAutomap,
+  PLAYERRADIUS,
+  TSWALLCOLORS,
+  WALLCOLORS,
+  WALLRANGE,
+  wallColor,
+  XHAIRCOLORS,
+  zoomAutomap,
+  zoomOutFull,
+} from './automap';
+
+const W = 320;
+const H = 200;
+
+function twoRoomLevel(things = TWO_ROOM_MAP.things) {
+  const wad = Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, things })));
+  return loadLevel(wad, 'MAP01');
+}
+
+/** The window's centre in map units (fixed): what pan and zoom are about. */
+const centre = (v: AutomapView): [number, number] => [v.x + ((v.w / 2) | 0), v.y + ((v.h / 2) | 0)];
+
+describe('the automap constants', () => {
+  it('keep vanilla’s values, rounded down the way C casts a double to int', () => {
+    expect(F_PANINC).toBe(4); // pixels per tic
+    expect(M_ZOOMIN).toBe(66846); // (int)(1.02 * FRACUNIT)
+    expect(M_ZOOMOUT).toBe(64250); // (int)(FRACUNIT / 1.02)
+    expect(INITSCALEMTOF).toBe(45875); // (int)(0.7 * FRACUNIT)
+    expect(PLAYERRADIUS).toBe(16 * FRACUNIT);
+  });
+});
+
+describe('createAutomapView (AM_LevelInit + AM_initVariables)', () => {
+  const view = createAutomapView(twoRoomLevel(), W, H);
+
+  it('finds the map’s bounds from its vertexes', () => {
+    expect([view.minX, view.maxX, view.minY, view.maxY]).toEqual([0, toFixed(256), 0, toFixed(128)]);
+  });
+
+  it('allows zooming out until the whole map fits, and in until 32 units fill the height', () => {
+    // 320 px / 256 units = 1.25; 200 px / 128 units = 1.5625: the smaller one wins.
+    expect(view.minScaleMtof).toBe(FRACUNIT + FRACUNIT / 4);
+    // 200 px / (2 × PLAYERRADIUS) = 6.25 px per unit.
+    expect(view.maxScaleMtof).toBe(6 * FRACUNIT + FRACUNIT / 4);
+  });
+
+  it('starts zoomed in past "whole map" by 1/0.7, with scaleFtom its inverse', () => {
+    expect(view.scaleMtof).toBe(FixedDiv(view.minScaleMtof, INITSCALEMTOF));
+    expect(view.scaleFtom).toBe(FixedDiv(FRACUNIT, view.scaleMtof));
+  });
+
+  it('sizes the window to the frame at that scale', () => {
+    expect(view.w).toBe(ftom(view, W));
+    expect(view.h).toBe(ftom(view, H));
+    expect([view.fw, view.fh]).toEqual([W, H]);
+  });
+
+  it('centres the window on the player 1 start', () => {
+    expect(centre(view)).toEqual([toFixed(64), toFixed(64)]);
+  });
+
+  it('centres on the middle of the map when there is no player 1 start', () => {
+    const noStart = createAutomapView(twoRoomLevel([]), W, H);
+    expect(centre(noStart)).toEqual([toFixed(128), toFixed(64)]);
+  });
+});
+
+describe('the world → frame transform', () => {
+  const view = createAutomapView(twoRoomLevel(), W, H);
+
+  it('MTOF scales map units to whole pixels, FTOM goes back', () => {
+    expect(mtof(view, toFixed(100))).toBe(FixedMul(toFixed(100), view.scaleMtof) >> 16);
+    expect(Math.abs(mtof(view, ftom(view, 37)) - 37)).toBeLessThanOrEqual(1);
+  });
+
+  it('puts the window’s bottom-left corner at the frame’s bottom-left, flipping y', () => {
+    expect(cxmtof(view, view.x)).toBe(0);
+    expect(cymtof(view, view.y)).toBe(H);
+  });
+
+  it('puts the window’s centre in the middle of the frame', () => {
+    const [cx, cy] = centre(view);
+    expect(Math.abs(cxmtof(view, cx) - W / 2)).toBeLessThanOrEqual(1);
+    expect(Math.abs(cymtof(view, cy) - H / 2)).toBeLessThanOrEqual(1);
+  });
+
+  it('draws north as up: a larger map y is a smaller frame y', () => {
+    expect(cymtof(view, toFixed(100))).toBeLessThan(cymtof(view, toFixed(50)));
+  });
+});
+
+describe('zoomAutomap (AM_changeWindowScale)', () => {
+  it('multiplies the scale and resizes the window about its centre', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    const before = centre(view);
+    const scale = view.scaleMtof;
+    zoomAutomap(view, M_ZOOMOUT);
+    expect(view.scaleMtof).toBe(FixedMul(scale, M_ZOOMOUT));
+    expect(view.w).toBe(ftom(view, W));
+    // The centre moves by at most a rounding unit or two.
+    const after = centre(view);
+    expect(Math.abs(after[0] - before[0])).toBeLessThanOrEqual(2);
+    expect(Math.abs(after[1] - before[1])).toBeLessThanOrEqual(2);
+  });
+
+  it('stops at the whole-map scale when zooming out', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    for (let tic = 0; tic < 100; tic++) zoomAutomap(view, M_ZOOMOUT);
+    expect(view.scaleMtof).toBe(view.minScaleMtof);
+  });
+
+  it('stops at the 32-unit scale when zooming in', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    for (let tic = 0; tic < 200; tic++) zoomAutomap(view, M_ZOOMIN);
+    expect(view.scaleMtof).toBe(view.maxScaleMtof);
+  });
+
+  it('zoomOutFull jumps straight to the whole-map scale (the 0 key)', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    zoomOutFull(view);
+    expect(view.scaleMtof).toBe(view.minScaleMtof);
+    expect(view.w).toBe(ftom(view, W));
+  });
+});
+
+describe('panAutomap (AM_changeWindowLoc)', () => {
+  it('moves the window F_PANINC pixels’ worth of map units per tic, east and north', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    const [x, y] = [view.x, view.y];
+    panAutomap(view, F_PANINC, F_PANINC);
+    expect(view.x).toBe(x + ftom(view, F_PANINC));
+    expect(view.y).toBe(y + ftom(view, F_PANINC));
+  });
+
+  it('never lets the window’s centre leave the map’s bounds', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    for (let tic = 0; tic < 1000; tic++) panAutomap(view, F_PANINC, -F_PANINC); // south-east, a long way
+    const [cx, cy] = centre(view);
+    expect(cx).toBe(view.maxX);
+    expect(cy).toBe(view.minY);
+  });
+});
+
+describe('the automap colours', () => {
+  it('are the start of vanilla’s palette ramps (am_map.c)', () => {
+    expect({ WALLCOLORS, WALLRANGE, TSWALLCOLORS, FDWALLCOLORS, CDWALLCOLORS, XHAIRCOLORS, BACKGROUND }).toEqual({
+      WALLCOLORS: 176, // REDS = 256 - 5*16
+      WALLRANGE: 16,
+      TSWALLCOLORS: 96, // GRAYS = 6*16
+      FDWALLCOLORS: 64, // BROWNS = 4*16
+      CDWALLCOLORS: 231, // YELLOWS = 256 - 32 + 7
+      XHAIRCOLORS: 96, // GRAYS
+      BACKGROUND: 0, // BLACK
+    });
+  });
+});
+
+describe('wallColor (the AM_drawWalls decision tree)', () => {
+  const level = twoRoomLevel();
+  const outer = level.lines[0]!; // one-sided
+  const middle = level.lines[6]!; // two-sided, floor 0 | 24, same ceiling
+  const flat: Line = { ...middle, backsector: middle.frontsector }; // two-sided, no height change
+  const ceiling: Line = {
+    ...middle,
+    backsector: { ...middle.frontsector, ceilingheight: middle.frontsector.ceilingheight + toFixed(8) },
+  };
+
+  it('with everything revealed: walls red, floor steps brown, ceiling steps yellow, the rest grey', () => {
+    expect(wallColor(outer, true)).toBe(WALLCOLORS);
+    expect(wallColor(middle, true)).toBe(FDWALLCOLORS);
+    expect(wallColor(ceiling, true)).toBe(CDWALLCOLORS);
+    expect(wallColor(flat, true)).toBe(TSWALLCOLORS);
+  });
+
+  it('draws teleporter lines (special 39) in a darker red', () => {
+    expect(wallColor({ ...middle, special: 39 }, true)).toBe(WALLCOLORS + WALLRANGE / 2);
+  });
+
+  it('draws a secret line as a plain wall, hiding the step that gives the door away', () => {
+    expect(wallColor({ ...middle, flags: middle.flags | ML_SECRET }, true)).toBe(WALLCOLORS);
+    expect(wallColor({ ...middle, flags: middle.flags | ML_SECRET | ML_MAPPED }, false)).toBe(WALLCOLORS);
+  });
+
+  it('without revealing, only draws lines already seen (ML_MAPPED), never ML_DONTDRAW ones or plain two-sided lines', () => {
+    expect(wallColor(outer, false)).toBeNull();
+    expect(wallColor({ ...outer, flags: outer.flags | ML_MAPPED }, false)).toBe(WALLCOLORS);
+    expect(wallColor({ ...outer, flags: outer.flags | ML_MAPPED | ML_DONTDRAW }, false)).toBeNull();
+    expect(wallColor({ ...flat, flags: flat.flags | ML_MAPPED }, false)).toBeNull();
+    // Revealing everything shows ML_DONTDRAW lines too, as the cheat does.
+    expect(wallColor({ ...outer, flags: outer.flags | ML_DONTDRAW }, true)).toBe(WALLCOLORS);
+  });
+});
+
+describe('drawAutomap (AM_Drawer)', () => {
+  // No player start: centred on the map. Zoomed right out, the 256-unit-wide
+  // map exactly fills the 320-pixel frame (1.25 px per unit).
+  const level = twoRoomLevel([]);
+  const view = createAutomapView(level, W, H);
+  zoomOutFull(view);
+  const fb = new Framebuffer(W, H);
+  fb.clear(123); // so the background clear shows
+  drawAutomap(fb, level, view);
+  const px = (x: number, y: number): number => fb.getPixel(cxmtof(view, toFixed(x)), cymtof(view, toFixed(y)));
+
+  it('clears the frame to the background', () => {
+    expect(fb.getPixel(5, 5)).toBe(BACKGROUND);
+  });
+
+  it('draws the outer walls red and the step between the rooms brown', () => {
+    expect(px(64, 0)).toBe(WALLCOLORS); // bottom wall, west room
+    expect(px(192, 128)).toBe(WALLCOLORS); // top wall, east room
+    expect(px(128, 32)).toBe(FDWALLCOLORS); // the middle line
+  });
+
+  it('loses both side walls to fixed-point rounding: "whole map" is 1/256 unit too narrow', () => {
+    // 1 / 1.25 = 0.8 truncates to 52428 / 65536, so the window is 255.996 units wide…
+    expect(view.scaleFtom).toBe(52428);
+    expect(view.w).toBe(toFixed(256) - 256);
+    // …centred, so its left edge is 128/65536 units east of x = 0, and the west wall is at column -1, off the frame…
+    expect(cxmtof(view, 0)).toBe(-1);
+    expect(fb.getPixel(0, cymtof(view, toFixed(64)))).toBe(BACKGROUND);
+    // The east wall would round onto the last column, but x = 256 is past the
+    // window's right edge (255.998), so the map-space test rejects it first.
+    expect(cxmtof(view, toFixed(256))).toBe(W - 1);
+    expect(view.x + view.w).toBeLessThan(toFixed(256));
+    expect(fb.getPixel(W - 1, cymtof(view, toFixed(64)))).toBe(BACKGROUND);
+  });
+
+  it('clips a wall that crosses the frame’s edge instead of skipping it', () => {
+    // Pan east by 40 pixels: the bottom wall now starts off the left edge.
+    const panned = { ...view };
+    panAutomap(panned, 40, 0);
+    const clipped = new Framebuffer(W, H);
+    drawAutomap(clipped, level, panned);
+    expect(cxmtof(panned, 0)).toBeLessThan(0);
+    expect(clipped.getPixel(0, cymtof(panned, 0))).toBe(WALLCOLORS);
+  });
+
+  it('puts a one-pixel crosshair in the middle of the frame', () => {
+    expect(fb.pixels[(W * (H + 1)) / 2]).toBe(XHAIRCOLORS);
+    expect(fb.getPixel(W / 2, H / 2)).toBe(XHAIRCOLORS);
+  });
+
+  it('draws only the crosshair when no wall is inside the window', () => {
+    const closeUp = createAutomapView(twoRoomLevel(), W, H); // centred on the start, (64, 64)
+    for (let tic = 0; tic < 200; tic++) zoomAutomap(closeUp, M_ZOOMIN); // 32 units tall: no walls in view
+    const empty = new Framebuffer(W, H);
+    drawAutomap(empty, level, closeUp);
+    expect([...new Set(empty.pixels)].sort()).toEqual([BACKGROUND, XHAIRCOLORS]);
+  });
+
+  it('draws nothing but the crosshair when not revealing a map nobody has seen', () => {
+    const unseen = new Framebuffer(W, H);
+    drawAutomap(unseen, level, view, false);
+    expect([...new Set(unseen.pixels)].sort()).toEqual([BACKGROUND, XHAIRCOLORS]);
+  });
+});

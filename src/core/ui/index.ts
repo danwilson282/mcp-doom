@@ -6,7 +6,32 @@
  * Will own: the automap, status bar, HUD messages, menus, intermission,
  * finale and screen melt, all drawn into the same palette-index framebuffer.
  *
- * Built in: Lessons 13 and 49–52.
+ * Built in: Lessons 13 (the automap) and 49–52.
  */
 
-export {};
+export {
+  type AutomapView,
+  BACKGROUND,
+  CDWALLCOLORS,
+  createAutomapView,
+  cxmtof,
+  cymtof,
+  drawAutomap,
+  F_PANINC,
+  FDWALLCOLORS,
+  ftom,
+  INITSCALEMTOF,
+  M_ZOOMIN,
+  M_ZOOMOUT,
+  mtof,
+  panAutomap,
+  PLAYERRADIUS,
+  SECRETWALLCOLORS,
+  TSWALLCOLORS,
+  WALLCOLORS,
+  WALLRANGE,
+  wallColor,
+  XHAIRCOLORS,
+  zoomAutomap,
+  zoomOutFull,
+} from './automap';

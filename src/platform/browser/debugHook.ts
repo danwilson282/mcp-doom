@@ -12,8 +12,8 @@ export interface WadSummary {
   maps: string[];
 }
 
-/** What the shell draws: Lesson 11's test pattern, or one of Lesson 12's colour-lump views. */
-export const VIEWS = ['test-pattern', 'palette', 'colormap'] as const;
+/** What the shell draws: Lesson 13's automap, Lesson 11's test pattern, or one of Lesson 12's colour-lump views. */
+export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap'] as const;
 export type View = (typeof VIEWS)[number];
 
 /** The current view, and which of PLAYPAL's 14 palettes the screen is shown through. */
@@ -35,6 +35,10 @@ export interface McpDoomDebugHook {
   setView(view: View): void;
   /** Show the screen through palette n, 0–13 (like pressing [ or ]). */
   setPalette(n: number): void;
+  /** The map shown on the automap, or null if none is loaded. */
+  map(): string | null;
+  /** Load a map by name and reset the automap to its start view (like the map selector). */
+  loadMap(name: string): void;
 }
 
 declare global {
