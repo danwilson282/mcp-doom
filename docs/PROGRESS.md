@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 12
+**Current lesson:** 13
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -21,7 +21,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 09 | BSP lumps: segs, subsectors, nodes (+ things) | done | lesson/09-bsp-lumps | 2026-12-19 | skipped |
 | 10 | BLOCKMAP & REJECT | done | lesson/10-blockmap-reject | 2026-12-19 | skipped |
 | 11 | The browser shell & framebuffer | done | lesson/11-browser-shell-framebuffer | 2026-12-19 | skipped |
-| 12 | PLAYPAL & COLORMAP | todo | | | |
+| 12 | PLAYPAL & COLORMAP | done | lesson/12-playpal-colormap | 2026-12-19 | skipped |
 | 13 | The automap | todo | | | |
 | 14 | The game loop & ticcmds | todo | | | |
 | 15 | A player that moves (on the automap) | todo | | | |
@@ -90,3 +90,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 10: quiz skipped; take it later with `/quiz 10`.
 - 2026-12-19 · Lesson 11: the debug hook is `window.__mcpDoom` (`__MCP-Doom` isn't a valid JS identifier); CLAUDE.md, CURRICULUM and the lesson skill updated. Until Lesson 12 the shell shows indices through a stand-in 3-3-2 palette.
 - 2026-12-19 · Lesson 11: quiz skipped; take it later with `/quiz 11`.
+- 2026-12-19 · Lesson 12: the shell keeps the stand-in 3-3-2 palette when a WAD has no usable PLAYPAL, and Lesson 11's test-pattern e2e now runs with no WAD (its colours were picked for the stand-in palette). Views: **V** cycles test pattern / swatch / colormap grid, **[ ]** step palettes.
+- 2026-12-19 · Lesson 12: quiz skipped; take it later with `/quiz 12`.

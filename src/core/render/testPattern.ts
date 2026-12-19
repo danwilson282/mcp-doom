@@ -1,9 +1,9 @@
 import type { Framebuffer } from './Framebuffer';
 
 /**
- * Palette indices for the test pattern. Until Lesson 12 loads PLAYPAL, the
- * browser shows these through a stand-in "3-3-2" palette (index bits RRRGGGBB),
- * so they're picked to read as the named colours there.
+ * Palette indices for the test pattern, picked to read as the named colours
+ * through the shell's stand-in "3-3-2" palette (index bits RRRGGGBB), which it
+ * uses when no WAD's PLAYPAL is loaded. Through a real PLAYPAL they're other colours.
  */
 const WHITE = 0xff;
 const BLACK = 0x00;

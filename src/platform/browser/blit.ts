@@ -27,7 +27,7 @@ export function buildPaletteLut(rgb: Uint8Array): Uint32Array {
 }
 
 /**
- * A stand-in palette until Lesson 12 loads the WAD's PLAYPAL: each index is
+ * A stand-in palette for when no WAD's PLAYPAL is loaded: each index is
  * read as RRRGGGBB bits ("3-3-2"), so 256 indices cover the colour cube coarsely.
  */
 export function palette332(): Uint8Array {
