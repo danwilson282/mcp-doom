@@ -16,9 +16,10 @@ export interface WadSummary {
 
 /**
  * What the shell draws: Lesson 13's automap, Lesson 11's test pattern, one
- * of Lesson 12's colour-lump views, or Lesson 18's projection markers.
+ * of Lesson 12's colour-lump views, Lesson 18's projection markers, or the
+ * 3D view (Lesson 19 on).
  */
-export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap', 'projection'] as const;
+export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap', 'projection', '3d'] as const;
 export type View = (typeof VIEWS)[number];
 
 /** The current view, and which of PLAYPAL's 14 palettes the screen is shown through. */

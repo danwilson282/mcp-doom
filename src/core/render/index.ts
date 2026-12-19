@@ -12,7 +12,8 @@
  * Built in: Lessons 11 (the framebuffer), 12 (PLAYPAL, COLORMAP and their
  * debug views), 13 (line drawing and clipping, for the automap), 16 (point in
  * subsector), 17 (the front-to-back walk and bbox culling), 18 (the
- * projection tables and the per-frame view) and 19–31.
+ * projection tables and the per-frame view), 19 (segs to screen columns, and
+ * the frame loop) and 20–31.
  */
 
 export {
@@ -54,6 +55,8 @@ export {
   STARTREDPALS,
 } from './palette';
 export type { Colormaps, Playpal } from './palette';
+export { type FrameStats, Renderer, WALL_COLORS } from './Renderer';
+export { addLine, type ColumnSpan } from './segs';
 export { drawTestPattern, TEST_PATTERN_HASH } from './testPattern';
 export {
   FIELDOFVIEW,

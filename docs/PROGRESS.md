@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 19
+**Current lesson:** 20
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -28,7 +28,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 16 | BSP theory & point-on-side | done | lesson/16-bsp-theory-point-on-side | 2026-12-19 | skipped |
 | 17 | Front-to-back traversal & bbox culling | done | lesson/17-front-to-back-traversal-bbox-culling | 2026-12-19 | skipped |
 | 18 | Projection: angles to screen columns | done | lesson/18-projection-angles-to-screen-columns | 2026-12-19 | skipped |
-| 19 | Segs to screen columns: first walls | todo | | | |
+| 19 | Segs to screen columns: first walls | done | lesson/19-segs-to-screen-columns-first-walls | 2026-12-19 | skipped |
 | 20 | Occlusion with solid segs | todo | | | |
 | 21 | Wall heights & perspective | todo | | | |
 | 22 | Two-sided lines: portals, uppers & lowers | todo | | | |
@@ -104,3 +104,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 17: quiz skipped; take it later with `/quiz 17`.
 - 2026-12-19 · Lesson 18: V gains a `projection` view (full-height markers at the columns of your room's corners, short ticks for every other vertex within 2048 units); the debug hook gains `columnOf(x, y)`. `CLIPANGLE` stays a constant in `bsp.ts`, now checked against `initViewTables().clipangle`. `VIEWHEIGHT` (41) is in `sim/player.ts`; until the player has a height (Lesson 34) the shell's `viewz` is the floor under the player + 41.
 - 2026-12-19 · Lesson 18: quiz skipped; take it later with `/quiz 18`.
+- 2026-12-19 · Lesson 19: V gains a `3d` view (`?view=3d`): `Renderer.renderFrame` draws every seg `addLine` accepts as a flat full-height band, coloured by seg number, two-sided segs included (Lesson 20 splits solid from pass, Lesson 22 draws their uppers and lowers). `renderFrame` returns `FrameStats` (subsectors, segs, walls, columns painted); at the MAP01 start that's 6013 columns for a 320-column screen. Vanilla's `rw_angle1` is left for Lesson 21, its first reader.
+- 2026-12-19 · Lesson 19: quiz skipped; take it later with `/quiz 19`.
