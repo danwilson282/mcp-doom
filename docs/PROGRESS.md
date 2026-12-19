@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 17
+**Current lesson:** 18
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -26,7 +26,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 14 | The game loop & ticcmds | done | lesson/14-game-loop-ticcmds | 2026-12-19 | skipped |
 | 15 | A player that moves (on the automap) | done | lesson/15-player-that-moves | 2026-12-19 | skipped |
 | 16 | BSP theory & point-on-side | done | lesson/16-bsp-theory-point-on-side | 2026-12-19 | skipped |
-| 17 | Front-to-back traversal & bbox culling | todo | | | |
+| 17 | Front-to-back traversal & bbox culling | done | lesson/17-front-to-back-traversal-bbox-culling | 2026-12-19 | skipped |
 | 18 | Projection: angles to screen columns | todo | | | |
 | 19 | Segs to screen columns: first walls | todo | | | |
 | 20 | Occlusion with solid segs | todo | | | |
@@ -100,3 +100,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 15: quiz skipped; take it later with `/quiz 15`.
 - 2026-12-19 · Lesson 16: B toggles a sector/subsector highlight on the automap (our debug view, off by default, so earlier automap hashes are unchanged); the debug hook gains `subsector()`. `#controls` got a max-width so the longer hint no longer runs under the tic overlay.
 - 2026-12-19 · Lesson 16: quiz skipped; take it later with `/quiz 16`.
+- 2026-12-19 · Lesson 17: O toggles a BSP visit-order heatmap on the automap (our debug view, off by default); the debug hook gains `visitOrder()`. `checkBBox` is only the angle half of `R_CheckBBox`: the screen-column and solid-seg half comes with Lessons 18 and 20. `CLIPANGLE` is vanilla's value for a 320-wide view (`0x20080000`, 45.04°), a constant until Lesson 18 derives it from `xtoviewangle[0]`.
+- 2026-12-19 · Lesson 17: quiz skipped; take it later with `/quiz 17`.

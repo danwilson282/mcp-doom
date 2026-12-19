@@ -6,7 +6,7 @@ import { loadLevel } from '../map/Level';
 import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET } from '../map/types';
 import { Framebuffer } from '../render/Framebuffer';
 import { FixedDiv, FixedMul, FRACUNIT, toFixed } from '../math/fixed';
-import { ANG90 } from '../math/angle';
+import { ANG90, ANG180 } from '../math/angle';
 import { type Player, PLAYERRADIUS } from '../sim/player';
 import { Wad } from '../wad/Wad';
 import {
@@ -19,6 +19,7 @@ import {
   drawAutomap,
   FDWALLCOLORS,
   cymtof,
+  CULLED_COLOR,
   F_PANINC,
   ftom,
   followPlayer,
@@ -30,11 +31,13 @@ import {
   SUBSECTOR_HIGHLIGHT,
   toggleFollow,
   toggleSubsectorHighlight,
+  toggleVisitOrder,
   M_ZOOMIN,
   M_ZOOMOUT,
   mtof,
   panAutomap,
   TSWALLCOLORS,
+  VISIT_RAMP,
   WALLCOLORS,
   WALLRANGE,
   wallColor,
@@ -457,5 +460,49 @@ describe('the subsector highlight (B, a debug view; not in vanilla)', () => {
     const { fb, view } = draw(twoRoomLevel(), at(64, 64));
     expect(colourAt(fb, view, 64, 0)).toBe(WALLCOLORS); // the south wall
     expect(fb.pixels).toContain(WHITE);
+  });
+});
+
+describe('the visit-order heatmap (O, a debug view; not in vanilla)', () => {
+  const at = (x: number, y: number, angle: number): Player => ({ x: toFixed(x), y: toFixed(y), angle, momx: 0, momy: 0 });
+  const colourAt = (fb: Framebuffer, view: AutomapView, x: number, y: number): number =>
+    fb.getPixel(cxmtof(view, toFixed(x)), cymtof(view, toFixed(y)));
+  const whites = (fb: Framebuffer): number => fb.pixels.filter((c) => c === WHITE).length;
+
+  function draw(player: Player, heatmap = true) {
+    const level = twoRoomLevel();
+    const view = createAutomapView(level, W, H);
+    zoomOutFull(view);
+    if (heatmap) toggleVisitOrder(view);
+    const fb = new Framebuffer(W, H);
+    drawAutomap(fb, level, view, player);
+    return { fb, view };
+  }
+
+  it('is off by default, and O toggles it', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    expect(view.showVisitOrder).toBe(false);
+    toggleVisitOrder(view);
+    expect(view.showVisitOrder).toBe(true);
+    const { fb, view: v } = draw(at(64, 64, 0), false);
+    expect(colourAt(fb, v, 32, 32)).toBe(BACKGROUND);
+  });
+
+  it('colours by visit order: the first visit brightest, later ones darker down the ramp', () => {
+    const { fb, view } = draw(at(64, 64, 0)); // west room, facing east
+    expect(colourAt(fb, view, 32, 32)).toBe(VISIT_RAMP[0]); // west room: 1st of 2
+    expect(colourAt(fb, view, 192, 32)).toBe(VISIT_RAMP[VISIT_RAMP.length / 2]); // east room: 2nd of 2
+  });
+
+  it('greys out the subsectors the walk culled', () => {
+    const { fb, view } = draw(at(64, 64, ANG180)); // facing west, away from the east room
+    expect(colourAt(fb, view, 20, 64)).toBe(VISIT_RAMP[0]); // straight ahead (not on an edge line)
+    expect(colourAt(fb, view, 192, 32)).toBe(CULLED_COLOR);
+  });
+
+  it('draws the two edges of the view, and keeps the walls on top', () => {
+    const on = draw(at(64, 64, 0));
+    expect(whites(on.fb)).toBeGreaterThan(whites(draw(at(64, 64, 0), false).fb) + 20);
+    expect(colourAt(on.fb, on.view, 64, 0)).toBe(WALLCOLORS);
   });
 });

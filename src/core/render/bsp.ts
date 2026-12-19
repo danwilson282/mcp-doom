@@ -1,10 +1,14 @@
 // The BSP tree at run time: which side of a partition a point is on, and
 // which subsector a point is in. Our R_PointOnSide and R_PointInSubsector
-// (r_main.c). Lesson 17 adds the front-to-back walk (r_bsp.c).
+// (r_main.c). And the front-to-back walk that decides what the renderer
+// looks at, and in what order: R_RenderBSPNode and R_CheckBBox (r_bsp.c).
 import type { Level } from '../map/Level';
 import { isSubsector, subsectorNum } from '../map/loadBsp';
 import type { Node, Subsector } from '../map/types';
+import { ANG180 } from '../math/angle';
+import { type BBox, BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP } from '../math/bbox';
 import { FixedMul, FRACBITS } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
 
 /** The right (front) side of a partition: `children[0]`, `bbox[0]`. */
 export const FRONT = 0;
@@ -72,4 +76,137 @@ export function pointInSubsector(level: Pick<Level, 'nodes' | 'subsectors'>, x: 
     nodenum = node.children[pointOnSide(x, y, node)];
   }
   return level.subsectors[subsectorNum(nodenum)]!;
+}
+
+/**
+ * Where the view is from: vanilla's globals `viewx`, `viewy` (fixed) and
+ * `viewangle` (BAM). The player fits this shape. Lesson 18 grows it into
+ * the full view setup (`R_SetupFrame`).
+ */
+export interface Viewer {
+  x: number;
+  y: number;
+  angle: number;
+}
+
+/**
+ * Half the field of view: how far either side of straight ahead is still on
+ * screen, BAM. Vanilla's `clipangle`, which `R_InitTextureMapping` sets to
+ * `xtoviewangle[0]`: for a 320-wide view that is 0x20080000, one fine angle
+ * (about 0.04°) past 45°, because the screen's edge column rounds outward.
+ * Lesson 18 builds those tables and derives it.
+ */
+export const CLIPANGLE = 0x20080000;
+
+/**
+ * For each of the 9 places the viewer can be around a box (`boxy << 2 |
+ * boxx`; 3 and 7 never happen), the two corners that bound the box as seen
+ * from there: `[x1, y1, x2, y2]` as BOX* indices. Corner 1 is on the left
+ * of the view, corner 2 on the right. Index 5 is inside the box: unused.
+ * Our `checkcoord` (r_bsp.c).
+ */
+export const CHECKCOORD: readonly (readonly [number, number, number, number])[] = [
+  [BOXRIGHT, BOXTOP, BOXLEFT, BOXBOTTOM], // 0: above, left of the box
+  [BOXRIGHT, BOXTOP, BOXLEFT, BOXTOP], // 1: above
+  [BOXRIGHT, BOXBOTTOM, BOXLEFT, BOXTOP], // 2: above, right
+  [0, 0, 0, 0],
+  [BOXLEFT, BOXTOP, BOXLEFT, BOXBOTTOM], // 4: left
+  [0, 0, 0, 0], // 5: inside
+  [BOXRIGHT, BOXBOTTOM, BOXRIGHT, BOXTOP], // 6: right
+  [0, 0, 0, 0],
+  [BOXLEFT, BOXTOP, BOXRIGHT, BOXBOTTOM], // 8: below, left
+  [BOXLEFT, BOXBOTTOM, BOXRIGHT, BOXBOTTOM], // 9: below
+  [BOXLEFT, BOXBOTTOM, BOXRIGHT, BOXTOP], // 10: below, right
+];
+
+/**
+ * Could any of this box be on screen? The angle half of `R_CheckBBox`
+ * (r_bsp.c): find the two corners that bound the box as seen from the
+ * viewer, turn them into angles relative to the facing, and see whether
+ * that range overlaps the view (facing ± `clipangle`).
+ *
+ * Vanilla goes on to turn the clipped angles into screen columns and ask
+ * whether those columns are already covered by solid walls. Those need the
+ * projection tables (Lesson 18) and the solid-seg list (Lesson 20).
+ */
+export function checkBBox(viewer: Viewer, box: BBox, clipangle = CLIPANGLE): boolean {
+  // Which of the 9 regions around the box is the viewer in?
+  const boxx = viewer.x <= box[BOXLEFT] ? 0 : viewer.x < box[BOXRIGHT] ? 1 : 2;
+  const boxy = viewer.y >= box[BOXTOP] ? 0 : viewer.y > box[BOXBOTTOM] ? 1 : 2;
+  const boxpos = (boxy << 2) + boxx;
+  if (boxpos === 5) return true; // inside the box: some of it is always in view
+
+  const [cx1, cy1, cx2, cy2] = CHECKCOORD[boxpos]!;
+  // Angles relative to the facing: 0 is straight ahead, positive is left.
+  let angle1 = (pointToAngle2(viewer.x, viewer.y, box[cx1]!, box[cy1]!) - viewer.angle) >>> 0;
+  let angle2 = (pointToAngle2(viewer.x, viewer.y, box[cx2]!, box[cy2]!) - viewer.angle) >>> 0;
+
+  // How wide the box looks. 180° or more means the viewer is on the box's
+  // edge, with the box filling half of everything around them: call it visible.
+  // VANILLA QUIRK: only on the top and right edges. pointToAngle makes due
+  // north ANG90 - 1 and due west ANG180 - 1, so on the left and bottom edges
+  // the span is ANG180 - 1 and the clipping below decides instead.
+  const span = (angle1 - angle2) >>> 0;
+  if (span >= ANG180) return true;
+
+  // Clip the left corner to the left edge of the view. Adding clipangle
+  // turns "within ±clipangle" into "within 0..2·clipangle", one unsigned
+  // compare. If the box's right corner is off the left edge too, it's
+  // entirely off screen.
+  let tspan = (angle1 + clipangle) >>> 0;
+  if (tspan > 2 * clipangle) {
+    tspan = (tspan - 2 * clipangle) >>> 0;
+    if (tspan >= span) return false; // entirely off the left
+    angle1 = clipangle;
+  }
+  // The same for the right corner and the right edge.
+  tspan = (clipangle - angle2) >>> 0;
+  if (tspan > 2 * clipangle) {
+    tspan = (tspan - 2 * clipangle) >>> 0;
+    if (tspan >= span) return false; // entirely off the right
+    angle2 = -clipangle >>> 0;
+  }
+  // Lesson 18 turns angle1..angle2 into screen columns here, and Lesson 20
+  // asks whether solid walls already cover them.
+  return true;
+}
+
+/**
+ * Walks the BSP tree front to back from the viewer, calling `visit` with
+ * each subsector's index in the order a renderer should draw them: nearest
+ * first. Halves of the map whose bounding box is out of view are skipped
+ * whole. Our `R_RenderBSPNode` (r_bsp.c), with vanilla's `R_Subsector`
+ * passed in as `visit`.
+ *
+ * Why this order is front to back: the viewer is on one side of every
+ * partition, and nothing on the far side can block the view of anything on
+ * the near side (the partition is a straight line between them). So "near
+ * child, then far child", all the way down, sorts the whole map by
+ * occlusion with no sorting at all.
+ */
+export function renderBspNode(
+  level: Pick<Level, 'nodes' | 'subsectors'>,
+  viewer: Viewer,
+  visit: (subsector: number) => void,
+): void {
+  // Vanilla starts at `numnodes - 1`: with no nodes that's -1, and -1 has
+  // the NF_SUBSECTOR bit, which it special-cases as subsector 0.
+  if (level.nodes.length === 0) {
+    visit(0);
+    return;
+  }
+  const walk = (bspnum: number): void => {
+    if (isSubsector(bspnum)) {
+      visit(subsectorNum(bspnum));
+      return;
+    }
+    const node = level.nodes[bspnum]!;
+    const side = pointOnSide(viewer.x, viewer.y, node);
+    // The near side, the one the viewer is in: always, unchecked. A viewer
+    // inside the map is inside its box, so the check would only say yes.
+    walk(node.children[side]);
+    // The far side: only if some of its box could be on screen.
+    if (checkBBox(viewer, node.bbox[side ^ 1]!)) walk(node.children[side ^ 1]!);
+  };
+  walk(level.nodes.length - 1);
 }

@@ -5,10 +5,10 @@
 // (and, later, a headless agent) can hold one per game.
 import type { Level } from '../map/Level';
 import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET, type Sector } from '../map/types';
-import { toFineIndex } from '../math/angle';
+import { angleAdd, toFineIndex } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT, MAXINT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
-import { pointInSubsector } from '../render/bsp';
+import { CLIPANGLE, pointInSubsector, renderBspNode } from '../render/bsp';
 import { BOTTOM, clipFline, drawFline, type FLine, LEFT, RIGHT, TOP } from '../render/drawLine';
 import type { Framebuffer } from '../render/Framebuffer';
 import { type Player, PLAYERRADIUS } from '../sim/player';
@@ -42,6 +42,13 @@ export const XHAIRCOLORS = GRAYS;
 /** Debug view (B), not in vanilla: the player's sector, dark, and the subsector under them, brighter. */
 export const SECTOR_HIGHLIGHT = GREENS + 12;
 export const SUBSECTOR_HIGHLIGHT = GREENS + 7;
+/**
+ * Debug view (O), not in vanilla: subsectors coloured by BSP visit order,
+ * first (nearest) to last, along the palette's yellow-to-brown ramp
+ * (indices 160–167), and the ones the walk culled in dim grey.
+ */
+export const VISIT_RAMP: readonly number[] = [160, 161, 162, 163, 164, 165, 166, 167];
+export const CULLED_COLOR = GRAYS + 10;
 
 /** The line special for a walk-over teleporter, drawn in a darker red. */
 const TELEPORT_SPECIAL = 39;
@@ -86,6 +93,8 @@ export interface AutomapView {
   oldLocY: number;
   /** Debug view, not in vanilla: tint the player's sector and subsector (B). */
   showSubsector: boolean;
+  /** Debug view, not in vanilla: colour subsectors by BSP visit order from the player (O). */
+  showVisitOrder: boolean;
 }
 
 /** Map-space points and lines (`mpoint_t`, `mline_t`): 16.16 fixed. */
@@ -169,6 +178,7 @@ export function createAutomapView(level: Level, fw: number, fh: number): Automap
     oldLocX: MAXINT, // nowhere: the first follow always recentres
     oldLocY: 0,
     showSubsector: false,
+    showVisitOrder: false,
   };
 
   // AM_initVariables: size the window, centre it, then clamp it.
@@ -258,6 +268,11 @@ export function toggleFollow(view: AutomapView): void {
 /** The B key: the sector and subsector highlight on or off. A debug view, not vanilla. */
 export function toggleSubsectorHighlight(view: AutomapView): void {
   view.showSubsector = !view.showSubsector;
+}
+
+/** The O key: the visit-order heatmap on or off. A debug view, not vanilla. */
+export function toggleVisitOrder(view: AutomapView): void {
+  view.showVisitOrder = !view.showVisitOrder;
 }
 
 /**
@@ -363,8 +378,9 @@ export function wallColor(line: Line, reveal: boolean): number | null {
 /**
  * Draws the automap into the frame: our `AM_Drawer` (am_map.c), the parts
  * that exist so far: clear, walls, the player, crosshair. The grid, things
- * and marks aren't built. The sector/subsector highlight (B) is our own
- * debug view, drawn first so the lines stay on top.
+ * and marks aren't built. The visit-order heatmap (O) and the
+ * sector/subsector highlight (B) are our own debug views, drawn first so the
+ * lines stay on top.
  */
 export function drawAutomap(
   fb: Framebuffer,
@@ -374,6 +390,7 @@ export function drawAutomap(
   reveal = true,
 ): void {
   fb.fillRect(0, 0, view.fw, view.fh, BACKGROUND); // AM_clearFB
+  if (view.showVisitOrder && player) drawVisitOrder(fb, level, view, player);
   if (view.showSubsector && player) drawSubsectorHighlight(fb, level, view, player);
 
   for (const line of level.lines) {
@@ -418,6 +435,43 @@ function drawSubsectorHighlight(fb: Framebuffer, level: Level, view: AutomapView
       if (sub === here) fb.pixels[fy * view.fw + fx] = SUBSECTOR_HIGHLIGHT;
       else if (sub.sector === here.sector) fb.pixels[fy * view.fw + fx] = SECTOR_HIGHLIGHT;
     }
+  }
+}
+
+/**
+ * Debug view: walks the BSP from the player exactly as the renderer will
+ * (`renderBspNode`), then paints every pixel by where its subsector came in
+ * that walk: early visits bright, late ones dark, culled ones grey. Two
+ * lines from the player mark the edges of the view (facing ± clipangle).
+ *
+ * Like the B view, each pixel asks `pointInSubsector`, so the picture is the
+ * tree's own answer. Here that's the whole frame, not one sector's box.
+ */
+function drawVisitOrder(fb: Framebuffer, level: Level, view: AutomapView, player: Player): void {
+  const rank = new Map(level.subsectors.map((s) => [s, -1]));
+  let visited = 0;
+  renderBspNode(level, player, (i) => rank.set(level.subsectors[i]!, visited++));
+
+  for (let fy = 0; fy < view.fh; fy++) {
+    const my = (view.y + FixedMul(((view.fh - fy) << FRACBITS) - FRACUNIT / 2, view.scaleFtom)) | 0;
+    for (let fx = 0; fx < view.fw; fx++) {
+      const mx = (view.x + FixedMul((fx << FRACBITS) + FRACUNIT / 2, view.scaleFtom)) | 0;
+      const r = rank.get(pointInSubsector(level, mx, my))!;
+      fb.pixels[fy * view.fw + fx] =
+        r < 0 ? CULLED_COLOR : VISIT_RAMP[Math.trunc((r * VISIT_RAMP.length) / visited)]!;
+    }
+  }
+
+  // The edges of the view: long enough to reach the frame's edge from anywhere on it.
+  const reach = Math.max(view.w, view.h);
+  for (const edge of [CLIPANGLE, -CLIPANGLE]) {
+    const fine = toFineIndex(angleAdd(player.angle, edge));
+    const end = {
+      x: (player.x + FixedMul(reach, finecosine[fine]!)) | 0,
+      y: (player.y + FixedMul(reach, finesine[fine]!)) | 0,
+    };
+    const fl = clipMline(view, player, end);
+    if (fl) drawFline(fb, fl, WHITE);
   }
 }
 

@@ -2,7 +2,7 @@
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
 import { Game, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
-import { pointInSubsector } from '../../core/render/bsp';
+import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
 import { drawColormapGrid, drawPaletteSwatch } from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
@@ -19,6 +19,7 @@ import {
   M_ZOOMOUT,
   toggleFollow,
   toggleSubsectorHighlight,
+  toggleVisitOrder,
   zoomOutFull,
 } from '../../core/ui/automap';
 import { engineBanner } from '../../core/version';
@@ -276,8 +277,8 @@ function togglePause(): void {
 /**
  * The automap's key handling, as in vanilla's AM_Responder. Zoom (= -) and,
  * with follow off, pan (arrows) are held keys, applied once per tic by
- * automapTicker. 0 (whole map), F (follow) and B (our sector/subsector
- * highlight) act at once. Returns true if the automap took the key, so the
+ * automapTicker. 0 (whole map), F (follow), and our debug views B
+ * (sector/subsector highlight) and O (BSP visit order) act at once. Returns true if the automap took the key, so the
  * game doesn't see it.
  */
 function automapKeyDown(code: string): boolean {
@@ -289,6 +290,9 @@ function automapKeyDown(code: string): boolean {
     toggleFollow(automap);
   } else if (code === 'KeyB') {
     toggleSubsectorHighlight(automap);
+    render();
+  } else if (code === 'KeyO') {
+    toggleVisitOrder(automap);
     render();
   } else if (ZOOM_IN_KEYS.includes(code) || ZOOM_OUT_KEYS.includes(code)) {
     automapKeys.add(code);
@@ -350,5 +354,11 @@ installDebugHook({
     if (!level || !game.player) return null;
     const sub = pointInSubsector(level, game.player.x, game.player.y);
     return { subsector: level.subsectors.indexOf(sub), sector: level.sectors.indexOf(sub.sector) };
+  },
+  visitOrder: () => {
+    if (!level || !game.player) return null;
+    const order: number[] = [];
+    renderBspNode(level, game.player, (s) => order.push(s));
+    return order;
   },
 });

@@ -57,6 +57,8 @@ export interface McpDoomDebugHook {
   player(): Player | null;
   /** Which subsector (BSP leaf) and sector the player is in, by index, or null with no level. */
   subsector(): PlayerLocation | null;
+  /** The subsector indices the BSP walk visits from the player, front to back (culled ones left out), or null with no level. */
+  visitOrder(): number[] | null;
 }
 
 /** Where the player is in the level's BSP tree (`R_PointInSubsector`). */
