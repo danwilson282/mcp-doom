@@ -4,10 +4,13 @@
 // …). We keep the same values in one plain AutomapView object, so the shell
 // (and, later, a headless agent) can hold one per game.
 import type { Level } from '../map/Level';
-import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET, type Vertex } from '../map/types';
+import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET } from '../map/types';
+import { toFineIndex } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT, MAXINT } from '../math/fixed';
+import { finecosine, finesine } from '../math/tables';
 import { BOTTOM, clipFline, drawFline, type FLine, LEFT, RIGHT, TOP } from '../render/drawLine';
 import type { Framebuffer } from '../render/Framebuffer';
+import { type Player, PLAYERRADIUS } from '../sim/player';
 
 // Colours: the first index of a ramp in the IWAD palette (Lesson 12's swatch:
 // 16 shades per row). am_map.c names the ramps, then what each is used for.
@@ -17,6 +20,8 @@ const GRAYS = 6 * 16;
 const BROWNS = 4 * 16;
 const YELLOWS = 256 - 32 + 7;
 const BLACK = 0;
+/** The player arrow's colour in single player. */
+export const WHITE = 256 - 47;
 
 export const BACKGROUND = BLACK;
 /** One-sided walls (and secret doors, disguised as walls). */
@@ -43,12 +48,6 @@ export const M_ZOOMIN = 66846;
 export const M_ZOOMOUT = 64250;
 /** The starting zoom divides the whole-map scale by 0.7: `(int)(0.7*FRACUNIT)` in `AM_LevelInit`. */
 export const INITSCALEMTOF = 45875;
-/**
- * The player's radius (p_local.h). The automap borrows it to cap zooming in:
- * the frame's height never shows less than one player's width, 32 units.
- * It moves to the playsim when there's a player (Lesson 15).
- */
-export const PLAYERRADIUS = 16 * FRACUNIT;
 
 /**
  * What the automap is looking at. Map values are 16.16 fixed; frame values
@@ -75,6 +74,21 @@ export interface AutomapView {
   maxX: number;
   minY: number;
   maxY: number;
+  /** Keep the window centred on the player (`followplayer`); F toggles it. */
+  followPlayer: boolean;
+  /** Where the player was when the window last followed them (`f_oldloc`). */
+  oldLocX: number;
+  oldLocY: number;
+}
+
+/** Map-space points and lines (`mpoint_t`, `mline_t`): 16.16 fixed. */
+export interface MPoint {
+  x: number;
+  y: number;
+}
+export interface MLine {
+  a: MPoint;
+  b: MPoint;
 }
 
 /** C's `v / 2` on a positive or negative int: truncates toward zero. */
@@ -104,8 +118,8 @@ export function cymtof(view: AutomapView, y: number): number {
  * Sets up the automap for a level, on a fw×fh frame: our `AM_LevelInit` plus
  * `AM_initVariables` (am_map.c). The scale starts zoomed in a little past
  * "whole map", and the window is centred on the player 1 start. Vanilla
- * centres on the player, which we don't have yet; at the start of a level
- * they're in the same place.
+ * centres on the player; at the start of a level that's the same place, and
+ * follow mode takes over from the first tic.
  */
 export function createAutomapView(level: Level, fw: number, fh: number): AutomapView {
   // AM_findMinMaxBoundaries
@@ -122,6 +136,7 @@ export function createAutomapView(level: Level, fw: number, fh: number): Automap
   const a = FixedDiv(fw << FRACBITS, (maxX - minX) | 0);
   const b = FixedDiv(fh << FRACBITS, (maxY - minY) | 0);
   const minScaleMtof = a < b ? a : b;
+  // The player's radius caps zooming in: the frame's height never shows less than 32 units.
   const maxScaleMtof = FixedDiv(fh << FRACBITS, 2 * PLAYERRADIUS);
 
   // AM_LevelInit
@@ -143,6 +158,9 @@ export function createAutomapView(level: Level, fw: number, fh: number): Automap
     maxX,
     minY,
     maxY,
+    followPlayer: true,
+    oldLocX: MAXINT, // nowhere: the first follow always recentres
+    oldLocY: 0,
   };
 
   // AM_initVariables: size the window, centre it, then clamp it.
@@ -210,6 +228,98 @@ function activateNewScale(view: AutomapView): void {
 }
 
 /**
+ * Keeps the window centred on the player, if they've moved since last time.
+ * Our `AM_doFollowPlayer`. The centre is snapped to a whole frame pixel
+ * (`FTOM(MTOF(x))`), so the walls don't shimmer by a pixel as the player
+ * moves by fractions of a unit.
+ */
+export function followPlayer(view: AutomapView, player: Player): void {
+  if (view.oldLocX === player.x && view.oldLocY === player.y) return;
+  view.x = (ftom(view, mtof(view, player.x)) - half(view.w)) | 0;
+  view.y = (ftom(view, mtof(view, player.y)) - half(view.h)) | 0;
+  view.oldLocX = player.x;
+  view.oldLocY = player.y;
+}
+
+/** The F key: follow the player or not (`AM_Responder`). */
+export function toggleFollow(view: AutomapView): void {
+  view.followPlayer = !view.followPlayer;
+  view.oldLocX = MAXINT; // recentre on the next tic
+}
+
+/**
+ * What the automap keys are asking for this tic: vanilla's `ftom_zoommul`
+ * (FRACUNIT = no zoom) and `m_paninc` (here in frame pixels: ±F_PANINC).
+ * The platform sets them from the keys held; `AM_Responder` does it in vanilla.
+ */
+export interface AutomapControls {
+  zoomMul: number;
+  panX: number;
+  panY: number;
+}
+export const NO_CONTROLS: Readonly<AutomapControls> = { zoomMul: FRACUNIT, panX: 0, panY: 0 };
+
+/** One tic of automap: follow, then zoom and pan by what's held. Our `AM_Ticker`. */
+export function automapTicker(view: AutomapView, player: Player | null, controls: AutomapControls): void {
+  if (view.followPlayer && player) followPlayer(view, player);
+  if (controls.zoomMul !== FRACUNIT) zoomAutomap(view, controls.zoomMul);
+  if (controls.panX || controls.panY) {
+    // AM_changeWindowLoc: panning by hand means you've stopped following.
+    view.followPlayer = false;
+    view.oldLocX = MAXINT;
+    panAutomap(view, controls.panX, controls.panY);
+  }
+}
+
+/** `R` in am_map.c: the arrow is 8/7 of the player's radius from centre to tip. */
+const R = Math.trunc((8 * PLAYERRADIUS) / 7);
+const t = Math.trunc;
+const line = (ax: number, ay: number, bx: number, by: number): MLine => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
+
+/** The player arrow, pointing east (`player_arrow`). Seven lines: shaft, head, and two pairs of fletching. */
+export const PLAYER_ARROW: readonly MLine[] = [
+  line(-R + t(R / 8), 0, R, 0), // -----
+  line(R, 0, R - t(R / 2), t(R / 4)), // ----->
+  line(R, 0, R - t(R / 2), -t(R / 4)),
+  line(-R + t(R / 8), 0, -R - t(R / 8), t(R / 4)), // >---->
+  line(-R + t(R / 8), 0, -R - t(R / 8), -t(R / 4)),
+  line(-R + t((3 * R) / 8), 0, -R + t(R / 8), t(R / 4)), // >>--->
+  line(-R + t((3 * R) / 8), 0, -R + t(R / 8), -t(R / 4)),
+];
+
+/** Turns a point counterclockwise about the origin by a BAM angle. Our `AM_rotate`. */
+export function rotate(p: MPoint, angle: number): MPoint {
+  const fine = toFineIndex(angle);
+  const cos = finecosine[fine]!;
+  const sin = finesine[fine]!;
+  return {
+    x: (FixedMul(p.x, cos) - FixedMul(p.y, sin)) | 0,
+    y: (FixedMul(p.x, sin) + FixedMul(p.y, cos)) | 0,
+  };
+}
+
+/**
+ * Draws a shape made of map-space lines, turned to `angle` and moved to
+ * (x, y). Our `AM_drawLineCharacter` (without its unused scale argument).
+ */
+function drawLineCharacter(
+  fb: Framebuffer,
+  view: AutomapView,
+  lines: readonly MLine[],
+  angle: number,
+  color: number,
+  x: number,
+  y: number,
+): void {
+  for (const l of lines) {
+    const a = angle ? rotate(l.a, angle) : l.a;
+    const b = angle ? rotate(l.b, angle) : l.b;
+    const fl = clipMline(view, { x: (a.x + x) | 0, y: (a.y + y) | 0 }, { x: (b.x + x) | 0, y: (b.y + y) | 0 });
+    if (fl) drawFline(fb, fl, color); // AM_drawMline
+  }
+}
+
+/**
  * Which colour a line is drawn in, or null for "not drawn". The decision tree
  * of `AM_drawWalls` (am_map.c).
  *
@@ -239,10 +349,16 @@ export function wallColor(line: Line, reveal: boolean): number | null {
 
 /**
  * Draws the automap into the frame: our `AM_Drawer` (am_map.c), the parts
- * that exist so far: clear, walls, crosshair. The player arrow arrives in
- * Lesson 15; the grid, things and marks aren't built.
+ * that exist so far: clear, walls, the player, crosshair. The grid, things
+ * and marks aren't built.
  */
-export function drawAutomap(fb: Framebuffer, level: Level, view: AutomapView, reveal = true): void {
+export function drawAutomap(
+  fb: Framebuffer,
+  level: Level,
+  view: AutomapView,
+  player: Player | null = null,
+  reveal = true,
+): void {
   fb.fillRect(0, 0, view.fw, view.fh, BACKGROUND); // AM_clearFB
 
   for (const line of level.lines) {
@@ -252,6 +368,10 @@ export function drawAutomap(fb: Framebuffer, level: Level, view: AutomapView, re
     const fl = clipMline(view, line.v1, line.v2);
     if (fl) drawFline(fb, fl, color); // AM_drawMline
   }
+
+  // AM_drawPlayers, single player. (Vanilla draws a different arrow, with
+  // "IDDT" fletching, while cheating; we always reveal, so we keep the plain one.)
+  if (player) drawLineCharacter(fb, view, PLAYER_ARROW, player.angle, WHITE, player.x, player.y);
 
   // AM_drawCrosshair: one pixel, at vanilla's (slightly odd) centre index.
   fb.pixels[(view.fw * (view.fh + 1)) / 2] = XHAIRCOLORS;
@@ -266,10 +386,10 @@ export function drawAutomap(fb: Framebuffer, level: Level, view: AutomapView, re
  * level fails this test when zoomed in. Then transform both ends and let
  * Cohen–Sutherland do the rest in pixels.
  */
-function clipMline(view: AutomapView, a: Vertex, b: Vertex): FLine | null {
+function clipMline(view: AutomapView, a: MPoint, b: MPoint): FLine | null {
   const x2 = (view.x + view.w) | 0; // m_x2
   const y2 = (view.y + view.h) | 0; // m_y2
-  const mapOutcode = (v: Vertex): number =>
+  const mapOutcode = (v: MPoint): number =>
     (v.y > y2 ? TOP : v.y < view.y ? BOTTOM : 0) | (v.x < view.x ? LEFT : v.x > x2 ? RIGHT : 0);
   if (mapOutcode(a) & mapOutcode(b)) return null;
 
