@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
-import type { Vertex } from '../map/types';
+import type { Sector, Vertex } from '../map/types';
 import { toFixed } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
-import { addLine } from './segs';
+import { addLine, classifyLine } from './segs';
 import { initViewTables, pointToX, setupFrame } from './view';
 
 const tables = initViewTables();
@@ -121,5 +121,61 @@ describe('addLine: rw_angle1, for the wall\'s distance (Lesson 21)', () => {
     const span = addLine(tables, east, seg)!;
     expect(span.x1).toBe(0);
     expect(span.angle1).toBe(pointToAngle2(0, 0, seg.v1.x, seg.v1.y));
+  });
+});
+
+describe('classifyLine: solid, pass or skip (the two-sided branch of R_AddLine)', () => {
+  /** A sector: floor and ceiling in map units; flats and light default to the same everywhere. */
+  const sector = (floor: number, ceiling: number, extra: Partial<Sector> = {}): Sector => ({
+    floorheight: toFixed(floor),
+    ceilingheight: toFixed(ceiling),
+    floorpic: 'FLOOR4_8',
+    ceilingpic: 'CEIL3_5',
+    lightlevel: 160,
+    special: 0,
+    tag: 0,
+    ...extra,
+  });
+  /** A seg between `front` and `back` (null: one-sided), its front side's middle texture `mid`. */
+  const seg = (front: Sector, back: Sector | null, mid = '-') => ({
+    frontsector: front,
+    backsector: back,
+    sidedef: { midtexture: mid },
+  });
+  const room = sector(0, 128);
+
+  it('one-sided lines are solid walls', () => {
+    expect(classifyLine(seg(room, null, 'STARTAN3'))).toBe('solid');
+  });
+
+  it('an opening into a room with a different floor or ceiling is a pass seg: you see through it', () => {
+    expect(classifyLine(seg(room, sector(24, 128)))).toBe('pass'); // a step up
+    expect(classifyLine(seg(room, sector(-24, 128)))).toBe('pass'); // a step down
+    expect(classifyLine(seg(room, sector(0, 96)))).toBe('pass'); // a lower ceiling: a lintel
+  });
+
+  it('a closed door is solid: the back ceiling has come down to the front floor', () => {
+    expect(classifyLine(seg(room, sector(0, 0)))).toBe('solid');
+    // Still solid when the back ceiling is below our floor, or its floor above our ceiling.
+    expect(classifyLine(seg(room, sector(-64, -8)))).toBe('solid');
+    expect(classifyLine(seg(room, sector(128, 200)))).toBe('solid');
+  });
+
+  it('only just open is still a pass: one unit of gap is enough to see through', () => {
+    expect(classifyLine(seg(room, sector(0, 1)))).toBe('pass');
+    expect(classifyLine(seg(room, sector(127, 200)))).toBe('pass');
+  });
+
+  it('a line whose two sides look exactly alike draws nothing: skip it', () => {
+    // Same heights, flats and light, no middle texture: a line drawn only
+    // to trigger something when you cross it.
+    expect(classifyLine(seg(room, sector(0, 128)))).toBe('skip');
+  });
+
+  it('…but any visible difference makes it a pass seg', () => {
+    expect(classifyLine(seg(room, sector(0, 128, { floorpic: 'NUKAGE1' })))).toBe('pass');
+    expect(classifyLine(seg(room, sector(0, 128, { ceilingpic: 'F_SKY1' })))).toBe('pass');
+    expect(classifyLine(seg(room, sector(0, 128, { lightlevel: 96 })))).toBe('pass');
+    expect(classifyLine(seg(room, sector(0, 128), 'MIDGRATE'))).toBe('pass'); // a see-through grate
   });
 });

@@ -57,7 +57,7 @@ test.describe('occlusion with solid segs on MAP01', () => {
     const expected = simulate();
     const stats = await page.evaluate(() => window.__mcpDoom!.frameStats());
     expect(stats).toEqual(expected.stats);
-    expect(stats).toMatchObject({ full: true, columns: 320, subsectors: 94 }); // Lesson 19: 518 and 6013
+    expect(stats).toMatchObject({ full: true, columns: 320, subsectors: 56 }); // Lesson 19: 518 and 6013; Lesson 20: 94 (closed doors weren't solid yet)
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
   });
 

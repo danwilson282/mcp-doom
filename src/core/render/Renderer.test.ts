@@ -16,20 +16,26 @@ const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))
 /** The colour seg n of sector s is drawn in. */
 const colorOf = (sector: number, seg: number): number => wallColor(sector, seg);
 
-/**
- * Column x of the view: the one wall in it, as [colour, top row, bottom
- * row], with black (nothing drawn) above and below. Null if the column
- * isn't one solid run of one colour on black.
- */
-function columnWall(fb: Framebuffer, x: number, height: number): [color: number, top: number, bottom: number] | null {
-  let top = 0;
-  while (top < height && fb.getPixel(x, top) === 0) top++;
-  if (top === height) return null;
-  let bottom = height - 1;
-  while (fb.getPixel(x, bottom) === 0) bottom--;
-  const color = fb.getPixel(x, top);
-  for (let y = top; y <= bottom; y++) if (fb.getPixel(x, y) !== color) return null;
-  return [color, top, bottom];
+/** A run of one colour down a column: [colour, top row, bottom row]. */
+type Run = [color: number, top: number, bottom: number];
+
+/** Column x of the view, top to bottom: each run of one non-black colour. */
+function columnRuns(fb: Framebuffer, x: number, height: number): Run[] {
+  const runs: Run[] = [];
+  for (let y = 0; y < height; y++) {
+    const c = fb.getPixel(x, y);
+    if (c === 0) continue;
+    const last = runs.at(-1);
+    if (last && last[0] === c && last[2] === y - 1) last[2] = y;
+    else runs.push([c, y, y]);
+  }
+  return runs;
+}
+
+/** Column x's one wall on black, or null if it has none or several pieces. */
+function columnWall(fb: Framebuffer, x: number, height: number): Run | null {
+  const runs = columnRuns(fb, x, height);
+  return runs.length === 1 ? runs[0]! : null;
 }
 
 /** The colour at eye level (row centery) in column x. */
@@ -49,6 +55,12 @@ const WALLED_MAP = {
   ],
   sidedefs: [...TWO_ROOM_MAP.sidedefs.slice(0, 6), { sector: 1, mid: 'STARTAN3' }, { sector: 0, mid: 'STARTAN3' }],
   segs: [...TWO_ROOM_MAP.segs.slice(0, 7), { v1: 4, v2: 1, angle: -0x4000, linedef: 7 }],
+};
+/** The two rooms, with the east one a shut door: floor and ceiling both 0, and an upper texture to show. */
+const DOOR_MAP = {
+  ...TWO_ROOM_MAP,
+  sidedefs: [...TWO_ROOM_MAP.sidedefs.slice(0, 7), { sector: 0, top: 'BIGDOOR1' }],
+  sectors: [TWO_ROOM_MAP.sectors[0]!, { floor: 0, ceiling: 0 }],
 };
 const walled = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', WALLED_MAP))), 'MAP01');
 
@@ -81,7 +93,8 @@ describe('Renderer.renderFrame: the nearest solid wall in each column, and nothi
     ];
     for (const [first, last, sector, seg] of expected) {
       for (let x = first; x <= last; x++) {
-        const wall = columnWall(fb, x, viewheight);
+        // The topmost piece: through the window, the step below comes second.
+        const wall = columnRuns(fb, x, viewheight)[0];
         expect([x, wall?.[0]]).toEqual([x, colorOf(sector, seg)]);
       }
     }
@@ -91,25 +104,42 @@ describe('Renderer.renderFrame: the nearest solid wall in each column, and nothi
     // The east wall is 224 ahead: scale 160 / 224 ≈ 0.714. The ceiling (128)
     // is 87 above the eye (41): 62.1 pixels above row 84 → top row 22. The
     // east floor is 24, so 17 below the eye: 12.1 pixels → bottom row 96.
-    expect(columnWall(fb, 160, viewheight)).toEqual([colorOf(1, 1), 22, 96]);
+    expect(columnRuns(fb, 160, viewheight)[0]).toEqual([colorOf(1, 1), 22, 96]);
+  });
+
+  it('the step up into the east room is drawn: a lower piece below the window', () => {
+    // Seg 7 (the middle line's west face) is 96 ahead: scale 160 / 96 ≈
+    // 1.667. The east floor (24) is 17 below the eye: 28.3 px → row 112.3,
+    // rounded up to 113. Our floor (0) is 41 below: 68.3 px → row 152.
+    // Between the east wall's foot (96) and the step's top: the east room's
+    // floor, black until Lesson 26.
+    expect(columnRuns(fb, 160, viewheight)).toEqual([
+      [colorOf(1, 1), 22, 96],
+      [colorOf(0, 7), 113, 152],
+    ]);
+    // In every column of the window, the step is the bottom piece.
+    for (let x = 54; x <= 266; x++) expect([x, columnRuns(fb, x, viewheight).at(-1)?.[0]]).toEqual([x, colorOf(0, 7)]);
   });
 
   it('near walls are taller than far ones', () => {
     // The west room's own north wall at the left edge is far nearer than
     // the east room's walls in the middle.
     const [, nearTop, nearBottom] = columnWall(fb, 0, viewheight)!;
-    const [, farTop, farBottom] = columnWall(fb, 160, viewheight)!;
+    const [, farTop, farBottom] = columnRuns(fb, 160, viewheight)[0]!;
     expect(nearBottom - nearTop).toBeGreaterThan(farBottom - farTop);
   });
 
   it('looks at every seg the BSP walk reaches: five solid walls drawn, one window seen through', () => {
     // Both subsectors, all 8 segs. Not drawn: seg 6 (the west wall, behind
     // us) and seg 3 (the middle line's east face: we see its back). Seg 7
-    // is a window: clipped as a pass seg, so it hides nothing behind it.
+    // is a window: clipped as a pass seg, so it hides nothing behind it,
+    // and it draws a lower in all of its 213 columns.
     expect(stats.subsectors).toBe(2);
     expect(stats.segs).toBe(8);
     expect(stats.walls).toBe(5);
     expect(stats.passes).toBe(1);
+    expect(stats.uppers).toBe(0);
+    expect(stats.lowers).toBe(213);
   });
 
   it('paints every column exactly once: no overdraw', () => {
@@ -141,15 +171,29 @@ describe('Renderer.renderFrame: the nearest solid wall in each column, and nothi
   it('stops drawing after maxSubsectors: what is left is open, and the clip list says so', () => {
     const fbl = new Framebuffer();
     const s = renderer.renderFrame(level, view, fbl, { maxSubsectors: 1 });
-    // Only the west room: its north and south walls. The middle stays black.
+    // Only the west room: its north and south walls, and the step up out
+    // of it (seg 7 is the west room's). Above the step, black: the east room
+    // hasn't been drawn.
     expect(s.subsectors).toBe(1);
     expect(s.columns).toBe(54 + 53);
     expect(s.full).toBe(false);
-    expect(columnWall(fbl, 160, viewheight)).toBeNull(); // all black
+    expect(columnRuns(fbl, 160, viewheight)).toEqual([[colorOf(0, 7), 113, 152]]);
     expect(renderer.solidsegs.covered().map((r) => [r.first, r.last])).toEqual([
       [0, 53],
       [267, 319],
     ]);
+  });
+
+  it('a closed door between the rooms is solid: drawn as an upper, and the east room is never visited', () => {
+    // The east room is now a door sector, shut (floor = ceiling = 0), and
+    // the middle line's west face has an upper texture.
+    const door = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', DOOR_MAP))), 'MAP01');
+    const fbd = new Framebuffer();
+    const s = renderer.renderFrame(door, view, fbd);
+    // The upper runs from our ceiling down to the door's (at our floor):
+    // the whole height of a wall, from the top of the view to row 152.
+    for (let x = 54; x <= 266; x++) expect([x, columnWall(fbd, x, viewheight)]).toEqual([x, [colorOf(0, 7), 0, 152]]);
+    expect(s).toMatchObject({ subsectors: 1, walls: 3, passes: 0, uppers: 213, lowers: 0, columns: 320, full: true });
   });
 
   it('turned round to face west, the view shows the west wall and nothing of the east room', () => {
