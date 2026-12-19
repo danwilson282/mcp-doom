@@ -6,7 +6,7 @@ test('the blank shell loads and core runs in the browser', async ({ page }) => {
 
   await page.goto('/');
   await expect(page).toHaveTitle('MCP-Doom');
-  await expect(page.locator('#app')).toHaveText(/^MCP-Doom \d+\.\d+\.\d+$/);
+  await expect(page.locator('#status')).toHaveText(/^MCP-Doom \d+\.\d+\.\d+ · /);
   expect(errors).toEqual([]);
 });
 
