@@ -11,10 +11,20 @@
  *
  * Built in: Lessons 11 (the framebuffer), 12 (PLAYPAL, COLORMAP and their
  * debug views), 13 (line drawing and clipping, for the automap), 16 (point in
- * subsector) and 17–31.
+ * subsector), 17 (the front-to-back walk and bbox culling) and 18–31.
  */
 
-export { BACK, FRONT, pointInSubsector, pointOnSide } from './bsp';
+export {
+  BACK,
+  CHECKCOORD,
+  checkBBox,
+  CLIPANGLE,
+  FRONT,
+  pointInSubsector,
+  pointOnSide,
+  renderBspNode,
+  type Viewer,
+} from './bsp';
 export {
   COLORMAP_GRID,
   drawColormapGrid,
