@@ -183,6 +183,8 @@ export interface WallColumnTexture {
   iscale: number;
   /** The piece's texture row at eye level, fixed. `dc_texturemid`. */
   texturemid: number;
+  /** The wall's scale in this column, fixed (`rw_scale`): how near it is, which lighting reads. */
+  scale: number;
 }
 
 /** Draws rows `yl..yh` (both included) of column `x`, for one piece of the wall. */
@@ -436,7 +438,7 @@ export function renderSegLoop(
   let { topfrac, bottomfrac, pixhigh, pixlow } = wall;
   let scale = wall.scale1;
   const segtextured = wall.midtexture || wall.toptexture || wall.bottomtexture;
-  const tex: WallColumnTexture = { texture: 0, texturecolumn: 0, iscale: 0, texturemid: 0 };
+  const tex: WallColumnTexture = { texture: 0, texturecolumn: 0, iscale: 0, texturemid: 0, scale: 0 };
   for (let x = wall.start; x <= wall.stop; x++) {
     // The first row whose centre is at or below the top edge (round up),
     // and the last at or above the bottom edge (round down), kept inside
@@ -457,6 +459,8 @@ export function renderSegLoop(
       // The one divide per column: texture rows per screen row. Scale is
       // at least 256 (1/256), so this fits in 24 bits.
       tex.iscale = Math.floor(0xffffffff / scale);
+      // Lighting picks this column's colormap from it (lighting.ts).
+      tex.scale = scale;
     }
 
     if (wall.midtexture) {

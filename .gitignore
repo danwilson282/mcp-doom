@@ -43,3 +43,6 @@ wads/*
 !wads/README.md
 *.wad
 *.WAD
+
+# Writing style
+writing-style/*
