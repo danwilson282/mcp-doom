@@ -9,7 +9,8 @@
  *
  * Reads level and sim state; never modifies it (the frame never changes the world).
  *
- * Built in: Lessons 16–31.
+ * Built in: Lessons 11 (the framebuffer) and 16–31.
  */
 
-export {};
+export { Framebuffer, fnv1a, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
+export { drawTestPattern, TEST_PATTERN_HASH } from './testPattern';

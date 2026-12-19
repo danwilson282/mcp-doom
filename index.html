@@ -5,12 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MCP-Doom</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 14px monospace; }
+      html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 14px monospace; overflow: hidden; }
       body { display: grid; place-items: center; }
+      /* Scale by copying pixels, not by smoothing: each source pixel stays a sharp block. */
+      #screen { display: block; image-rendering: pixelated; }
+      /* An overlay, so it never takes space from the canvas's scale. */
+      #status { position: fixed; left: 8px; bottom: 8px; margin: 0; padding: 2px 6px; background: #000a; }
     </style>
   </head>
   <body>
-    <main id="app"></main>
+    <canvas id="screen"></canvas>
+    <p id="status">loading…</p>
     <script type="module" src="/src/platform/browser/main.ts"></script>
   </body>
 </html>

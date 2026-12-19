@@ -120,7 +120,7 @@ Rules:
 
 1. Run `npm run check` (or whatever subset exists at this lesson). Check every **Done when** criterion explicitly and report each as ✅/❌. Fix any failures before moving on.
 2. **Demonstrate the observable outcome.** Run the command and show its output, or tell the user exactly how to see it (`npm run dev` → which view, key or URL) and ask them to confirm.
-3. **Screenshots (when the lesson draws something):** the lesson's Playwright spec drives the shell to a fixed state through `window.__MCP-Doom` and saves the canvas with `page.locator('canvas').screenshot({ path: 'docs/lessons/img/NN-<what>.png' })`. Run it, then open the PNG with the Read tool to check it shows what it should. Embed it in the notes' **Try it** section. Skip this for lessons with nothing on screen (CLI or test-table outcomes go into the notes as a code block instead).
+3. **Screenshots (when the lesson draws something):** the lesson's Playwright spec drives the shell to a fixed state through `window.__mcpDoom` and saves the canvas with `page.locator('canvas').screenshot({ path: 'docs/lessons/img/NN-<what>.png' })`. Run it, then open the PNG with the Read tool to check it shows what it should. Embed it in the notes' **Try it** section. Skip this for lessons with nothing on screen (CLI or test-table outcomes go into the notes as a code block instead).
 
 ## 7. Fill in the notes
 

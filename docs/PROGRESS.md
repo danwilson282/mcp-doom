@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 11
+**Current lesson:** 12
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -20,7 +20,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 08 | Geometry lumps: vertexes, linedefs, sidedefs, sectors | done | lesson/08-geometry-lumps | 2026-12-19 | skipped |
 | 09 | BSP lumps: segs, subsectors, nodes (+ things) | done | lesson/09-bsp-lumps | 2026-12-19 | skipped |
 | 10 | BLOCKMAP & REJECT | done | lesson/10-blockmap-reject | 2026-12-19 | skipped |
-| 11 | The browser shell & framebuffer | todo | | | |
+| 11 | The browser shell & framebuffer | done | lesson/11-browser-shell-framebuffer | 2026-12-19 | skipped |
 | 12 | PLAYPAL & COLORMAP | todo | | | |
 | 13 | The automap | todo | | | |
 | 14 | The game loop & ticcmds | todo | | | |
@@ -88,3 +88,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 09: quiz skipped; take it later with `/quiz 09`. Shared `readRecords`/`lookup` moved to `map/records.ts`. Segs load before subsectors (vanilla links them later in `P_GroupLines`); the rest of `P_GroupLines` (sector line lists, bbox, sound origin) is deferred to Lesson 10. Things stay raw `mapthing_t` until spawning (Lesson 35).
 - 2026-12-19 · Lesson 10: the rest of `P_GroupLines` (sector line lists, bounding boxes, sound origins) is deferred again, to the first lesson that uses it (doors and lifts, or sound). The blockmap keeps vanilla's leading-0 list entry; REJECT shorter than n²/8 bits is zero-filled instead of reading past the end.
 - 2026-12-19 · Lesson 10: quiz skipped; take it later with `/quiz 10`.
+- 2026-12-19 · Lesson 11: the debug hook is `window.__mcpDoom` (`__MCP-Doom` isn't a valid JS identifier); CLAUDE.md, CURRICULUM and the lesson skill updated. Until Lesson 12 the shell shows indices through a stand-in 3-3-2 palette.
+- 2026-12-19 · Lesson 11: quiz skipped; take it later with `/quiz 11`.

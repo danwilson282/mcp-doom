@@ -176,7 +176,7 @@ Every lesson below uses these fields:
 
 ### Lesson 11: The browser shell & framebuffer
 - **Goal:** A 320×200 palette-index framebuffer in core, drawn to a scaled canvas in the browser.
-- **Concepts:** Mode 13h: 320×200, 256 colours, 1 byte per pixel; why core writes palette *indices* (not RGBA); converting to `ImageData` with a precomputed `Uint32Array` palette; integer scaling with `image-rendering: pixelated`; the 1.2 pixel aspect ratio of the original; loading a WAD in the browser (`fetch('/wads/…')`, with drag-and-drop as a fallback); the `window.__MCP-Doom` test hook.
+- **Concepts:** Mode 13h: 320×200, 256 colours, 1 byte per pixel; why core writes palette *indices* (not RGBA); converting to `ImageData` with a precomputed `Uint32Array` palette; integer scaling with `image-rendering: pixelated`; the 1.2 pixel aspect ratio of the original; loading a WAD in the browser (`fetch('/wads/…')`, with drag-and-drop as a fallback); the `window.__mcpDoom` test hook.
 - **You'll build:** `src/core/render/Framebuffer.ts` (`width`, `height`, `pixels: Uint8Array`, `clear`, `fillRect`, `hash()`), `src/platform/browser/main.ts`, `index.html`, `src/platform/browser/blit.ts` and `src/platform/browser/debugHook.ts`.
 - **Tests:** Unit tests for `Framebuffer` ops and the hash; Playwright: page loads, the canvas exists, and a test pattern's framebuffer hash matches.
 - **Observable outcome:** 📸 `npm run dev` shows a crisp, scaled test pattern; the Playwright spec saves it as a screenshot in the notes.
