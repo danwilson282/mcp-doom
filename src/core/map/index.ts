@@ -8,6 +8,9 @@
  * Built in: Lessons 08–10.
  */
 
+export { type Level, loadLevel } from './Level';
+export { isSubsector, loadNodes, loadSegs, loadSubsectors, NF_SUBSECTOR, subsectorNum } from './loadBsp';
+export { loadThings, MTF_AMBUSH, MTF_EASY, MTF_HARD, MTF_NORMAL, MTF_NOTSINGLE } from './loadThings';
 export { loadGeometry, loadLineDefs, loadSectors, loadSideDefs, loadVertexes } from './loadGeometry';
 export {
   ML_BLOCKING,
@@ -21,4 +24,4 @@ export {
   ML_TWOSIDED,
   SlopeType,
 } from './types';
-export type { Line, MapGeometry, Sector, Side, Vertex } from './types';
+export type { Line, MapGeometry, MapThing, Node, Sector, Seg, Side, Subsector, Vertex } from './types';

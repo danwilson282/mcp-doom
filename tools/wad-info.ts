@@ -2,7 +2,7 @@
  * wad-info: look inside a WAD from the terminal.
  *
  *   npm run wad-info -- <wad>          header, maps, namespace counts
- *   npm run wad-info -- <wad> MAP01    a map's ten lumps
+ *   npm run wad-info -- <wad> MAP01    a map's ten lumps + a level summary
  *   npm run wad-info -- <wad> PLAYPAL  one lump: where it is + a hexdump
  *
  * A bare file name is also looked for in wads/. All the formatting lives in
@@ -11,6 +11,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isSubsector, type Level, loadLevel, type Node, subsectorNum } from '../src/core/map';
+import { BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP, type BBox, fromFixed } from '../src/core/math';
 import { getMapLumps, isMapName, listMaps, lumpsBetween, MAP_LUMP_ORDER, NAMESPACES, Wad } from '../src/core/wad';
 
 /** `hexdump -C` style: offset, 16 bytes in two groups of 8, printable ASCII. */
@@ -80,7 +82,63 @@ function mapView(wad: Wad, mapName: string): string {
     const { size, filepos } = wad.lumps[index]!;
     lines.push(row(String(i + 1), String(index), name, `${size} bytes`, String(filepos)));
   });
+  lines.push('', ...levelSummary(wad, map.name));
   return lines.join('\n');
+}
+
+/** What `loadLevel` makes of the map: counts, the root node, the player start. */
+function levelSummary(wad: Wad, mapName: string): string[] {
+  let level: Level;
+  try {
+    level = loadLevel(wad, mapName);
+  } catch (err) {
+    return [`level: could not load (${err instanceof Error ? err.message : String(err)})`];
+  }
+  const { vertexes, lines, sides, sectors, segs, subsectors, nodes, things } = level;
+  const out = [
+    'level',
+    `  vertexes ${vertexes.length} · lines ${lines.length} · sides ${sides.length} · sectors ${sectors.length}`,
+    `  segs ${segs.length} · subsectors ${subsectors.length} · nodes ${nodes.length} · things ${things.length}`,
+    '',
+  ];
+
+  const root = nodes.at(-1);
+  if (root === undefined) {
+    out.push('no nodes: the whole map is subsector 0');
+  } else {
+    const xy = (x: number, y: number): string => `(${fromFixed(x)},${fromFixed(y)})`;
+    out.push(
+      `root node ${nodes.length - 1} (the last of ${nodes.length})`,
+      `  partition ${xy(root.x, root.y)} heading ${xy(root.dx, root.dy)}`,
+      `  right: ${childLabel(root, 0)}  box ${boxLabel(root.bbox[0])}`,
+      `  left:  ${childLabel(root, 1)}  box ${boxLabel(root.bbox[1])}`,
+    );
+  }
+
+  const start = things.find((t) => t.type === 1);
+  out.push(
+    '',
+    start === undefined
+      ? 'player 1 start: none'
+      : `player 1 start: (${start.x},${start.y}) facing ${start.angle}°${compass(start.angle)}`,
+  );
+  return out;
+}
+
+function childLabel(node: Node, side: 0 | 1): string {
+  const child = node.children[side];
+  return isSubsector(child) ? `subsector ${subsectorNum(child)}` : `node ${child}`;
+}
+
+function boxLabel(box: BBox): string {
+  const f = fromFixed;
+  return `x ${f(box[BOXLEFT])}..${f(box[BOXRIGHT])}, y ${f(box[BOXBOTTOM])}..${f(box[BOXTOP])}`;
+}
+
+/** " (north)" for the four main directions, else nothing. */
+function compass(degrees: number): string {
+  const name = { 0: 'east', 90: 'north', 180: 'west', 270: 'south' }[degrees];
+  return name === undefined ? '' : ` (${name})`;
 }
 
 function lumpView(wad: Wad, name: string): string {
