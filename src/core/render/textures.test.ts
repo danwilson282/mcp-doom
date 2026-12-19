@@ -7,6 +7,7 @@ import {
   textureLump,
 } from '../../../test/helpers/patchBuilder';
 import { buildWad } from '../../../test/helpers/wadBuilder';
+import { FRACUNIT } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { loadPnames, loadTextures, parseTextureLump, widthMaskOf } from './textures';
 
@@ -166,6 +167,15 @@ describe('loadTextures: every texture, by number and by name (R_InitTextures)', 
     expect(textures.checkNumForName('NOPE')).toBe(-1);
     expect(() => textures.numForName('NOPE')).toThrow(/NOPE/);
     expect(textures.numForName('COMBO')).toBe(1);
+  });
+
+  it('a name used twice finds the first, as R_CheckTextureNumForName\'s loop from 0 does', () => {
+    const dup = { name: 'COMBO', width: 4, height: 4, patches: [{ originx: 0, originy: 0, patch: 0 }] };
+    expect(loadTextures(texturesWad([dup])).checkNumForName('COMBO')).toBe(1);
+  });
+
+  it('textureHeight is the height in map units, fixed (textureheight[])', () => {
+    expect(textures.textureHeight(1)).toBe(textures.textures[1]!.height * FRACUNIT);
   });
 
   it('refuses a texture whose patch is not in the WAD, naming both', () => {

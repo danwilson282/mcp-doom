@@ -2,18 +2,20 @@
 // R_Subsector (r_bsp.c): walk the BSP front to back, and hand each seg of
 // each subsector reached to R_AddLine (segs.ts).
 //
-// So far a wall is a flat-coloured column per screen column, as tall as it
-// looks from here (Lesson 21), drawn only where no nearer solid wall already
-// is (Lesson 20) and only inside the window nearer openings leave (Lesson
-// 22). Still to come: textures (24), light (25), floors and ceilings (26–28).
+// So far a wall is a textured column per screen column (Lesson 24), as tall
+// as it looks from here (Lesson 21), drawn only where no nearer solid wall
+// already is (Lesson 20) and only inside the window nearer openings leave
+// (Lesson 22). Still to come: light (25), floors and ceilings (26–28).
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
 import { ClipRanges } from './clipRanges';
+import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
 import type { Framebuffer } from './Framebuffer';
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
-import { ColumnClips, storeWallRange } from './walls';
+import type { Textures } from './textures';
+import { ColumnClips, storeWallRange, UNTEXTURED } from './walls';
 
 /**
  * The first entry of eight 16-colour ramps in PLAYPAL, each running from
@@ -22,10 +24,10 @@ import { ColumnClips, storeWallRange } from './walls';
 const SECTOR_RAMPS: readonly number[] = [176, 112, 192, 208, 64, 80, 128, 16];
 
 /**
- * The flat colour a wall is drawn in until textures (Lesson 24): a hue per
- * sector, so each room reads as one place, and four shades of it by seg
- * number, so a room's walls stand apart at its corners. Our debug colouring,
- * not vanilla's.
+ * The flat colour a wall is drawn in when there are no textures (a WAD
+ * without TEXTURE1): a hue per sector, so each room reads as one place, and
+ * four shades of it by seg number, so a room's walls stand apart at its
+ * corners. Our debug colouring, not vanilla's.
  */
 export function wallColor(sector: number, seg: number): number {
   return SECTOR_RAMPS[sector % SECTOR_RAMPS.length]! + 2 + 2 * (seg % 4);
@@ -72,9 +74,30 @@ export class Renderer {
   private sectorNums = new Map<Sector, number>();
   private sectorsOf: readonly Sector[] | null = null;
 
-  constructor(readonly tables: ViewTables = initViewTables()) {
+  /** The column being drawn: vanilla's `dc_*` globals, reused for every column. */
+  private readonly dc: ColumnDraw;
+
+  /**
+   * @param textures the wall textures to draw with; null draws flat debug
+   *   colours instead. Set it again when a new WAD is loaded.
+   */
+  constructor(
+    readonly tables: ViewTables = initViewTables(),
+    public textures: Textures | null = null,
+  ) {
     this.solidsegs = new ClipRanges(tables.viewwidth);
     this.clips = new ColumnClips(tables.viewwidth, tables.viewheight);
+    this.dc = {
+      x: 0,
+      yl: 0,
+      yh: 0,
+      centery: tables.centery,
+      iscale: 0,
+      texturemid: 0,
+      source: IDENTITY_COLORMAP,
+      // Until lighting (Lesson 25) every wall is drawn at full brightness.
+      colormap: IDENTITY_COLORMAP,
+    };
   }
 
   /** The index of `sector` in `sectors` (vanilla works it out by pointer subtraction). */
@@ -116,6 +139,7 @@ export class Renderer {
     this.solidsegs.clear(); // R_ClearClipSegs
     this.clips.clear(); // R_ClearPlanes
 
+    const { textures, dc } = this;
     const viewer = { x: view.viewx, y: view.viewy, angle: view.viewangle };
     renderBspNode(
       level,
@@ -133,14 +157,26 @@ export class Renderer {
           const kind = classifyLine(seg);
           if (kind === 'skip') continue;
 
-          // Every piece in the front sector's colour.
-          const color = wallColor(this.sectorNum(level.sectors, seg.frontsector), i);
+          // Without textures, every piece in the front sector's colour.
+          const color = textures ? 0 : wallColor(this.sectorNum(level.sectors, seg.frontsector), i);
           let open = false;
           // Each open gap is one R_StoreWallRange call, as in vanilla.
           const store = (start: number, stop: number) => {
             open = true;
-            storeWallRange(this.tables, view, seg, span.angle1, start, stop, this.clips, (x, yl, yh, part) => {
-              fb.fillRect(x, yl, 1, yh - yl + 1, color);
+            storeWallRange(this.tables, view, seg, span.angle1, start, stop, textures ?? UNTEXTURED, this.clips, (x, yl, yh, part, tex) => {
+              if (textures) {
+                // R_RenderSegLoop's hand-off to colfunc: dc_source is
+                // R_GetColumn(texture, texturecolumn).
+                dc.x = x;
+                dc.yl = yl;
+                dc.yh = yh;
+                dc.iscale = tex.iscale;
+                dc.texturemid = tex.texturemid;
+                dc.source = textures.getTextureColumn(tex.texture, tex.texturecolumn);
+                drawColumn(fb, dc);
+              } else {
+                fb.fillRect(x, yl, 1, yh - yl + 1, color);
+              }
               if (part === 'top') stats.uppers++;
               else if (part === 'bottom') stats.lowers++;
             });

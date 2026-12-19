@@ -65,6 +65,7 @@ export {
 export type { Colormaps, Playpal } from './palette';
 export { type FrameOptions, type FrameStats, Renderer, wallColor } from './Renderer';
 export { type ClipRange, ClipRanges, type DrawColumns } from './clipRanges';
+export { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
 export { addLine, classifyLine, type ColumnSpan, type LineKind } from './segs';
 export { drawDebugText, GLYPHS, textWidth } from './debugText';
 export { decodePatch, drawPatch, type Patch, type Post } from './patch';
@@ -90,9 +91,12 @@ export {
   type SegDistance,
   segDistance,
   storeWallRange,
+  UNTEXTURED,
+  type WallColumnTexture,
   type WallPart,
   type WallRange,
   type WallSeg,
+  type WallTextures,
 } from './walls';
 export {
   FIELDOFVIEW,

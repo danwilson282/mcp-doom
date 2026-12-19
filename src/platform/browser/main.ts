@@ -264,9 +264,11 @@ function loadWallTextures(parsed: Wad): string {
   try {
     textures = loadTextures(parsed);
     textureNum = Math.max(0, textures.checkNumForName(params.get('texture') ?? '-'));
+    renderer.textures = textures; // the 3D view's walls (Lesson 24)
     return '';
   } catch (err) {
     textures = null;
+    renderer.textures = null; // flat debug colours instead
     return ` · ${err instanceof Error ? err.message : String(err)}`;
   }
 }

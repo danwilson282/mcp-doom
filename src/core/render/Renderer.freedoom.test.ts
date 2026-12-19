@@ -1,4 +1,4 @@
-import { expect, it } from '@jest/globals';
+import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { describeIfWad } from '../../../test/helpers/describeIfWad';
 import { loadLevel } from '../map/Level';
@@ -9,6 +9,7 @@ import { Wad } from '../wad/Wad';
 import { pointInSubsector } from './bsp';
 import { Framebuffer } from './Framebuffer';
 import { Renderer } from './Renderer';
+import { loadTextures } from './textures';
 import { setupFrame } from './view';
 
 describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) => {
@@ -39,5 +40,32 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
         expect([map, turn, columns, full]).toEqual([map, turn, 320, true]);
       }
     }
+  });
+
+  describe('with textures (Lesson 24)', () => {
+    const textures = loadTextures(wad);
+    const textured = new Renderer(undefined, textures);
+
+    it('every texture any sidedef names, on every map, exists (vanilla quits at load if not)', () => {
+      const missing = new Set<string>();
+      for (const map of listMaps(wad)) {
+        for (const side of loadLevel(wad, map).sides) {
+          for (const name of [side.toptexture, side.midtexture, side.bottomtexture]) {
+            if (textures.checkNumForName(name) < 0) missing.add(`${map}:${name}`);
+          }
+        }
+      }
+      expect([...missing]).toEqual([]);
+    });
+
+    it('MAP01 start: the same walls as untextured, now textured; the frame is pinned by hash', () => {
+      const level = loadLevel(wad, 'MAP01');
+      const start = spawnPlayer(level);
+      const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
+      const flatStats = renderer.renderFrame(level, view, new Framebuffer());
+      const fb = new Framebuffer();
+      expect(textured.renderFrame(level, view, fb)).toEqual(flatStats);
+      expect(fb.hash()).toBe(2667222696); // docs/lessons/img/24-textured-start.png
+    });
   });
 });

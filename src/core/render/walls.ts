@@ -5,10 +5,10 @@
 // The idea: a wall's size on screen is projection ÷ depth (its "scale").
 // Work the scale out exactly at the wall's first and last column, then step
 // across the columns in between with one addition each. No divide per column.
-import type { Sector, Side, Vertex } from '../map/types';
-import { ANG90, ANGLETOFINESHIFT } from '../math/angle';
+import { type Line, ML_DONTPEGBOTTOM, ML_DONTPEGTOP, type Sector, type Side, type Vertex } from '../map/types';
+import { ANG90, ANG180, ANGLETOFINESHIFT, FINEANGLES } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
-import { finesine, SLOPERANGE, tantoangle } from '../math/tables';
+import { finesine, finetangent, SLOPERANGE, tantoangle } from '../math/tables';
 import type { ViewSetup, ViewTables } from './view';
 
 /**
@@ -48,6 +48,8 @@ export interface SegDistance {
   normalangle: number;
   /** The perpendicular distance from the viewer to the wall's line, fixed. `rw_distance`. */
   distance: number;
+  /** The distance from the viewer to v1, fixed (`hyp`). Texture mapping reuses it. */
+  hyp: number;
 }
 
 /**
@@ -71,7 +73,7 @@ export function segDistance(
   const distangle = (ANG90 - offsetangle) >>> 0;
   const hyp = pointToDist(view, seg.v1.x, seg.v1.y);
   const sineval = finesine[distangle >>> ANGLETOFINESHIFT]!;
-  return { normalangle, distance: FixedMul(hyp, sineval) };
+  return { normalangle, distance: FixedMul(hyp, sineval), hyp };
 }
 
 /**
@@ -89,7 +91,7 @@ export function segDistance(
 export function scaleFromGlobalAngle(
   tables: Pick<ViewTables, 'projection'>,
   view: Pick<ViewSetup, 'viewangle'>,
-  wall: SegDistance,
+  wall: Pick<SegDistance, 'normalangle' | 'distance'>,
   visangle: number,
 ): number {
   const anglea = (ANG90 + visangle - view.viewangle) >>> 0;
@@ -128,10 +130,31 @@ export interface WallRange extends SegDistance {
   /** Screen row of the wall's bottom edge at `start` (20.12), and its change per column. */
   bottomfrac: number;
   bottomstep: number;
-  /** Which pieces this seg draws. Vanilla: `midtexture`, `toptexture`, `bottomtexture` non-zero. */
-  mid: boolean;
-  top: boolean;
-  bottom: boolean;
+  /**
+   * The texture number of each piece this seg draws, 0 for none: a
+   * one-sided wall's `midtexture`, a two-sided seg's `toptexture` (upper)
+   * and `bottomtexture` (lower). Vanilla's names.
+   */
+  midtexture: number;
+  toptexture: number;
+  bottomtexture: number;
+  /**
+   * The texture column (fixed) where the wall's line meets the
+   * perpendicular from the viewer, plus the seg's and sidedef's offsets.
+   * `rw_offset`: each column subtracts tan(its angle off the normal) ×
+   * distance from it.
+   */
+  offset: number;
+  /** viewangle + 90° − normalangle: added to a column's view angle, it gives the ray's angle off the normal + 90°. `rw_centerangle`. */
+  centerangle: number;
+  /**
+   * Each piece's texture row (fixed) at eye level: where its texture is
+   * pinned vertically. Set by the pegging rules and the sidedef's
+   * `rowoffset`. `rw_midtexturemid`, `rw_toptexturemid`, `rw_bottomtexturemid`.
+   */
+  midtexturemid: number;
+  toptexturemid: number;
+  bottomtexturemid: number;
   /**
    * Whether the ceiling / floor changes at this seg, so the window narrows
    * to the wall's edges even where no piece is drawn. Vanilla's
@@ -150,8 +173,40 @@ export interface WallRange extends SegDistance {
 /** The piece of a seg being drawn: a solid wall, or a two-sided seg's upper or lower. */
 export type WallPart = 'mid' | 'top' | 'bottom';
 
+/** How to texture one column of one piece. One object is reused for every column: read it during the call. */
+export interface WallColumnTexture {
+  /** The piece's texture number. */
+  texture: number;
+  /** Which column of it this screen column shows (whole texels, unwrapped). */
+  texturecolumn: number;
+  /** Texture rows per screen row, fixed: 1 / the scale in this column. `dc_iscale`. */
+  iscale: number;
+  /** The piece's texture row at eye level, fixed. `dc_texturemid`. */
+  texturemid: number;
+}
+
 /** Draws rows `yl..yh` (both included) of column `x`, for one piece of the wall. */
-export type DrawWallColumn = (x: number, yl: number, yh: number, part: WallPart) => void;
+export type DrawWallColumn = (x: number, yl: number, yh: number, part: WallPart, tex: Readonly<WallColumnTexture>) => void;
+
+/**
+ * Texture numbers and heights, by sidedef name. `Textures` (Lesson 23) is
+ * one; `UNTEXTURED` stands in when there are none.
+ */
+export interface WallTextures {
+  /** The texture's number, 0 for `-`, −1 if there's no such texture. */
+  checkNumForName(name: string): number;
+  /** The texture's height in map units, fixed (vanilla's `textureheight[]`). */
+  textureHeight(tex: number): number;
+}
+
+/**
+ * For drawing without textures (a WAD with no TEXTURE1, and tests about a
+ * wall's shape): every named texture is number 1, and 128 tall.
+ */
+export const UNTEXTURED: WallTextures = {
+  checkNumForName: (name) => (name.startsWith('-') ? 0 : 1),
+  textureHeight: () => 128 * FRACUNIT,
+};
 
 /** The flat that means "sky" (vanilla's `SKYFLATNAME`). The sky itself is Lesson 28. */
 const SKYFLATNAME = 'F_SKY1';
@@ -187,17 +242,20 @@ export class ColumnClips {
 export interface WallSeg {
   v1: Vertex;
   angle: number;
+  /** How far along its linedef the seg starts, fixed. */
+  offset: number;
+  linedef: Pick<Line, 'flags'>;
   frontsector: Pick<Sector, 'floorheight' | 'ceilingheight' | 'floorpic' | 'ceilingpic' | 'lightlevel'>;
   backsector: WallSeg['frontsector'] | null;
-  sidedef: Pick<Side, 'toptexture' | 'bottomtexture' | 'midtexture'>;
+  sidedef: Pick<Side, 'toptexture' | 'bottomtexture' | 'midtexture' | 'textureoffset' | 'rowoffset'>;
 }
 
 /**
  * Sets up the seg across columns `start..stop` (one open gap from the clip
  * list) and draws it into the window `clips` leaves. Our `R_StoreWallRange`
- * (r_segs.c), minus textures and planes: distance, scale at both ends, the
- * steps, the edges of the wall and, for a two-sided seg, of its upper and
- * lower pieces. Returns the setup, as vanilla stores it in a drawseg (for
+ * (r_segs.c), minus planes: distance, scale at both ends, the steps, the
+ * edges of the wall and, for a two-sided seg, of its upper and lower pieces,
+ * and where its textures go. Returns the setup, as vanilla stores it in a drawseg (for
  * sprites, Lesson 31).
  */
 export function storeWallRange(
@@ -207,6 +265,7 @@ export function storeWallRange(
   rwAngle1: number,
   start: number,
   stop: number,
+  textures: WallTextures,
   clips: ColumnClips,
   drawColumn: DrawWallColumn,
 ): WallRange {
@@ -230,16 +289,34 @@ export function storeWallRange(
   // The back sector's, for a two-sided seg.
   let worldhigh = 0;
   let worldlow = 0;
-  let mid = false;
-  let top = false;
-  let bottom = false;
+  let midtexture = 0;
+  let toptexture = 0;
+  let bottomtexture = 0;
   let markceiling: boolean;
   let markfloor: boolean;
-  const has = (texture: string) => texture !== '-'; // vanilla: texture number non-zero
+  // Vanilla turns names into numbers when the level loads, and quits on an
+  // unknown one (R_TextureNumForName). We draw it as "no texture".
+  const texnum = (name: string) => Math.max(0, textures.checkNumForName(name));
+
+  // Pegging: which height each piece's texture is pinned to, as the texture
+  // row at eye level. A texture whose top row is at height h above the eye
+  // has row 0 there, so its texturemid is h.
+  const flags = seg.linedef.flags;
+  const rowoffset = seg.sidedef.rowoffset;
+  let midtexturemid = 0;
+  let toptexturemid = 0;
+  let bottomtexturemid = 0;
 
   if (!back) {
     // One-sided: one piece, floor to ceiling.
-    mid = has(seg.sidedef.midtexture);
+    midtexture = texnum(seg.sidedef.midtexture);
+    // It hangs from the ceiling, or with "lower unpegged" stands on the
+    // floor (door tracks: they stay put as the door beside them moves).
+    midtexturemid =
+      flags & ML_DONTPEGBOTTOM
+        ? (front.floorheight + textures.textureHeight(midtexture) - view.viewz) | 0
+        : worldtop;
+    midtexturemid = (midtexturemid + rowoffset) | 0;
     markceiling = markfloor = true;
   } else {
     worldhigh = (back.ceilingheight - view.viewz) | 0;
@@ -263,8 +340,46 @@ export function storeWallRange(
     // back floor is higher. VANILLA QUIRK: only if the sidedef names a
     // texture for it; without one the piece isn't drawn and you see
     // through to whatever is behind (the "missing texture" effect).
-    top = worldhigh < worldtop && has(seg.sidedef.toptexture);
-    bottom = worldlow > worldbottom && has(seg.sidedef.bottomtexture);
+    if (worldhigh < worldtop) {
+      toptexture = texnum(seg.sidedef.toptexture);
+      // An upper hangs *up* from the opening: its bottom row sits on the
+      // back ceiling, so a rising door carries its texture with it. "Upper
+      // unpegged" hangs it from our ceiling instead.
+      toptexturemid =
+        flags & ML_DONTPEGTOP
+          ? worldtop
+          : (back.ceilingheight + textures.textureHeight(toptexture) - view.viewz) | 0;
+    }
+    if (worldlow > worldbottom) {
+      bottomtexture = texnum(seg.sidedef.bottomtexture);
+      // A lower starts at the back floor (each step's riser from row 0).
+      // "Lower unpegged" aligns it as if it were the bottom of one wall
+      // hanging from our ceiling, so it lines up with the walls around it.
+      // VANILLA QUIRK: worldtop here is after the sky hack above, so under
+      // two sky ceilings it's the back ceiling instead.
+      bottomtexturemid = flags & ML_DONTPEGBOTTOM ? worldtop : worldlow;
+    }
+    toptexturemid = (toptexturemid + rowoffset) | 0;
+    bottomtexturemid = (bottomtexturemid + rowoffset) | 0;
+  }
+
+  // Where the textures start along the wall: the texture column at the
+  // foot of the perpendicular from the viewer (rw_offset). hyp × sin(the
+  // angle at the viewer between v1 and the foot) is how far v1 is from the
+  // foot, and it's on one side or the other.
+  let offset = 0;
+  let centerangle = 0;
+  if (midtexture || toptexture || bottomtexture) {
+    let offsetangle = (dist.normalangle - rwAngle1) >>> 0;
+    if (offsetangle > ANG180) offsetangle = -offsetangle >>> 0;
+    if (offsetangle > ANG90) offsetangle = ANG90;
+    offset = FixedMul(dist.hyp, finesine[offsetangle >>> ANGLETOFINESHIFT]!);
+    // Walls run left to right as we see them. v1 left of the foot: the
+    // foot is further along, a positive column. v1 right of it (the ray to
+    // v1 turned right of the normal, under 180° in BAM): negative.
+    if (((dist.normalangle - rwAngle1) >>> 0) < ANG180) offset = -offset;
+    offset = (offset + seg.sidedef.textureoffset + seg.offset) | 0;
+    centerangle = (ANG90 + view.viewangle - dist.normalangle) >>> 0;
   }
 
   // Down 4 bits into 20.12 (see HEIGHTBITS). Screen rows grow downwards, so
@@ -284,9 +399,14 @@ export function storeWallRange(
     topstep: step(worldtop),
     bottomfrac: edge(worldbottom),
     bottomstep: step(worldbottom),
-    mid,
-    top,
-    bottom,
+    midtexture,
+    toptexture,
+    bottomtexture,
+    offset,
+    centerangle,
+    midtexturemid,
+    toptexturemid,
+    bottomtexturemid,
     markceiling,
     markfloor,
     // Vanilla works these out whenever the back is higher / lower, texture
@@ -296,18 +416,27 @@ export function storeWallRange(
     pixlow: worldlow > worldbottom ? edge(worldlow) : 0,
     pixlowstep: worldlow > worldbottom ? step(worldlow) : 0,
   };
-  renderSegLoop(range, clips, drawColumn);
+  renderSegLoop(tables, range, clips, drawColumn);
   return range;
 }
 
 /**
  * Draws a seg column by column: round the edges to whole rows, keep them in
- * the column's window, draw the pieces, narrow (or shut) the window, step.
- * Our `R_RenderSegLoop` (r_segs.c), untextured.
+ * the column's window, find the texture column and how fast to step down
+ * it, draw the pieces, narrow (or shut) the window, step. Our
+ * `R_RenderSegLoop` (r_segs.c).
  */
-export function renderSegLoop(wall: WallRange, clips: ColumnClips, drawColumn: DrawWallColumn): void {
+export function renderSegLoop(
+  tables: Pick<ViewTables, 'xtoviewangle'>,
+  wall: WallRange,
+  clips: ColumnClips,
+  drawColumn: DrawWallColumn,
+): void {
   const { ceilingclip, floorclip, viewheight } = clips;
   let { topfrac, bottomfrac, pixhigh, pixlow } = wall;
+  let scale = wall.scale1;
+  const segtextured = wall.midtexture || wall.toptexture || wall.bottomtexture;
+  const tex: WallColumnTexture = { texture: 0, texturecolumn: 0, iscale: 0, texturemid: 0 };
   for (let x = wall.start; x <= wall.stop; x++) {
     // The first row whose centre is at or below the top edge (round up),
     // and the last at or above the bottom edge (round down), kept inside
@@ -317,21 +446,38 @@ export function renderSegLoop(wall: WallRange, clips: ColumnClips, drawColumn: D
     let yh = bottomfrac >> HEIGHTBITS;
     if (yh >= floorclip[x]!) yh = floorclip[x]! - 1;
 
-    if (wall.mid) {
+    if (segtextured) {
+      // The ray's angle off the wall's normal, + 90° (finetangent starts at
+      // −90°). tan of it × distance is how far along the wall from the foot
+      // the ray lands: one lookup and one multiply, no divide. The & keeps
+      // the index in the table: a front-facing wall is always within ±90°
+      // of its normal, so it only matters for rounding at the very edge.
+      const angle = (((wall.centerangle + tables.xtoviewangle[x]!) >>> 0) >>> ANGLETOFINESHIFT) & (FINEANGLES / 2 - 1);
+      tex.texturecolumn = (wall.offset - FixedMul(finetangent[angle]!, wall.distance)) >> FRACBITS;
+      // The one divide per column: texture rows per screen row. Scale is
+      // at least 256 (1/256), so this fits in 24 bits.
+      tex.iscale = Math.floor(0xffffffff / scale);
+    }
+
+    if (wall.midtexture) {
       // A one-sided wall fills the window and shuts the column.
-      if (yh >= yl) drawColumn(x, yl, yh, 'mid');
+      tex.texture = wall.midtexture;
+      tex.texturemid = wall.midtexturemid;
+      if (yh >= yl) drawColumn(x, yl, yh, 'mid', tex);
       ceilingclip[x] = viewheight;
       floorclip[x] = -1;
     } else {
       // Two-sided: the upper hangs from the top edge down to the back
       // ceiling (rounded down, like a bottom edge), and the window's top
       // moves down to it.
-      if (wall.top) {
+      if (wall.toptexture) {
         let mid = pixhigh >> HEIGHTBITS;
         pixhigh = (pixhigh + wall.pixhighstep) | 0;
         if (mid >= floorclip[x]!) mid = floorclip[x]! - 1;
         if (mid >= yl) {
-          drawColumn(x, yl, mid, 'top');
+          tex.texture = wall.toptexture;
+          tex.texturemid = wall.toptexturemid;
+          drawColumn(x, yl, mid, 'top', tex);
           ceilingclip[x] = mid;
         } else {
           ceilingclip[x] = yl - 1;
@@ -341,12 +487,14 @@ export function renderSegLoop(wall: WallRange, clips: ColumnClips, drawColumn: D
       }
       // The lower stands from the back floor (rounded up, like a top edge)
       // down to the bottom edge, and the window's bottom moves up to it.
-      if (wall.bottom) {
+      if (wall.bottomtexture) {
         let mid = (pixlow + HEIGHTUNIT - 1) >> HEIGHTBITS;
         pixlow = (pixlow + wall.pixlowstep) | 0;
         if (mid <= ceilingclip[x]!) mid = ceilingclip[x]! + 1;
         if (mid <= yh) {
-          drawColumn(x, mid, yh, 'bottom');
+          tex.texture = wall.bottomtexture;
+          tex.texturemid = wall.bottomtexturemid;
+          drawColumn(x, mid, yh, 'bottom', tex);
           floorclip[x] = mid;
         } else {
           floorclip[x] = yh + 1;
@@ -355,6 +503,7 @@ export function renderSegLoop(wall: WallRange, clips: ColumnClips, drawColumn: D
         floorclip[x] = yh + 1;
       }
     }
+    scale = (scale + wall.scalestep) | 0;
     topfrac = (topfrac + wall.topstep) | 0;
     bottomfrac = (bottomfrac + wall.bottomstep) | 0;
   }
