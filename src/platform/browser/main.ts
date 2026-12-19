@@ -5,6 +5,7 @@ import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
 import {
   drawClipOverlay,
+  drawPlaneOverlay,
   drawColormapGrid,
   drawPaletteSwatch,
   drawProjection,
@@ -92,6 +93,9 @@ let clipOverlay = false;
 let walkLimit: number | null = null;
 let frameStats: FrameStats | null = null;
 
+// --- The 3D view's visplane debugging (Lesson 26): L fills each floor and ceiling in its own colour ---
+let planesOn = params.get('planes') === '1';
+
 // --- The wall textures (R_InitTextures), and which one the texture browser shows (Lesson 23) ---
 let textures: Textures | null = null;
 let textureNum = 0;
@@ -130,12 +134,13 @@ function render(): void {
   else if (view === 'projection') fb.clear(0); // no map loaded
   else if (view === '3d' && level && game.player) {
     fb.clear(STATUS_BAR_COLOR); // the renderer draws only the view window above it
-    const options = walkLimit === null ? {} : { maxSubsectors: walkLimit };
+    const options = { ...(walkLimit === null ? {} : { maxSubsectors: walkLimit }), visplanes: planesOn };
     frameStats = renderer.renderFrame(level, viewFrom(level, game.player), fb, options);
+    // One overlay at a time in the status-bar rows: occlusion wins.
     if (clipOverlay) {
       const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
       drawClipOverlay(fb, viewTables.viewheight, frameStats, totals, renderer.solidsegs, walkLimit ?? undefined);
-    }
+    } else if (planesOn) drawPlaneOverlay(fb, viewTables.viewheight, frameStats);
   }
   else if (view === '3d') fb.clear(0); // no map loaded
   else if (view === 'textures' && textures) drawTextureBrowser(fb, textures, textureNum);
@@ -153,20 +158,27 @@ function setClipOverlay(on: boolean): void {
   render();
 }
 
+function setPlanes(on: boolean): void {
+  planesOn = on;
+  render();
+}
+
 function setWalkLimit(n: number | null): void {
   walkLimit = n === null ? null : Math.max(0, n);
   render();
 }
 
 /**
- * The 3D view's occlusion keys: C toggles the overlay; - stops the walk one
- * subsector sooner (and shows the overlay, which explains the black); =
- * one later, back to the whole walk once that fills the screen. Returns
- * true if the key was one of them.
+ * The 3D view's debug keys: C toggles the occlusion overlay; - stops the
+ * walk one subsector sooner (and shows the overlay, which explains the
+ * black); = one later, back to the whole walk once that fills the screen;
+ * L toggles the visplane fill and count. Returns true if the key was one
+ * of them.
  */
 function occlusionKeyDown(code: string): boolean {
   if (view !== '3d') return false;
   if (code === 'KeyC') setClipOverlay(!clipOverlay);
+  else if (code === 'KeyL') setPlanes(!planesOn);
   else if (code === 'Minus') {
     clipOverlay = true;
     setWalkLimit((walkLimit ?? frameStats?.subsectors ?? 0) - 1);
@@ -415,7 +427,7 @@ function automapKeyDown(code: string): boolean {
 }
 
 // Game keys are recorded as held, for the next tic's TicCmd; the automap
-// gets first pick, then (in the 3D view) the occlusion keys C - =, then (in
+// gets first pick, then (in the 3D view) the debug keys C - = L, then (in
 // the texture browser) the arrows. V cycles
 // the views; [ and ] step through the 14 palettes (the screen-flash
 // effects); P pauses.
@@ -487,6 +499,7 @@ installDebugHook({
   },
   setClipOverlay,
   setWalkLimit,
+  setPlanes,
   frameStats: () => (frameStats ? { ...frameStats } : null),
   texture: () =>
     textures ? { index: textureNum, name: textures.textures[textureNum]!.name, count: textures.textures.length } : null,

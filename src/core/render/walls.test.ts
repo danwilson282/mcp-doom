@@ -5,6 +5,7 @@ import { FRACUNIT, fromFixed, toFixed } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
 import { addLine } from './segs';
 import { ColumnClips, type WallPart, type WallSeg, pointToDist, scaleFromGlobalAngle, segDistance, storeWallRange, UNTEXTURED, type WallTextures } from './walls';
+import { PLANE_EMPTY, type SegPlanes, type Visplane, Visplanes } from './planes';
 import { initViewTables, setupFrame, type ViewSetup } from './view';
 
 /** A seg as both addLine (both ends) and storeWallRange need it. */
@@ -527,5 +528,118 @@ describe('pegging: texturemid, the texture row at eye level, for each piece', ()
     const span = addLine(tables, view, seg)!;
     const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, textures, new ColumnClips(320, 168), () => {});
     expect(fromFixed(range.bottomtexturemid)).toBe(31);
+  });
+});
+
+describe('marking visplanes: each column records the floor and ceiling rows the wall leaves open', () => {
+  const tables = initViewTables();
+  const view = viewFrom(0, 64);
+
+  /** A fresh pool, with the floor and ceiling planes of `front` found, as R_Subsector does. */
+  function planesFor(front: WallSeg['frontsector']): SegPlanes {
+    const visplanes = new Visplanes(320);
+    return {
+      visplanes,
+      floorplane: visplanes.findPlane(front.floorheight, front.floorpic, front.lightlevel),
+      ceilingplane: visplanes.findPlane(front.ceilingheight, front.ceilingpic, front.lightlevel),
+    };
+  }
+
+  /** Stores `seg` across its whole span, returning each column's drawn rows. */
+  function store(seg: TestSeg, clips: ColumnClips, planes: SegPlanes) {
+    const span = addLine(tables, view, seg)!;
+    const drawn = new Map<number, [number, number]>();
+    storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, UNTEXTURED, clips, (x, yl, yh) => drawn.set(x, [yl, yh]), planes);
+    return { span, drawn };
+  }
+
+  /** Rows [top, bottom] a plane covers in column x, or null. */
+  const rows = (p: Visplane, x: number) => (p.top[x] === PLANE_EMPTY ? null : [p.top[x], p.bottom[x]]);
+
+  it('a solid wall: ceiling from the window top down to the wall, floor from the wall down to the window bottom', () => {
+    const room = sector(0, 128);
+    const planes = planesFor(room);
+    const { ceilingplane, floorplane } = planes;
+    const { span, drawn } = store(segBetween(256, 128, 256, 0, room, null), new ColumnClips(320, 168), planes);
+    for (let x = span.x1; x <= span.x2; x++) {
+      const [yl, yh] = drawn.get(x)!;
+      expect([x, rows(ceilingplane!, x), rows(floorplane!, x)]).toEqual([x, [0, yl - 1], [yh + 1, 167]]);
+    }
+    expect([floorplane!.minx, floorplane!.maxx]).toEqual([span.x1, span.x2]);
+    expect([ceilingplane!.minx, ceilingplane!.maxx]).toEqual([span.x1, span.x2]);
+    // Nothing split: the subsector's planes are still the ones it found.
+    expect([planes.floorplane, planes.ceilingplane, planes.visplanes.count]).toEqual([floorplane, ceilingplane, 2]);
+  });
+
+  it('only the open window is marked: rows nearer walls covered stay out of the plane', () => {
+    const room = sector(0, 128);
+    const planes = planesFor(room);
+    const clips = new ColumnClips(320, 168);
+    clips.ceilingclip.fill(9); // rows 0..9 covered from the top
+    clips.floorclip.fill(150); // rows 150..167 covered from the bottom
+    const { span, drawn } = store(segBetween(256, 128, 256, 0, room, null), clips, planes);
+    const x = 160;
+    const [yl, yh] = drawn.get(x)!;
+    expect([x >= span.x1, rows(planes.ceilingplane!, x), rows(planes.floorplane!, x)]).toEqual([true, [10, yl - 1], [yh + 1, 149]]);
+  });
+
+  it('a column whose window is shut above the wall marks no ceiling (top would be below bottom)', () => {
+    const room = sector(0, 128);
+    const planes = planesFor(room);
+    const clips = new ColumnClips(320, 168);
+    clips.ceilingclip.fill(100); // the window starts below the wall's top edge
+    store(segBetween(256, 128, 256, 0, room, null), clips, planes);
+    expect(rows(planes.ceilingplane!, 160)).toBeNull();
+    expect(rows(planes.floorplane!, 160)).not.toBeNull();
+  });
+
+  it('a floor above the eye, or a ceiling below it, faces away: not marked', () => {
+    // Eyes at 41. A floor at 64 is seen from below (its underside isn't a
+    // surface); a ceiling at 32 from above.
+    for (const room of [sector(64, 128), sector(-64, 32)]) {
+      const planes = planesFor(room);
+      store(segBetween(256, 128, 256, 0, room, null), new ColumnClips(320, 168), planes);
+      const marked = (p: Visplane) => p.top.some((t) => t !== PLANE_EMPTY);
+      expect([room.floorheight >> 16, marked(planes.floorplane!), marked(planes.ceilingplane!)]).toEqual([
+        room.floorheight >> 16,
+        room.floorheight < toFixed(41),
+        room.ceilingheight > toFixed(41),
+      ]);
+    }
+  });
+
+  it('…except the sky, which is marked even below the eye', () => {
+    const room = { ...sector(-64, 32), ceilingpic: 'F_SKY1' };
+    const planes = planesFor(room);
+    store(segBetween(256, 128, 256, 0, room, null), new ColumnClips(320, 168), planes);
+    expect(rows(planes.ceilingplane!, 160)).not.toBeNull();
+  });
+
+  it('a two-sided seg marks only what changes there: a step up marks our floor, not our ceiling', () => {
+    const room = sector(0, 128);
+    const planes = planesFor(room);
+    const { drawn } = store(segBetween(256, 128, 256, 0, room, sector(24, 128)), new ColumnClips(320, 168), planes);
+    // The lower (the step) runs from the back floor down to yh; our floor is below it.
+    const [, yh] = drawn.get(160)!;
+    expect(rows(planes.floorplane!, 160)).toEqual([yh + 1, 167]);
+    expect(rows(planes.ceilingplane!, 160)).toBeNull();
+  });
+
+  it('a seg where nothing changes (same heights, flats and light) marks nothing', () => {
+    const room = sector(0, 128);
+    const planes = planesFor(room);
+    store(segBetween(256, 128, 256, 0, room, sector(0, 128)), new ColumnClips(320, 168), planes);
+    expect([rows(planes.floorplane!, 160), rows(planes.ceilingplane!, 160)]).toEqual([null, null]);
+  });
+
+  it('a second wall over the same columns splits the planes (R_CheckPlane), and marks the new ones', () => {
+    const room = sector(0, 128);
+    const planes = planesFor(room);
+    const first = planes.floorplane!;
+    store(segBetween(256, 128, 256, 0, room, null), new ColumnClips(320, 168), planes);
+    store(segBetween(200, 128, 200, 0, room, null), new ColumnClips(320, 168), planes);
+    expect(planes.floorplane).not.toBe(first);
+    expect(planes.visplanes.count).toBe(4);
+    expect(rows(planes.floorplane!, 160)).not.toBeNull();
   });
 });

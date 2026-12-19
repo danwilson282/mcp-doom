@@ -9,6 +9,7 @@ import { type Line, ML_DONTPEGBOTTOM, ML_DONTPEGTOP, type Sector, type Side, typ
 import { ANG90, ANG180, ANGLETOFINESHIFT, FINEANGLES } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { finesine, finetangent, SLOPERANGE, tantoangle } from '../math/tables';
+import { type SegPlanes, SKYFLATNAME } from './planes';
 import type { ViewSetup, ViewTables } from './view';
 
 /**
@@ -156,9 +157,10 @@ export interface WallRange extends SegDistance {
   toptexturemid: number;
   bottomtexturemid: number;
   /**
-   * Whether the ceiling / floor changes at this seg, so the window narrows
-   * to the wall's edges even where no piece is drawn. Vanilla's
-   * `markceiling` / `markfloor`, which also start visplanes (Lesson 26).
+   * Whether this seg marks the ceiling / floor: it changes here, so the
+   * window narrows to the wall's edges even where no piece is drawn, and
+   * the rows beyond the edge go into the visplane. Off for a surface that
+   * faces away from the eye. Vanilla's `markceiling` / `markfloor`.
    */
   markceiling: boolean;
   markfloor: boolean;
@@ -210,9 +212,6 @@ export const UNTEXTURED: WallTextures = {
   textureHeight: () => 128 * FRACUNIT,
 };
 
-/** The flat that means "sky" (vanilla's `SKYFLATNAME`). The sky itself is Lesson 28. */
-const SKYFLATNAME = 'F_SKY1';
-
 /**
  * Each screen column's open window: the rows nearer walls haven't covered
  * yet. `ceilingclip[x]` is the last row covered from the top (−1: none),
@@ -255,10 +254,11 @@ export interface WallSeg {
 /**
  * Sets up the seg across columns `start..stop` (one open gap from the clip
  * list) and draws it into the window `clips` leaves. Our `R_StoreWallRange`
- * (r_segs.c), minus planes: distance, scale at both ends, the steps, the
- * edges of the wall and, for a two-sided seg, of its upper and lower pieces,
- * and where its textures go. Returns the setup, as vanilla stores it in a drawseg (for
- * sprites, Lesson 31).
+ * (r_segs.c): distance, scale at both ends, the steps, the edges of the
+ * wall and, for a two-sided seg, of its upper and lower pieces, where its
+ * textures go, and (given `planes`) the floor and ceiling rows it leaves
+ * open. Returns the setup, as vanilla stores it in a drawseg (for sprites,
+ * Lesson 31).
  */
 export function storeWallRange(
   tables: Pick<ViewTables, 'projection' | 'xtoviewangle' | 'centeryfrac'>,
@@ -270,6 +270,7 @@ export function storeWallRange(
   textures: WallTextures,
   clips: ColumnClips,
   drawColumn: DrawWallColumn,
+  planes?: SegPlanes,
 ): WallRange {
   const dist = segDistance(view, seg, rwAngle1);
 
@@ -365,6 +366,13 @@ export function storeWallRange(
     bottomtexturemid = (bottomtexturemid + rowoffset) | 0;
   }
 
+  // A floor at or above the eye is seen from underneath, a ceiling at or
+  // below it from above: their visible side faces away, so they're never
+  // on screen. VANILLA QUIRK: except the sky, which is drawn wherever the
+  // walls leave room for it.
+  if (front.floorheight >= view.viewz) markfloor = false;
+  if (front.ceilingheight <= view.viewz && front.ceilingpic !== SKYFLATNAME) markceiling = false;
+
   // Where the textures start along the wall: the texture column at the
   // foot of the perpendicular from the viewer (rw_offset). hyp × sin(the
   // angle at the viewer between v1 and the foot) is how far v1 is from the
@@ -418,23 +426,32 @@ export function storeWallRange(
     pixlow: worldlow > worldbottom ? edge(worldlow) : 0,
     pixlowstep: worldlow > worldbottom ? step(worldlow) : 0,
   };
-  renderSegLoop(tables, range, clips, drawColumn);
+  // R_CheckPlane: can the planes take columns start..stop, or must they split?
+  if (planes) {
+    if (markceiling && planes.ceilingplane) planes.ceilingplane = planes.visplanes.checkPlane(planes.ceilingplane, start, stop);
+    if (markfloor && planes.floorplane) planes.floorplane = planes.visplanes.checkPlane(planes.floorplane, start, stop);
+  }
+  renderSegLoop(tables, range, clips, drawColumn, planes);
   return range;
 }
 
 /**
  * Draws a seg column by column: round the edges to whole rows, keep them in
- * the column's window, find the texture column and how fast to step down
- * it, draw the pieces, narrow (or shut) the window, step. Our
- * `R_RenderSegLoop` (r_segs.c).
+ * the column's window, mark the ceiling above and the floor below into
+ * their visplanes, find the texture column and how fast to step down it,
+ * draw the pieces, narrow (or shut) the window, step. Our `R_RenderSegLoop`
+ * (r_segs.c).
  */
 export function renderSegLoop(
   tables: Pick<ViewTables, 'xtoviewangle'>,
   wall: WallRange,
   clips: ColumnClips,
   drawColumn: DrawWallColumn,
+  planes?: SegPlanes,
 ): void {
   const { ceilingclip, floorclip, viewheight } = clips;
+  const ceilingplane = wall.markceiling ? (planes?.ceilingplane ?? null) : null;
+  const floorplane = wall.markfloor ? (planes?.floorplane ?? null) : null;
   let { topfrac, bottomfrac, pixhigh, pixlow } = wall;
   let scale = wall.scale1;
   const segtextured = wall.midtexture || wall.toptexture || wall.bottomtexture;
@@ -445,8 +462,30 @@ export function renderSegLoop(
     // the column's open window.
     let yl = (topfrac + HEIGHTUNIT - 1) >> HEIGHTBITS;
     if (yl < ceilingclip[x]! + 1) yl = ceilingclip[x]! + 1;
+    // The ceiling: from the top of the window down to just above the
+    // wall's top edge (and never into the covered rows at the bottom).
+    if (ceilingplane) {
+      const top = ceilingclip[x]! + 1;
+      let bottom = yl - 1;
+      if (bottom >= floorclip[x]!) bottom = floorclip[x]! - 1;
+      if (top <= bottom) {
+        ceilingplane.top[x] = top;
+        ceilingplane.bottom[x] = bottom;
+      }
+    }
     let yh = bottomfrac >> HEIGHTBITS;
     if (yh >= floorclip[x]!) yh = floorclip[x]! - 1;
+    // The floor: from just below the wall's bottom edge down to the bottom
+    // of the window.
+    if (floorplane) {
+      let top = yh + 1;
+      const bottom = floorclip[x]! - 1;
+      if (top <= ceilingclip[x]!) top = ceilingclip[x]! + 1;
+      if (top <= bottom) {
+        floorplane.top[x] = top;
+        floorplane.bottom[x] = bottom;
+      }
+    }
 
     if (segtextured) {
       // The ray's angle off the wall's normal, + 90° (finetangent starts at

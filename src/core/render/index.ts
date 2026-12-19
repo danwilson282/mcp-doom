@@ -15,7 +15,8 @@
  * projection tables and the per-frame view), 19 (segs to screen columns, and
  * the frame loop), 20 (occlusion: the solid-seg clip list, and its debug
  * overlay), 21 (wall heights in perspective), 22 (two-sided lines), 23
- * (patches and composite textures, and the texture browser) and 24–31.
+ * (patches and composite textures, and the texture browser), 24 (textured
+ * walls), 25 (lighting), 26 (visplanes, and their debug fill) and 27–31.
  */
 
 export {
@@ -37,10 +38,14 @@ export {
   drawClipOverlay,
   drawColormapGrid,
   drawPaletteSwatch,
+  drawPlaneOverlay,
   drawProjection,
+  drawVisplanes,
   drawTextureBrowser,
   PALETTE_SWATCH,
   PALETTE_SWATCH_HASH,
+  PLANE_OVERLAY,
+  planeColor,
   PROJECTION_RAMP,
   STATUS_BAR_COLOR,
   TEXTURE_BROWSER,
@@ -77,6 +82,7 @@ export {
   wallColormap,
   wallLights,
 } from './lighting';
+export { MAXVISPLANES, PLANE_EMPTY, type SegPlanes, SKYFLATNAME, type Visplane, Visplanes } from './planes';
 export { addLine, classifyLine, type ColumnSpan, type LineKind } from './segs';
 export { drawDebugText, GLYPHS, textWidth } from './debugText';
 export { decodePatch, drawPatch, type Patch, type Post } from './patch';

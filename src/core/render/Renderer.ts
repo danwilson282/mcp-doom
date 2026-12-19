@@ -6,15 +6,19 @@
 // as it looks from here (Lesson 21), drawn only where no nearer solid wall
 // already is (Lesson 20) and only inside the window nearer openings leave
 // (Lesson 22), and darkened by its sector's light and its distance (Lesson
-// 25). Still to come: floors and ceilings (26–28).
+// 25). The walls also record which rows of each column are floor and
+// ceiling, as visplanes (Lesson 26), filled with debug colours on request.
+// Still to come: textured floors and ceilings (27), and the sky (28).
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
 import { ClipRanges } from './clipRanges';
+import { drawVisplanes } from './debugViews';
 import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
 import type { Framebuffer } from './Framebuffer';
 import { columnColormap, initLightTables, type LightTables, wallLights } from './lighting';
 import type { Colormaps } from './palette';
+import { type SegPlanes, SKYFLATNAME, Visplanes } from './planes';
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
 import type { Textures } from './textures';
@@ -54,6 +58,8 @@ export interface FrameStats {
   lowers: number;
   /** Whether solid walls covered every column, which stops the walk. */
   full: boolean;
+  /** Visplanes the frame used. Over `MAXVISPLANES` (128), vanilla would have crashed. */
+  visplanes: number;
 }
 
 /** Debug options for one frame. */
@@ -65,6 +71,11 @@ export interface FrameOptions {
    * `extralight`, copied from `player->extralight` in `R_SetupFrame`.
    */
   extralight?: number;
+  /**
+   * Fill each visplane with its own flat colour after the walls (our debug
+   * view, Lesson 26). Off, floors and ceilings stay black until Lesson 27.
+   */
+  visplanes?: boolean;
 }
 
 /**
@@ -77,6 +88,8 @@ export class Renderer {
   readonly solidsegs: ClipRanges;
   /** Each column's open window this frame. Vanilla's `ceilingclip` / `floorclip`. */
   readonly clips: ColumnClips;
+  /** This frame's floors and ceilings. Vanilla's `visplanes`. */
+  readonly visplanes: Visplanes;
 
   /** Sector → its index in the level, for wallColor. Rebuilt when the level changes. */
   private sectorNums = new Map<Sector, number>();
@@ -102,6 +115,7 @@ export class Renderer {
     this.lights = initLightTables(tables.viewwidth);
     this.solidsegs = new ClipRanges(tables.viewwidth);
     this.clips = new ColumnClips(tables.viewwidth, tables.viewheight);
+    this.visplanes = new Visplanes(tables.viewwidth);
     this.dc = {
       x: 0,
       yl: 0,
@@ -135,7 +149,7 @@ export class Renderer {
     options: FrameOptions = {},
   ): FrameStats {
     const { viewwidth, viewheight } = this.tables;
-    const { maxSubsectors = Infinity, extralight = 0 } = options;
+    const { maxSubsectors = Infinity, extralight = 0, visplanes = false } = options;
     const stats: FrameStats = {
       subsectors: 0,
       segs: 0,
@@ -145,6 +159,7 @@ export class Renderer {
       uppers: 0,
       lowers: 0,
       full: false,
+      visplanes: 0,
     };
 
     // Vanilla doesn't clear: walls, floors and ceilings cover every pixel.
@@ -152,6 +167,9 @@ export class Renderer {
     fb.fillRect(0, 0, viewwidth, viewheight, 0);
     this.solidsegs.clear(); // R_ClearClipSegs
     this.clips.clear(); // R_ClearPlanes
+    this.visplanes.clear();
+    // The subsector's floor and ceiling, which its walls mark into.
+    const planes: SegPlanes = { visplanes: this.visplanes, floorplane: null, ceilingplane: null };
 
     const { textures, colormaps, dc } = this;
     const viewer = { x: view.viewx, y: view.viewy, angle: view.viewangle };
@@ -163,6 +181,15 @@ export class Renderer {
         // R_Subsector: every seg of the subsector, in order.
         const sub = level.subsectors[num]!;
         stats.subsectors++;
+        // Its floor and ceiling planes, if they face the eye (the sky always
+        // counts: it's drawn wherever there's room for it).
+        const sector = sub.sector;
+        planes.floorplane =
+          sector.floorheight < view.viewz ? this.visplanes.findPlane(sector.floorheight, sector.floorpic, sector.lightlevel) : null;
+        planes.ceilingplane =
+          sector.ceilingheight > view.viewz || sector.ceilingpic === SKYFLATNAME
+            ? this.visplanes.findPlane(sector.ceilingheight, sector.ceilingpic, sector.lightlevel)
+            : null;
         for (let i = sub.firstline; i < sub.firstline + sub.numlines; i++) {
           stats.segs++;
           const seg = level.segs[i]!;
@@ -198,7 +225,7 @@ export class Renderer {
               }
               if (part === 'top') stats.uppers++;
               else if (part === 'bottom') stats.lowers++;
-            });
+            }, planes);
           };
           if (kind === 'solid') {
             // A wall or a shut door: draw into the open gaps, then they're
@@ -219,6 +246,9 @@ export class Renderer {
       { tables: this.tables, solidsegs: this.solidsegs },
     );
     stats.full = this.solidsegs.isFull();
+    stats.visplanes = this.visplanes.count;
+    // Vanilla's R_DrawPlanes goes here (Lesson 27).
+    if (visplanes) drawVisplanes(fb, this.visplanes);
     return stats;
   }
 }

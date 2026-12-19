@@ -79,6 +79,8 @@ export interface McpDoomDebugHook {
   setClipOverlay(on: boolean): void;
   /** Stop the 3D view's BSP walk after n subsectors, or null for the whole walk, and redraw (like - and =). */
   setWalkLimit(n: number | null): void;
+  /** Turn the 3D view's visplane fill and count on or off, and redraw (like L). */
+  setPlanes(on: boolean): void;
   /** What the last 3D frame did, or null if none has been drawn. */
   frameStats(): FrameStats | null;
   /** The texture the browser shows, or null if the WAD has no textures. */

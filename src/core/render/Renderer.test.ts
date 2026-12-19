@@ -9,6 +9,7 @@ import { ANG180 } from '../math/angle';
 import { ANG90 } from '../math/angle';
 import { toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
+import { planeColor } from './debugViews';
 import { Framebuffer } from './Framebuffer';
 import { Renderer, wallColor } from './Renderer';
 import { loadTextures } from './textures';
@@ -361,5 +362,64 @@ describe('Renderer with textures: every wall column drawn from its texture', () 
     const fb = new Framebuffer();
     new Renderer().renderFrame(walled, setupFrame({ x: toFixed(64), y: toFixed(64), angle: ANG90 }, toFixed(41)), fb);
     expect(fb.getPixel(160, 84)).toBe(colorOf(0, 5));
+  });
+});
+
+describe('Renderer visplanes: the floors and ceilings the walls leave open', () => {
+  // The same view as the first describe: in the west room, facing east.
+  const renderer = new Renderer();
+  const { viewheight } = renderer.tables;
+  const view = setupFrame({ x: toFixed(32), y: toFixed(64), angle: 0 }, toFixed(41));
+
+  it('three planes: the west floor, one ceiling for both rooms, and the east room\'s raised floor', () => {
+    // R_Subsector finds the floor, then the ceiling, of each subsector front
+    // to back. Both ceilings are 128, CEIL3_5, light 160: the same plane, and
+    // the window doesn't mark it, so the east room adds its columns to it
+    // without a split.
+    const stats = renderer.renderFrame(level, view, new Framebuffer());
+    expect(stats.visplanes).toBe(3);
+    const planes = renderer.visplanes.planes();
+    expect(planes.map((p) => [p.height >> 16, p.picnum, p.minx, p.maxx])).toEqual([
+      [0, 'FLOOR4_8', 0, 319],
+      [128, 'CEIL3_5', 0, 319],
+      [24, 'FLOOR4_8', 54, 266],
+    ]);
+  });
+
+  it('without the visplanes option the floors and ceilings stay black (Lesson 25\'s look)', () => {
+    const fb = new Framebuffer();
+    renderer.renderFrame(level, view, fb);
+    expect([fb.getPixel(160, 0), fb.getPixel(160, viewheight - 1)]).toEqual([0, 0]);
+  });
+
+  describe('with the visplanes debug fill', () => {
+    const fb = new Framebuffer();
+    fb.clear(1);
+    renderer.renderFrame(level, view, fb, { visplanes: true });
+
+    it('every pixel of the view is covered: walls or planes, no black gaps', () => {
+      const gaps: [number, number][] = [];
+      for (let y = 0; y < viewheight; y++) for (let x = 0; x < fb.width; x++) if (fb.getPixel(x, y) === 0) gaps.push([x, y]);
+      expect(gaps).toEqual([]);
+    });
+
+    it('each plane is filled in its own colour, where the walls left it', () => {
+      // Column 160, top to bottom: ceiling, the east wall (22..96), the east
+      // floor, the step's riser (113..152), our floor.
+      const runs = columnRuns(fb, 160, viewheight).map(([c, top, bottom]) => [c, top, bottom]);
+      expect(runs).toEqual([
+        [planeColor(1), 0, 21],
+        [colorOf(1, 1), 22, 96],
+        [planeColor(2), 97, 112],
+        [colorOf(0, 7), 113, 152],
+        [planeColor(0), 153, viewheight - 1],
+      ]);
+    });
+
+    it('the plane colours are all different, and none is black', () => {
+      const colors = Array.from({ length: 16 }, (_, i) => planeColor(i));
+      expect(new Set(colors).size).toBe(16);
+      expect(colors).not.toContain(0);
+    });
   });
 });
