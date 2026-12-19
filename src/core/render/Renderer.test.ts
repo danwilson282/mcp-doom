@@ -14,6 +14,7 @@ import { Framebuffer } from './Framebuffer';
 import { Renderer, wallColor } from './Renderer';
 import { FLATSIZE, loadFlats } from './flats';
 import { loadTextures } from './textures';
+import { skyColumn } from './sky';
 import { setupFrame } from './view';
 
 const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
@@ -496,5 +497,89 @@ describe('Renderer flats: floors and ceilings drawn as spans after the walls', (
     const fb = new Framebuffer();
     renderer.renderFrame(level, view, fb);
     expect([fb.getPixel(160, 0), fb.getPixel(160, 167)]).toEqual([CEILING, 0]);
+  });
+});
+
+describe('Renderer sky: F_SKY1 ceilings drawn from the sky texture, by view angle', () => {
+  /** A 256 × 128 sky whose every pixel is its column number + 1 (0 would look like a gap). */
+  const SKY_LUMPS = [
+    { name: 'PNAMES', data: pnamesLump(['SKYP']) },
+    {
+      name: 'TEXTURE1',
+      data: textureLump([
+        { name: 'AASHITTY', width: 8, height: 8, patches: [{ originx: 0, originy: 0, patch: 0 }] },
+        { name: 'SKY1', width: 256, height: 128, patches: [{ originx: 0, originy: 0, patch: 0 }] },
+      ]),
+    },
+    {
+      name: 'SKYP',
+      data: patchLump({
+        width: 256,
+        height: 128,
+        columns: Array.from({ length: 256 }, (_, c) => [{ topdelta: 0, pixels: new Array<number>(128).fill(((c + 1) & 255) || 1) }]),
+      }),
+    },
+  ];
+  /** The two rooms open to the sky. No wall textures or flats: walls and floors stay black, the sky is all that's drawn. */
+  const SKY_MAP = {
+    ...TWO_ROOM_MAP,
+    sectors: TWO_ROOM_MAP.sectors.map((s) => ({ ...s, ceilingpic: 'F_SKY1' })),
+  };
+  const wad = Wad.fromBuffer(buildWad([...mapLumps('MAP01', SKY_MAP), ...SKY_LUMPS]));
+  const skyLevel = loadLevel(wad, 'MAP01');
+  const textures = loadTextures(wad);
+  /** The frame from (x, y) facing `angle`, eyes 41 above the floor. */
+  function frame(x: number, y: number, angle: number, setup: (r: Renderer) => void = () => {}): Framebuffer {
+    const renderer = new Renderer(undefined, textures);
+    renderer.skytexture = textures.numForName('SKY1');
+    setup(renderer);
+    const fb = new Framebuffer();
+    renderer.renderFrame(skyLevel, setupFrame({ x: toFixed(x), y: toFixed(y), angle }, toFixed(41)), fb);
+    return fb;
+  }
+  /** Every drawn (non-black) pixel of the view, as "x,y" → colour. */
+  function drawn(fb: Framebuffer): Map<string, number> {
+    const out = new Map<string, number>();
+    for (let y = 0; y < 168; y++) for (let x = 0; x < fb.width; x++) if (fb.getPixel(x, y) !== 0) out.set(`${x},${y}`, fb.getPixel(x, y));
+    return out;
+  }
+
+  it('without a sky texture set the sky stays black (Lesson 27\'s look)', () => {
+    expect(drawn(frame(32, 64, 0, (r) => (r.skytexture = -1))).size).toBe(0);
+  });
+
+  it('above the walls, each column shows the sky column its angle looks at', () => {
+    const renderer = new Renderer();
+    const fb = frame(32, 64, 0);
+    for (const x of [100, 160, 220]) {
+      expect(fb.getPixel(x, 0)).toBe(((skyColumn(0, renderer.tables.xtoviewangle[x]!) & 255) + 1) & 255 || 1);
+    }
+    // Column 160, as in the flats test: the ceiling's rows 0..21 are now sky.
+    expect(columnRuns(fb, 160, 168)).toEqual([[1, 0, 21]]);
+  });
+
+  it('walking leaves the sky where it was; turning moves it', () => {
+    // In this small box the far wall soon reaches the top of the screen, so
+    // steps that keep it far: sideways, and back.
+    const here = drawn(frame(32, 64, 0));
+    for (const [x, y] of [[32, 40], [8, 64]] as const) {
+      const walked = drawn(frame(x, y, 0));
+      let shared = 0;
+      for (const [at, c] of here) {
+        if (!walked.has(at)) continue; // a wall in the way in one of the two
+        expect(walked.get(at)).toBe(c);
+        shared++;
+      }
+      expect(shared).toBeGreaterThan(1000);
+    }
+    const turned = drawn(frame(32, 64, 1 << 24)); // 4 sky columns to the left
+    expect(turned.get('160,0')).toBe(here.get('160,0')! + 4);
+  });
+
+  it('is always full bright: colormap 0, whatever the light or distance', () => {
+    // Stand-in colormaps: map n paints everything colour 100 + n.
+    const colormaps = Array.from({ length: 34 }, (_, n) => new Uint8Array(256).fill(100 + n));
+    const colours = new Set(drawn(frame(32, 64, 0, (r) => (r.colormaps = colormaps))).values());
+    expect([...colours]).toEqual([100]);
   });
 });

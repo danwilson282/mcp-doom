@@ -11,20 +11,20 @@
 //
 // Once the walls are done, each plane is drawn in rows, not columns (Lesson
 // 27): along a screen row a level surface is the same distance away, so one
-// row needs one distance, one light and one texture step.
+// row needs one distance, one light and one texture step. The sky is the
+// exception (Lesson 28): drawn in columns, by view angle alone.
 import { ANG90, ANGLETOFINESHIFT } from '../math/angle';
-import { FixedDiv, FixedMul } from '../math/fixed';
+import { FixedDiv, FixedMul, FRACUNIT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
-import { IDENTITY_COLORMAP } from './drawColumn';
+import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
 import { drawSpan, type SpanDraw } from './drawSpan';
 import type { Flats } from './flats';
-import type { Framebuffer } from './Framebuffer';
+import { type Framebuffer, SCREENWIDTH } from './Framebuffer';
 import { type LightTables, planeLights, spanColormap } from './lighting';
 import type { Colormaps } from './palette';
+import { SKYFLATNAME, skyColumn, SKYTEXTUREMID } from './sky';
+import type { Textures } from './textures';
 import type { ViewSetup, ViewTables } from './view';
-
-/** The flat that means "sky" (vanilla's `SKYFLATNAME`). The sky itself is Lesson 28. */
-export const SKYFLATNAME = 'F_SKY1';
 
 /**
  * Vanilla's fixed array of visplanes (r_plane.c). A view that needs more
@@ -350,26 +350,79 @@ export function planeSpans(plane: Visplane, spanstart: Int32Array, mapPlane: Map
   }
 }
 
+/** The level's sky: the wall textures and which of them it is. Vanilla's `skytexture` global. */
+export interface Sky {
+  readonly textures: Pick<Textures, 'getTextureColumn'>;
+  readonly texture: number;
+}
+
 /**
- * Draws every visplane of the frame with its flat, row by row. Our
- * `R_DrawPlanes` (r_plane.c). Runs after the walls, which shaped the planes.
+ * Draws a sky plane: each of its columns from the sky texture column that
+ * screen column looks towards, sky row 100 at eye level, one texel per row,
+ * through `colormap` (the caller passes colormap 0: the sky is always full
+ * bright). Nothing depends on where the eye is, only on where it faces.
+ * The sky branch of `R_DrawPlanes` (r_plane.c).
+ */
+export function drawSky(
+  fb: Framebuffer,
+  plane: Visplane,
+  sky: Sky,
+  tables: ViewTables,
+  view: ViewSetup,
+  colormap: Uint8Array = IDENTITY_COLORMAP,
+): void {
+  const dc: ColumnDraw = {
+    x: 0,
+    yl: 0,
+    yh: 0,
+    centery: tables.centery,
+    // Vanilla's pspriteiscale: one texel per screen row at full width, as
+    // for the weapon sprites. 1.0 for our 320-wide view.
+    iscale: FixedDiv(FRACUNIT, ((FRACUNIT * tables.viewwidth) / SCREENWIDTH) | 0),
+    texturemid: SKYTEXTUREMID,
+    source: IDENTITY_COLORMAP,
+    colormap,
+  };
+  for (let x = plane.minx; x <= plane.maxx; x++) {
+    const top = plane.top[x]!;
+    // An unmarked column has top 0xff, below any bottom: nothing to draw.
+    if (top > plane.bottom[x]!) continue;
+    dc.x = x;
+    dc.yl = top;
+    dc.yh = plane.bottom[x]!;
+    dc.source = sky.textures.getTextureColumn(sky.texture, skyColumn(view.viewangle, tables.xtoviewangle[x]!));
+    drawColumn(fb, dc);
+  }
+}
+
+/**
+ * Draws every visplane of the frame: the sky as columns (drawSky), every
+ * other plane with its flat, row by row. Our `R_DrawPlanes` (r_plane.c).
+ * Runs after the walls, which shaped the planes.
  *
- * The sky is skipped until Lesson 28 (vanilla draws it here, as columns).
- * A flat that isn't in the WAD draws nothing; vanilla quits at load time
+ * With no sky (or no flats) those planes are left as they are. A flat that
+ * isn't in the WAD draws nothing; vanilla quits at load time
  * ("R_FlatNumForName: %s not found").
  */
 export function drawPlanes(
   fb: Framebuffer,
   visplanes: Visplanes,
   mapper: PlaneMapper,
-  flats: Flats,
+  flats: Flats | null,
   view: ViewSetup,
   extralight = 0,
+  sky: Sky | null = null,
 ): void {
   const draw: MapSpan = (y, x1, x2) => drawSpan(fb, mapper.mapPlane(y, x1, x2));
   for (const pl of visplanes.planes()) {
     if (pl.minx > pl.maxx) continue;
-    if (pl.picnum === SKYFLATNAME) continue;
+    if (pl.picnum === SKYFLATNAME) {
+      // VANILLA QUIRK: always colormaps[0], so the sky ignores the light,
+      // the distance, and (later) the invulnerability colormap.
+      if (sky) drawSky(fb, pl, sky, mapper.tables, view, mapper.colormaps?.[0] ?? IDENTITY_COLORMAP);
+      continue;
+    }
+    if (!flats) continue;
     const num = flats.checkNumForName(pl.picnum);
     if (num < 0) continue;
     // Floors below the eye and ceilings above it are the same sum: only how

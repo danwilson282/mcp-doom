@@ -11,7 +11,8 @@ import { pointInSubsector } from './bsp';
 import { Framebuffer } from './Framebuffer';
 import { loadFlats } from './flats';
 import { loadColormap, loadPlaypal } from './palette';
-import { MAXVISPLANES, PLANE_EMPTY, SKYFLATNAME } from './planes';
+import { MAXVISPLANES, PLANE_EMPTY } from './planes';
+import { SKYFLATNAME, skyColumn, SKYTEXTUREMID, skyTextureNum } from './sky';
 import { Renderer } from './Renderer';
 import { loadTextures } from './textures';
 import { setupFrame } from './view';
@@ -206,6 +207,105 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
           expect([map, turn, gaps]).toEqual([map, turn, 0]);
         }
       }
+    });
+  });
+
+  describe('the sky (Lesson 28)', () => {
+    const textures = loadTextures(wad);
+    const colormaps = loadColormap(wad.getLump('COLORMAP'));
+    const flats = loadFlats(wad);
+    const level = loadLevel(wad, 'MAP01');
+    // The start faces no sky. A courtyard by the stairs, facing north-east: about a sixth of the view is sky.
+    const spot = { x: 840 * FRACUNIT, y: -840 * FRACUNIT, angle: ANG45 };
+    const viewz = pointInSubsector(level, spot.x, spot.y).sector.floorheight + VIEWHEIGHT;
+    const noSky = new Renderer(undefined, textures, colormaps, flats);
+    const withSky = new Renderer(undefined, textures, colormaps, flats);
+    withSky.skytexture = skyTextureNum(textures, 'MAP01');
+
+    /** Which pixels of the view the renderer's last frame gave the sky plane. */
+    function skyPixels(renderer: Renderer): number[] {
+      const out: number[] = [];
+      for (const pl of renderer.visplanes.planes()) {
+        if (pl.picnum !== SKYFLATNAME) continue;
+        for (let x = pl.minx; x <= pl.maxx; x++) {
+          if (pl.top[x] === PLANE_EMPTY) continue;
+          for (let y = pl.top[x]!; y <= pl.bottom[x]!; y++) out.push(y * 320 + x);
+        }
+      }
+      return out;
+    }
+
+    it('MAP01 has SKY1; the sky fills exactly the pixels Lesson 27 left black for it; pinned by hash', () => {
+      expect(withSky.skytexture).toBe(textures.numForName('SKY1'));
+      const view = setupFrame(spot, viewz);
+      const before = new Framebuffer();
+      noSky.renderFrame(level, view, before);
+      const fb = new Framebuffer();
+      withSky.renderFrame(level, view, fb);
+      const sky = skyPixels(withSky);
+      expect(sky.length).toBeGreaterThan(8000);
+      const isSky = new Set(sky);
+      const { centery, xtoviewangle } = withSky.tables;
+      for (let i = 0; i < 320 * withSky.tables.viewheight; i++) {
+        if (!isSky.has(i)) {
+          expect(fb.pixels[i]).toBe(before.pixels[i]);
+          continue;
+        }
+        // Sky column by angle, sky row 100 at eye level, colormap 0.
+        const x = i % 320;
+        const y = (i - x) / 320;
+        const column = textures.getTextureColumn(withSky.skytexture, skyColumn(view.viewangle, xtoviewangle[x]!));
+        expect(fb.pixels[i]).toBe(colormaps[0]![column[((SKYTEXTUREMID >> 16) + y - centery) & 127]!]);
+      }
+      expect(fb.hash()).toBe(3168007284); // docs/lessons/img/28-sky-courtyard.png
+    });
+
+    it('MAP01: the sky turns with the view, but stepping forward leaves it where it was', () => {
+      const frame = (x: number, y: number, angle: number) => {
+        const fb = new Framebuffer();
+        withSky.renderFrame(level, setupFrame({ x, y, angle }, viewz), fb);
+        return { fb, sky: new Set(skyPixels(withSky)) };
+      };
+      const here = frame(spot.x, spot.y, spot.angle);
+      // 34 units further along the facing (north-east).
+      const on = frame(spot.x + 24 * FRACUNIT, spot.y + 24 * FRACUNIT, spot.angle);
+      let shared = 0;
+      for (const i of here.sky) {
+        if (!on.sky.has(i)) continue;
+        expect(on.fb.pixels[i]).toBe(here.fb.pixels[i]);
+        shared++;
+      }
+      expect(shared).toBeGreaterThan(5000);
+      const turned = frame(spot.x, spot.y, ANG90);
+      let changed = 0;
+      for (const i of here.sky) if (turned.sky.has(i) && turned.fb.pixels[i] !== here.fb.pixels[i]) changed++;
+      expect(changed).toBeGreaterThan(0);
+    });
+
+    it('on every map, from the start at 8 facings: every pixel of the sky plane is drawn from the map\'s sky', () => {
+      // As in Lesson 27: stand-in colormaps that turn 0 into 1, so any black
+      // left is a gap. (Only the sky's pixels: with real wall textures a few
+      // wall pixels stay 0 where a short texture is stretched past its
+      // bottom, Lesson 24's stand-in for vanilla's tutti-frutti.)
+      const noBlack = Array.from({ length: 34 }, () => Uint8Array.from({ length: 256 }, (_, c) => c || 1));
+      const renderer = new Renderer(undefined, textures, noBlack, flats);
+      let total = 0;
+      for (const map of listMaps(wad)) {
+        renderer.skytexture = skyTextureNum(textures, map);
+        expect([map, renderer.skytexture]).not.toEqual([map, -1]);
+        const lvl = loadLevel(wad, map);
+        const s = spawnPlayer(lvl);
+        const z = pointInSubsector(lvl, s.x, s.y).sector.floorheight + VIEWHEIGHT;
+        for (let turn = 0; turn < 8; turn++) {
+          const fb = new Framebuffer();
+          renderer.renderFrame(lvl, setupFrame({ ...s, angle: (turn * ANG45) >>> 0 }, z), fb);
+          const sky = skyPixels(renderer);
+          total += sky.length;
+          const gaps = sky.filter((i) => fb.pixels[i] === 0).length;
+          expect([map, turn, gaps]).toEqual([map, turn, 0]);
+        }
+      }
+      expect(total).toBeGreaterThan(100000); // plenty of sky seen across the 256 views
     });
   });
 });
