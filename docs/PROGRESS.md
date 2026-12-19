@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 25
+**Current lesson:** 26
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -34,7 +34,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 22 | Two-sided lines: portals, uppers & lowers | done | lesson/22-two-sided-lines | 2026-12-19 | skipped |
 | 23 | Patches & composite textures | done | lesson/23-patches-composite-textures | 2026-12-19 | skipped |
 | 24 | Textured walls | done | lesson/24-textured-walls | 2026-12-19 | skipped |
-| 25 | Lighting | todo | | | |
+| 25 | Lighting | done | lesson/25-lighting | 2026-12-19 | skipped |
 | 26 | Visplanes | todo | | | |
 | 27 | Drawing flats with spans | todo | | | |
 | 28 | The sky | todo | | | |
@@ -116,3 +116,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 23: quiz skipped; take it later with `/quiz 23`.
 - 2026-12-19 · Lesson 24: walls are textured (`core/render/drawColumn.ts` = `R_DrawColumn`; `walls.ts` gains `rw_offset`, per-column `texturecolumn`/`iscale` and pegging). `storeWallRange` takes a `WallTextures` (`Textures`, or the `UNTEXTURED` stand-in); `new Renderer(tables, textures)` draws flat debug colours when textures are null. Every wall is full bright (`IDENTITY_COLORMAP`) until Lesson 25. Vanilla's `& 127` row wrap is kept; past a short texture's column we draw 0 where vanilla shows tutti-frutti garbage. Unknown texture names draw nothing (vanilla quits at load). `Textures#checkNumForName` uses a Map; `textureHeight` added. MAP01's door tracks face into closed doors, so their pegging is shown on synthetic maps until doors open (Lesson 37). The older 3D e2e specs render with textures; `portals.spec` no longer re-saves Lesson 22's screenshots.
 - 2026-12-19 · Lesson 24: quiz skipped; take it later with `/quiz 24`.
+- 2026-12-19 · Lesson 25: walls are lit (`core/render/lighting.ts`: `initLightTables` = `scalelight`, `wallLights` = the `walllights` block with fake contrast, `columnColormap`). `scalelight` holds colormap numbers, not pointers. `new Renderer(tables, textures, colormaps)`: null colormaps draws full bright; the no-texture debug colours stay unlit. `FrameOptions.extralight` stands in for `player->extralight` until weapons (Lesson 42); `fixedcolormap` (power-ups) isn't built. `WallColumnTexture` gains `scale` (`rw_scale`). The older 3D e2e specs render lit; `textured.spec` no longer re-saves Lesson 24's screenshots.
+- 2026-12-19 · Lesson 25: quiz skipped; take it later with `/quiz 25`.

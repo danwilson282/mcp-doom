@@ -311,6 +311,52 @@ describe('Renderer with textures: every wall column drawn from its texture', () 
     expect(near(fb.getPixel(160, 127) - 1, 87 + (127 - 84) * 0.4)).toBe(true);
   });
 
+  describe('lighting: each column through the colormap its light and scale pick', () => {
+    /** A stand-in COLORMAP: map m turns every pixel into 200 + m, so a pixel says which map drew it. */
+    const SHADES = Array.from({ length: 34 }, (_, m) => new Uint8Array(256).fill(200 + m));
+    /** The west room dimmer (light 128, band 8); the east room stays at the builder's 160 (band 10). */
+    const LIT_MAP = { ...TEXTURED_MAP, sectors: [{ ...TEXTURED_MAP.sectors[0]!, light: 128 }, TEXTURED_MAP.sectors[1]!] };
+    function litFrame(x: number, y: number, angle: number, options: { extralight?: number } = {}) {
+      const wad = Wad.fromBuffer(buildWad([...mapLumps('MAP01', LIT_MAP), ...TEXTURE_LUMPS]));
+      const renderer = new Renderer(undefined, loadTextures(wad), SHADES);
+      const fb = new Framebuffer();
+      renderer.renderFrame(loadLevel(wad, 'MAP01'), setupFrame({ x: toFixed(x), y: toFixed(y), angle }, toFixed(41)), fb, options);
+      return fb;
+    }
+
+    it('64 away (scale 2.5): the horizontal north wall one band darker, the vertical west wall one brighter', () => {
+      // North wall: band 8 − 1 = 7, start map 32. The scale here has been
+      // stepped from the wall's left end with a truncated step: 2.498, so
+      // step 39, not 40. 19 maps brighter: 13.
+      expect(litFrame(64, 64, ANG90).getPixel(160, 84)).toBe(200 + 13);
+      // West wall, square on (scale exactly 2.5, step 40): band 8 + 1 = 9,
+      // start map 24 − 20 = 4.
+      expect(litFrame(64, 60, ANG180).getPixel(160, 84)).toBe(200 + 4);
+    });
+
+    it('a far wall is darker: the east room\'s east wall, 224 away through the window', () => {
+      // Light 160 + vertical = band 11, start map 16. Scale 160 / 224 ≈ 0.714
+      // is step 11: 5 maps brighter, map 11. Below it, the near riser (sector
+      // 0, vertical, 96 away: scale 1.667, step 26) is map 24 − 13 = 11 too,
+      // although its room is darker: nearness makes up the difference.
+      const fb = litFrame(32, 64, 0);
+      expect(fb.getPixel(160, 60)).toBe(200 + 11);
+      expect(fb.getPixel(160, 140)).toBe(200 + 11);
+      // The same east wall from just inside the east room (120 away, step 21): map 6.
+      expect(litFrame(136, 64, 0).getPixel(160, 84)).toBe(200 + 6);
+    });
+
+    it('extralight brightens every wall by whole bands', () => {
+      // The north wall again, band 7 + 1 = 8: start map 28 − 19 = 9.
+      expect(litFrame(64, 64, ANG90, { extralight: 1 }).getPixel(160, 84)).toBe(200 + 9);
+    });
+
+    it('without a COLORMAP, walls stay full bright', () => {
+      // The ROWS texture, untouched: row 87 + 1 at eye level.
+      expect(frame(64, 64, ANG90).getPixel(160, 84)).toBe(87 + 1);
+    });
+  });
+
   it('without textures it falls back to the flat debug colours', () => {
     const fb = new Framebuffer();
     new Renderer().renderFrame(walled, setupFrame({ x: toFixed(64), y: toFixed(64), angle: ANG90 }, toFixed(41)), fb);

@@ -5,13 +5,16 @@
 // So far a wall is a textured column per screen column (Lesson 24), as tall
 // as it looks from here (Lesson 21), drawn only where no nearer solid wall
 // already is (Lesson 20) and only inside the window nearer openings leave
-// (Lesson 22). Still to come: light (25), floors and ceilings (26–28).
+// (Lesson 22), and darkened by its sector's light and its distance (Lesson
+// 25). Still to come: floors and ceilings (26–28).
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
 import { ClipRanges } from './clipRanges';
 import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
 import type { Framebuffer } from './Framebuffer';
+import { columnColormap, initLightTables, type LightTables, wallLights } from './lighting';
+import type { Colormaps } from './palette';
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
 import type { Textures } from './textures';
@@ -57,6 +60,11 @@ export interface FrameStats {
 export interface FrameOptions {
   /** Stop drawing after this many subsectors, to watch the screen fill front to back. */
   maxSubsectors?: number;
+  /**
+   * Light bands added to every wall: the player's muzzle flash. Vanilla's
+   * `extralight`, copied from `player->extralight` in `R_SetupFrame`.
+   */
+  extralight?: number;
 }
 
 /**
@@ -77,14 +85,21 @@ export class Renderer {
   /** The column being drawn: vanilla's `dc_*` globals, reused for every column. */
   private readonly dc: ColumnDraw;
 
+  /** Light band × scale → colormap number, for this view's width. */
+  readonly lights: LightTables;
+
   /**
    * @param textures the wall textures to draw with; null draws flat debug
    *   colours instead. Set it again when a new WAD is loaded.
+   * @param colormaps the WAD's COLORMAP, to light walls with; null draws
+   *   them full bright. Set it again when a new WAD is loaded.
    */
   constructor(
     readonly tables: ViewTables = initViewTables(),
     public textures: Textures | null = null,
+    public colormaps: Colormaps | null = null,
   ) {
+    this.lights = initLightTables(tables.viewwidth);
     this.solidsegs = new ClipRanges(tables.viewwidth);
     this.clips = new ColumnClips(tables.viewwidth, tables.viewheight);
     this.dc = {
@@ -95,7 +110,6 @@ export class Renderer {
       iscale: 0,
       texturemid: 0,
       source: IDENTITY_COLORMAP,
-      // Until lighting (Lesson 25) every wall is drawn at full brightness.
       colormap: IDENTITY_COLORMAP,
     };
   }
@@ -121,7 +135,7 @@ export class Renderer {
     options: FrameOptions = {},
   ): FrameStats {
     const { viewwidth, viewheight } = this.tables;
-    const { maxSubsectors = Infinity } = options;
+    const { maxSubsectors = Infinity, extralight = 0 } = options;
     const stats: FrameStats = {
       subsectors: 0,
       segs: 0,
@@ -139,7 +153,7 @@ export class Renderer {
     this.solidsegs.clear(); // R_ClearClipSegs
     this.clips.clear(); // R_ClearPlanes
 
-    const { textures, dc } = this;
+    const { textures, colormaps, dc } = this;
     const viewer = { x: view.viewx, y: view.viewy, angle: view.viewangle };
     renderBspNode(
       level,
@@ -159,6 +173,9 @@ export class Renderer {
 
           // Without textures, every piece in the front sector's colour.
           const color = textures ? 0 : wallColor(this.sectorNum(level.sectors, seg.frontsector), i);
+          // The light row for this wall, once: its sector's band, the
+          // muzzle flash and fake contrast.
+          const walllights = wallLights(this.lights, seg.frontsector.lightlevel, seg, extralight);
           let open = false;
           // Each open gap is one R_StoreWallRange call, as in vanilla.
           const store = (start: number, stop: number) => {
@@ -173,6 +190,8 @@ export class Renderer {
                 dc.iscale = tex.iscale;
                 dc.texturemid = tex.texturemid;
                 dc.source = textures.getTextureColumn(tex.texture, tex.texturecolumn);
+                // Nearer is brighter: the column's scale picks from the row.
+                if (colormaps) dc.colormap = colormaps[columnColormap(walllights, tex.scale)]!;
                 drawColumn(fb, dc);
               } else {
                 fb.fillRect(x, yl, 1, yh - yl + 1, color);

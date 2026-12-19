@@ -253,6 +253,7 @@ function loadColourLumps(parsed: Wad): string {
     colormaps = null;
     problems.push(err instanceof Error ? err.message : String(err));
   }
+  renderer.colormaps = colormaps; // the 3D view's wall lighting (Lesson 25); null: full bright
   return problems.map((p) => ` · ${p}`).join('');
 }
 
