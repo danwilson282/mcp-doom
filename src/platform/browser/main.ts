@@ -3,9 +3,10 @@
 import { Game, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
-import { drawColormapGrid, drawPaletteSwatch, drawProjection } from '../../core/render/debugViews';
+import { drawColormapGrid, drawPaletteSwatch, drawProjection, STATUS_BAR_COLOR } from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
+import { Renderer } from '../../core/render/Renderer';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
 import { type Player, VIEWHEIGHT } from '../../core/sim';
@@ -76,6 +77,7 @@ let automap: AutomapView | null = null;
 
 // --- The 3D view's projection tables: built once for the default screen size (R_ExecuteSetViewSize) ---
 const viewTables = initViewTables();
+const renderer = new Renderer(viewTables);
 
 /** This frame's viewpoint (R_SetupFrame): the player, eyes VIEWHEIGHT above the floor they stand on. */
 function viewFrom(lvl: Level, player: Player): ViewSetup {
@@ -90,6 +92,11 @@ function render(): void {
     drawProjection(fb, viewTables, viewFrom(level, game.player), level, room);
   }
   else if (view === 'projection') fb.clear(0); // no map loaded
+  else if (view === '3d' && level && game.player) {
+    fb.clear(STATUS_BAR_COLOR); // the renderer draws only the view window above it
+    renderer.renderFrame(level, viewFrom(level, game.player), fb);
+  }
+  else if (view === '3d') fb.clear(0); // no map loaded
   else if (view === 'automap') fb.clear(0); // no map loaded
   else if (view === 'palette') drawPaletteSwatch(fb);
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
