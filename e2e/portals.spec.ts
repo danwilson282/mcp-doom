@@ -8,6 +8,7 @@ import { pointInSubsector } from '../src/core/render/bsp';
 import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { type FrameStats, Renderer } from '../src/core/render/Renderer';
+import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { spawnPlayer, VIEWHEIGHT } from '../src/core/sim';
 import { Wad } from '../src/core/wad/Wad';
@@ -15,9 +16,6 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
-
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
 
 /** Where the player stands (whole map units) and faces (BAM); null: the map's start. */
 interface Spot {
@@ -43,7 +41,8 @@ test.describe('two-sided lines on MAP01: uppers, lowers and windows', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
-  const renderer = new Renderer();
+  // The shell draws with the WAD's textures (Lesson 24), so Node does too.
+  const renderer = new Renderer(undefined, wad ? loadTextures(wad) : null);
 
   /** The same view in Node: the frame the shell must show, and its stats. */
   function simulate(spot: Spot): { hash: number; stats: FrameStats } {
@@ -72,7 +71,9 @@ test.describe('two-sided lines on MAP01: uppers, lowers and windows', () => {
       const { hash, stats } = simulate(spot);
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(hash);
       expect(await page.evaluate(() => window.__mcpDoom!.frameStats())).toEqual(stats);
-      await page.locator('canvas').screenshot({ path: `docs/lessons/img/22-portals-${spot.name}.png`, style: HIDE_OVERLAYS });
+      // Lesson 22's screenshots (docs/lessons/img/22-portals-*.png) show
+      // flat-coloured walls; since Lesson 24 they're textured, so they're
+      // no longer re-saved.
     });
   }
 

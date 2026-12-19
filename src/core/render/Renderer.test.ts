@@ -1,14 +1,17 @@
 import { describe, expect, it } from '@jest/globals';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
-import { ML_BLOCKING } from '../map/types';
+import { ML_BLOCKING, ML_DONTPEGBOTTOM } from '../map/types';
+import { patchLump, pnamesLump, textureLump } from '../../../test/helpers/patchBuilder';
 import { buildWad } from '../../../test/helpers/wadBuilder';
 import { loadLevel } from '../map/Level';
 import { ANG180 } from '../math/angle';
+import { ANG90 } from '../math/angle';
 import { toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { Framebuffer } from './Framebuffer';
 import { Renderer, wallColor } from './Renderer';
+import { loadTextures } from './textures';
 import { setupFrame } from './view';
 
 const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
@@ -219,5 +222,98 @@ describe('wallColor: one hue per sector, four shades of it by seg', () => {
 
   it('neighbouring sectors get different hues', () => {
     for (let s = 0; s < 8; s++) expect(wallColor(s, 0) >> 4).not.toBe(wallColor(s + 1, 0) >> 4);
+  });
+});
+
+describe('Renderer with textures: every wall column drawn from its texture', () => {
+  /** A 64 × 128 patch, one post per column, pixel (c, r) = pixel(c, r). */
+  const patch = (pixel: (c: number, r: number) => number) =>
+    patchLump({
+      width: 64,
+      height: 128,
+      columns: Array.from({ length: 64 }, (_, c) => [{ topdelta: 0, pixels: Array.from({ length: 128 }, (_, r) => pixel(c, r)) }]),
+    });
+  /** ROWS shows which texture row landed where (row + 1); COLS which column (129 + column). */
+  const texture = (name: string, patchNum: number) => ({
+    name,
+    width: 64,
+    height: 128,
+    patches: [{ originx: 0, originy: 0, patch: patchNum }],
+  });
+  const TEXTURE_LUMPS = [
+    { name: 'PNAMES', data: pnamesLump(['ROWSP', 'COLSP']) },
+    { name: 'TEXTURE1', data: textureLump([texture('AASHITTY', 0), texture('ROWS', 0), texture('COLS', 1)]) },
+    { name: 'ROWSP', data: patch((_c, r) => r + 1) },
+    { name: 'COLSP', data: patch((c) => 129 + c) },
+  ];
+  /** The two rooms, every wall ROWS but the west wall (line 5), COLS; the step up into the east room ROWS. */
+  const TEXTURED_MAP = {
+    ...TWO_ROOM_MAP,
+    sidedefs: [
+      ...TWO_ROOM_MAP.sidedefs.slice(0, 5).map((s) => ({ ...s, mid: 'ROWS' })),
+      { sector: 0, mid: 'COLS' },
+      { sector: 1 },
+      { sector: 0, bottom: 'ROWS' },
+    ],
+  };
+  function setup(map: typeof TEXTURED_MAP = TEXTURED_MAP) {
+    const wad = Wad.fromBuffer(buildWad([...mapLumps('MAP01', map), ...TEXTURE_LUMPS]));
+    return { level: loadLevel(wad, 'MAP01'), renderer: new Renderer(undefined, loadTextures(wad)) };
+  }
+  /** Renders from (x, y) facing `angle`, eyes at 41; returns the frame. */
+  function frame(x: number, y: number, angle: number, map?: typeof TEXTURED_MAP) {
+    const { level, renderer } = setup(map);
+    const fb = new Framebuffer();
+    renderer.renderFrame(level, setupFrame({ x: toFixed(x), y: toFixed(y), angle }, toFixed(41)), fb);
+    return fb;
+  }
+  const near = (actual: number, expected: number) => Math.abs(actual - expected) <= 1;
+
+  it('vertically: the north wall, 64 away (scale 2.5), has texture row 87 at eye level and steps 0.4 rows per pixel', () => {
+    // The ceiling is 87 above the eye and the texture hangs from it, so
+    // eye level is texture row 87 exactly: drawColumn starts from there.
+    const fb = frame(64, 64, ANG90);
+    expect(fb.getPixel(160, 84)).toBe(87 + 1);
+    for (const y of [0, 40, 100, 167]) {
+      expect([y, near(fb.getPixel(160, y) - 1, 87 + (y - 84) * 0.4)]).toEqual([y, true]);
+    }
+  });
+
+  it('horizontally: facing the west wall, the texture runs along it from v1, repeating every 64 columns', () => {
+    // The wall runs north from v1 (0, 0); straight ahead from y = 60 the
+    // ray lands 60 along it.
+    const fb = frame(64, 60, ANG180);
+    expect(near(fb.getPixel(160, 84) - 129, 60)).toBe(true);
+    // Left to right, one texture column every 2.5 screen columns at the
+    // centre, wrapping from 63 back to 0. (The view's left edge reaches
+    // past the corner at y = 0, onto the south wall's ROWS.)
+    let compared = 0;
+    for (let x = 1; x < 320; x++) {
+      const [a, b] = [fb.getPixel(x - 1, 84), fb.getPixel(x, 84)];
+      if (a < 129 || b < 129) continue;
+      compared++;
+      expect([x, [0, 1, -63].includes(b - a)]).toEqual([x, true]);
+    }
+    expect(compared).toBeGreaterThan(300);
+  });
+
+  it('a lower: the step\'s riser starts at texture row 0 at the back floor', () => {
+    // The back floor (24) is 17 below the eye: row 84 + 42.5, so the riser
+    // starts at row 127 with texture row 0, and goes on down the screen.
+    const fb = frame(64, 64, 0);
+    expect(fb.getPixel(160, 127)).toBe(0 + 1);
+    expect(near(fb.getPixel(160, 167) - 1, (167 - 84) * 0.4 - 17)).toBe(true);
+  });
+
+  it('ML_DONTPEGBOTTOM on the line: the same riser aligned as if it hung from the ceiling', () => {
+    const lines = TEXTURED_MAP.linedefs.map((l, i) => (i === 6 ? { ...l, flags: l.flags | ML_DONTPEGBOTTOM } : l));
+    const fb = frame(64, 64, 0, { ...TEXTURED_MAP, linedefs: lines });
+    expect(near(fb.getPixel(160, 127) - 1, 87 + (127 - 84) * 0.4)).toBe(true);
+  });
+
+  it('without textures it falls back to the flat debug colours', () => {
+    const fb = new Framebuffer();
+    new Renderer().renderFrame(walled, setupFrame({ x: toFixed(64), y: toFixed(64), angle: ANG90 }, toFixed(41)), fb);
+    expect(fb.getPixel(160, 84)).toBe(colorOf(0, 5));
   });
 });

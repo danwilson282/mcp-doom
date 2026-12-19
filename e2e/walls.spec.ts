@@ -7,6 +7,7 @@ import { pointInSubsector } from '../src/core/render/bsp';
 import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { Renderer } from '../src/core/render/Renderer';
+import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
 import { Wad } from '../src/core/wad/Wad';
@@ -27,7 +28,8 @@ test.describe('the first walls on MAP01', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
-  const renderer = new Renderer();
+  // The shell draws with the WAD's textures (Lesson 24), so Node does too.
+  const renderer = new Renderer(undefined, wad ? loadTextures(wad) : null);
 
   /** The same game in Node: turn left for `turnTics`, then the frame the shell must show. */
   function simulate(turnTics: number): number {

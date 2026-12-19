@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 24
+**Current lesson:** 25
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -33,7 +33,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 21 | Wall heights & perspective | done | lesson/21-wall-heights-perspective | 2026-12-19 | skipped |
 | 22 | Two-sided lines: portals, uppers & lowers | done | lesson/22-two-sided-lines | 2026-12-19 | skipped |
 | 23 | Patches & composite textures | done | lesson/23-patches-composite-textures | 2026-12-19 | skipped |
-| 24 | Textured walls | todo | | | |
+| 24 | Textured walls | done | lesson/24-textured-walls | 2026-12-19 | skipped |
 | 25 | Lighting | todo | | | |
 | 26 | Visplanes | todo | | | |
 | 27 | Drawing flats with spans | todo | | | |
@@ -114,3 +114,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 22: quiz skipped; take it later with `/quiz 22`.
 - 2026-12-19 · Lesson 23: `loadTextures` returns a `Textures` object (`checkNumForName`/`numForName`, `composite`, `getTextureColumn`); composites are built on first use, like vanilla, but every column is composited (vanilla's `R_GenerateLookup` single-patch shortcut is left for Lesson 31, where it affects masked mid-textures). Uncovered composite pixels are 0. V gains a `textures` view (`?view=textures`, `?texture=NAME`; ← → one texture, ↑ ↓ ten); the debug hook gains `texture()`/`setTexture(n)`; `debugText` gains `_`; `palette.spec`'s V-cycle includes `textures`. Test helper `test/helpers/patchBuilder.ts` writes patch, PNAMES and TEXTURE lumps.
 - 2026-12-19 · Lesson 23: quiz skipped; take it later with `/quiz 23`.
+- 2026-12-19 · Lesson 24: walls are textured (`core/render/drawColumn.ts` = `R_DrawColumn`; `walls.ts` gains `rw_offset`, per-column `texturecolumn`/`iscale` and pegging). `storeWallRange` takes a `WallTextures` (`Textures`, or the `UNTEXTURED` stand-in); `new Renderer(tables, textures)` draws flat debug colours when textures are null. Every wall is full bright (`IDENTITY_COLORMAP`) until Lesson 25. Vanilla's `& 127` row wrap is kept; past a short texture's column we draw 0 where vanilla shows tutti-frutti garbage. Unknown texture names draw nothing (vanilla quits at load). `Textures#checkNumForName` uses a Map; `textureHeight` added. MAP01's door tracks face into closed doors, so their pegging is shown on synthetic maps until doors open (Lesson 37). The older 3D e2e specs render with textures; `portals.spec` no longer re-saves Lesson 22's screenshots.
+- 2026-12-19 · Lesson 24: quiz skipped; take it later with `/quiz 24`.

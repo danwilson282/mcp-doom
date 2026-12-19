@@ -1,10 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
-import type { Vertex } from '../map/types';
+import { ML_DONTPEGBOTTOM, ML_DONTPEGTOP, type Vertex } from '../map/types';
 import { ANG90, ANG180, ANG270 } from '../math/angle';
 import { FRACUNIT, fromFixed, toFixed } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
 import { addLine } from './segs';
-import { ColumnClips, type WallPart, type WallSeg, pointToDist, scaleFromGlobalAngle, segDistance, storeWallRange } from './walls';
+import { ColumnClips, type WallPart, type WallSeg, pointToDist, scaleFromGlobalAngle, segDistance, storeWallRange, UNTEXTURED, type WallTextures } from './walls';
 import { initViewTables, setupFrame, type ViewSetup } from './view';
 
 /** A seg as both addLine (both ends) and storeWallRange need it. */
@@ -27,8 +27,15 @@ const sector = (floor: number, ceiling: number): WallSeg['frontsector'] => ({
 function segBetween(x1: number, y1: number, x2: number, y2: number, front: WallSeg['frontsector'], back: WallSeg['backsector']) {
   const v1 = { x: toFixed(x1), y: toFixed(y1) };
   const v2 = { x: toFixed(x2), y: toFixed(y2) };
-  const sidedef = { toptexture: 'STARTAN3', bottomtexture: 'STEP1', midtexture: back ? '-' : 'STARTAN3' };
-  return { v1, v2, angle: pointToAngle2(v1.x, v1.y, v2.x, v2.y), frontsector: front, backsector: back, sidedef } satisfies TestSeg;
+  const sidedef = {
+    toptexture: 'STARTAN3',
+    bottomtexture: 'STEP1',
+    midtexture: back ? '-' : 'STARTAN3',
+    textureoffset: 0,
+    rowoffset: 0,
+  };
+  const angle = pointToAngle2(v1.x, v1.y, v2.x, v2.y);
+  return { v1, v2, angle, offset: 0, linedef: { flags: 0 }, frontsector: front, backsector: back, sidedef } satisfies TestSeg;
 }
 
 /** A view from (x, y) in map units, facing `angle` (BAM), eyes at height 41. */
@@ -154,7 +161,7 @@ describe('storeWallRange + renderSegLoop: each column\'s top and bottom row', ()
   function draw(view: ViewSetup, seg: TestSeg, clips = new ColumnClips(tables.viewwidth, tables.viewheight)) {
     const span = addLine(tables, view, seg)!;
     const columns: [x: number, yl: number, yh: number][] = [];
-    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, clips, (x, yl, yh) =>
+    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, UNTEXTURED, clips, (x, yl, yh) =>
       columns.push([x, yl, yh]),
     );
     return { span, range, columns, clips };
@@ -174,7 +181,7 @@ describe('storeWallRange + renderSegLoop: each column\'s top and bottom row', ()
     const seg = wall(128, 64, 128, -64);
     const span = addLine(tables, view, seg)!;
     const xs: number[] = [];
-    storeWallRange(tables, view, seg, span.angle1, 150, 159, new ColumnClips(320, 168), (x) => xs.push(x));
+    storeWallRange(tables, view, seg, span.angle1, 150, 159, UNTEXTURED, new ColumnClips(320, 168), (x) => xs.push(x));
     expect(xs).toEqual([150, 151, 152, 153, 154, 155, 156, 157, 158, 159]);
   });
 
@@ -237,7 +244,7 @@ describe('ColumnClips: each column\'s open window (ceilingclip / floorclip)', ()
   function drawInto(seg: TestSeg, clips: ColumnClips) {
     const span = addLine(tables, view, seg)!;
     const drawn = new Map<number, [number, number]>();
-    storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, clips, (x, yl, yh) => drawn.set(x, [yl, yh]));
+    storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, UNTEXTURED, clips, (x, yl, yh) => drawn.set(x, [yl, yh]));
     return drawn;
   }
 
@@ -292,7 +299,7 @@ describe('two-sided segs: upper and lower pieces, and the window they leave', ()
     const clips = new ColumnClips(tables.viewwidth, tables.viewheight);
     const span = addLine(tables, view, seg)!;
     const pieces: [part: WallPart, yl: number, yh: number][] = [];
-    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, clips, (x, yl, yh, part) => {
+    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, UNTEXTURED, clips, (x, yl, yh, part) => {
       if (x === 160) pieces.push([part, yl, yh]);
     });
     return { pieces, range, window: [clips.ceilingclip[160], clips.floorclip[160]] };
@@ -349,7 +356,7 @@ describe('two-sided segs: upper and lower pieces, and the window they leave', ()
     const clips = new ColumnClips(tables.viewwidth, tables.viewheight);
     const span = addLine(tables, view, seg)!;
     const lowers = new Map<number, number>();
-    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, clips, (x, yl, yh, part) => {
+    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, UNTEXTURED, clips, (x, yl, yh, part) => {
       if (part === 'bottom') lowers.set(x, yh - yl + 1);
     });
     expect(lowers.size).toBe(span.x2 - span.x1 + 1);
@@ -374,5 +381,151 @@ describe('two-sided segs: upper and lower pieces, and the window they leave', ()
     const sky = { ...room, ceilingpic: 'F_SKY1' };
     const seg = { ...segBetween(128, 64, 128, -64, sky, { ...sector(0, 72), ceilingpic: 'F_SKY1' }) };
     expect(column160(seg).pieces).toEqual([]);
+  });
+});
+
+describe('texture columns: rw_offset, then texturecolumn and iscale in every column', () => {
+  const tables = initViewTables();
+  const room = sector(0, 128);
+  const view = viewFrom(0, 0); // facing east
+
+  /** Draws `seg` whole; returns column x → [texturecolumn, iscale], and the range. */
+  function columns(seg: TestSeg) {
+    const span = addLine(tables, view, seg)!;
+    const cols = new Map<number, [texturecolumn: number, iscale: number]>();
+    const clips = new ColumnClips(tables.viewwidth, tables.viewheight);
+    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, UNTEXTURED, clips, (x, _yl, _yh, _part, tex) =>
+      cols.set(x, [tex.texturecolumn, tex.iscale]),
+    );
+    return { span, cols, range };
+  }
+
+  /**
+   * Where column x's ray meets the line x = wallx, worked out in floating
+   * point: its y, in map units. Our check on the fixed-point version.
+   */
+  const hitY = (x: number, wallx: number) => {
+    const bam = (view.viewangle + tables.xtoviewangle[x]!) >>> 0;
+    return wallx * Math.tan((bam / 2 ** 32) * 2 * Math.PI);
+  };
+
+  /**
+   * Whether texture column `col` (rounded down, as `>> FRACBITS` does) is
+   * within a texel of `exact`: the tables are a little coarser than floats.
+   */
+  const near = (col: number, exact: number) => Math.abs(col + 0.5 - exact) <= 1;
+
+  it('square-on, 128 ahead: the column is the distance along the wall from v1 to where the ray lands', () => {
+    // The wall runs south from v1 (128, 64): the ray landing at y lands
+    // 64 − y along it. Dead ahead (y = 0) that's 64.
+    const { span, cols, range } = columns(segBetween(128, 64, 128, -64, room, null));
+    // rw_offset: from the foot (128, 0) back to v1, to within the trig tables' precision.
+    expect(Math.abs(range.offset - toFixed(64))).toBeLessThan(FRACUNIT / 64);
+    for (let x = span.x1; x <= span.x2; x++) {
+      const expected = 64 - hitY(x, 128);
+      expect([x, near(cols.get(x)![0], expected)]).toEqual([x, true]);
+    }
+    expect(cols.get(span.x1)![0]).toBe(0); // the wall's left end shows the texture's column 0
+  });
+
+  it('v1 beyond the foot of the perpendicular: rw_offset is negative', () => {
+    // From (128, −32) south: v1 is 32 past the foot (128, 0), so the foot
+    // is −32 along the wall.
+    const { span, cols, range } = columns(segBetween(128, -32, 128, -200, room, null));
+    expect(Math.abs(range.offset - toFixed(-32))).toBeLessThan(FRACUNIT / 64);
+    for (let x = span.x1; x <= span.x2; x++) {
+      const expected = -32 - hitY(x, 128);
+      expect([x, near(cols.get(x)![0], expected)]).toEqual([x, true]);
+    }
+  });
+
+  it('a seg cut from further along its line, and the sidedef\'s textureoffset, both shift the columns', () => {
+    const seg = segBetween(128, 64, 128, -64, room, null);
+    const plain = columns(seg).cols;
+    // The node builder split this seg 40 units into its linedef; the
+    // sidedef shifts its texture 8 more.
+    const moved = columns({ ...seg, offset: toFixed(40), sidedef: { ...seg.sidedef, textureoffset: toFixed(8) } }).cols;
+    for (const [x, [col]] of plain) expect([x, moved.get(x)![0]]).toEqual([x, col + 48]);
+  });
+
+  it('iscale is 1 / scale, stepped with the scale across the wall', () => {
+    const { span, cols, range } = columns(segBetween(64, 100, 400, -100, room, null));
+    for (let x = span.x1; x <= span.x2; x++) {
+      const scale = (range.scale1 + (x - span.x1) * range.scalestep) | 0;
+      // R_RenderSegLoop: dc_iscale = 0xffffffffu / (unsigned)rw_scale.
+      expect([x, cols.get(x)![1]]).toEqual([x, Math.floor(0xffffffff / scale)]);
+    }
+    // 128 ahead, square-on, the scale is 1.25: 0.8 texture rows per screen row.
+    const square = columns(segBetween(128, 64, 128, -64, room, null)).cols.get(160)!;
+    expect(square[1] / FRACUNIT).toBeCloseTo(0.8, 4);
+  });
+});
+
+describe('pegging: texturemid, the texture row at eye level, for each piece', () => {
+  const tables = initViewTables();
+  const view = viewFrom(0, 0); // eyes at 41
+  const room = sector(0, 128); // our ceiling is 87 above the eye, our floor 41 below
+  /** Texture 1 is 72 tall, everything else 64. */
+  const textures: WallTextures = {
+    checkNumForName: (name) => (name === '-' ? 0 : name === 'DOOR3' ? 1 : 2),
+    textureHeight: (tex) => toFixed(tex === 1 ? 72 : 64),
+  };
+
+  /** The seg 128 ahead with these line flags and sidedef changes; returns its range and column 160's texturemid per piece. */
+  function peg(back: WallSeg['backsector'], flags = 0, sidedef: Partial<WallSeg['sidedef']> = {}) {
+    const s = segBetween(128, 64, 128, -64, room, back);
+    const seg = { ...s, linedef: { flags }, sidedef: { ...s.sidedef, ...sidedef } };
+    const span = addLine(tables, view, seg)!;
+    const mids = new Map<WallPart, number>();
+    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, textures, new ColumnClips(320, 168), (x, _yl, _yh, part, tex) => {
+      if (x === 160) mids.set(part, fromFixed(tex.texturemid));
+    });
+    return { range, mids };
+  }
+
+  it('a one-sided wall hangs from the ceiling: texture row 0 at the ceiling, 87 rows above the eye', () => {
+    expect(peg(null).mids.get('mid')).toBe(87);
+  });
+
+  it('ML_DONTPEGBOTTOM: a one-sided wall stands on the floor instead, its last row at the floor', () => {
+    // DOOR3 is 72 tall: its top is at 72, 31 above the eye. (Door tracks:
+    // they stay put on the floor as the door beside them opens.)
+    expect(peg(null, ML_DONTPEGBOTTOM, { midtexture: 'DOOR3' }).mids.get('mid')).toBe(31);
+  });
+
+  it('an upper hangs up from the opening: its bottom row on the back ceiling', () => {
+    // Back ceiling 72, texture 64 tall: the texture's top is at 136, 95
+    // above the eye. (A door: as it rises, its texture rises with it.)
+    expect(peg(sector(0, 72)).mids.get('top')).toBe(95);
+  });
+
+  it('ML_DONTPEGTOP: an upper hangs from our ceiling instead', () => {
+    expect(peg(sector(0, 72), ML_DONTPEGTOP).mids.get('top')).toBe(87);
+  });
+
+  it('a lower starts at the back floor: a step\'s riser shows its texture from row 0', () => {
+    // Back floor 24 is 17 below the eye.
+    expect(peg(sector(24, 128)).mids.get('bottom')).toBe(-17);
+  });
+
+  it('ML_DONTPEGBOTTOM: a lower is aligned as if it hung from our ceiling, part of one tall wall', () => {
+    expect(peg(sector(24, 128), ML_DONTPEGBOTTOM).mids.get('bottom')).toBe(87);
+  });
+
+  it('a sidedef\'s rowoffset moves every piece down the texture', () => {
+    const { mids } = peg(sector(24, 72), 0, { rowoffset: toFixed(5) });
+    expect([mids.get('top'), mids.get('bottom')]).toEqual([100, -12]);
+    expect(peg(null, 0, { rowoffset: toFixed(-3) }).mids.get('mid')).toBe(84);
+  });
+
+  it('VANILLA QUIRK: under two sky ceilings, an unpegged lower hangs from the back ceiling', () => {
+    // The sky hack lowers our "ceiling" to the back one (72, 31 above the
+    // eye) before pegging reads it.
+    const sky = { ...room, ceilingpic: 'F_SKY1' };
+    const s = segBetween(128, 64, 128, -64, sky, { ...sector(24, 72), ceilingpic: 'F_SKY1' });
+    const seg = { ...s, linedef: { flags: ML_DONTPEGBOTTOM } };
+    const span = addLine(tables, view, seg)!;
+    const range = storeWallRange(tables, view, seg, span.angle1, span.x1, span.x2, textures, new ColumnClips(320, 168), () => {});
+    expect(fromFixed(range.bottomtexturemid)).toBe(31);
   });
 });

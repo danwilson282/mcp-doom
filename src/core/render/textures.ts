@@ -1,5 +1,6 @@
 // Wall textures: recipes (TEXTURE1/TEXTURE2) that place patches (by their
 // number in PNAMES) on a blank canvas. Our r_data.c's texture half.
+import { FRACBITS } from '../math/fixed';
 import { BinaryReader } from '../wad/BinaryReader';
 import type { Wad } from '../wad/Wad';
 import { decodePatch, type Patch } from './patch';
@@ -110,11 +111,17 @@ export class Textures {
   private readonly composites = new Map<number, Uint8Array<ArrayBuffer>>();
   /** Decoded patches by lump number, shared between the textures that use them. */
   private readonly patches = new Map<number, Patch>();
+  /** Upper-cased name → number. The renderer looks names up for every seg it draws. */
+  private readonly numbers = new Map<string, number>();
 
   constructor(
     private readonly wad: Wad,
     readonly textures: readonly Texture[],
-  ) {}
+  ) {
+    // Backwards, so the first of two textures with one name wins, as
+    // vanilla's search from 0 upwards finds it.
+    for (let i = textures.length - 1; i >= 0; i--) this.numbers.set(textures[i]!.name.toUpperCase(), i);
+  }
 
   /**
    * The number of the texture called `name`, or -1 if there's none. Our
@@ -126,8 +133,12 @@ export class Textures {
     // texture comes first in TEXTURE1 (AASHITTY in the IWADs) can never be
     // drawn on a wall: the renderer reads 0 as "no texture".
     if (name.startsWith('-')) return 0;
-    const wanted = name.toUpperCase();
-    return this.textures.findIndex((t) => t.name.toUpperCase() === wanted);
+    return this.numbers.get(name.toUpperCase()) ?? -1;
+  }
+
+  /** Texture `tex`'s height in map units, fixed. Pegging needs it. Vanilla's `textureheight[]`. */
+  textureHeight(tex: number): number {
+    return this.textures[tex]!.height << FRACBITS;
   }
 
   /** Like `checkNumForName`, but an unknown name is an error. Our `R_TextureNumForName`. */
