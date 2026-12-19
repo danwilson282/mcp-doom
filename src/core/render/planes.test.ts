@@ -2,8 +2,11 @@ import { describe, expect, it } from '@jest/globals';
 import { ANG45, ANG90, FINEANGLES } from '../math/angle';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { initLightTables } from './lighting';
-import { makeSpans, MAXVISPLANES, PLANE_EMPTY, PlaneMapper, planeSpans, type Visplane, Visplanes } from './planes';
+import { Framebuffer } from './Framebuffer';
+import { drawSky, makeSpans, MAXVISPLANES, PLANE_EMPTY, PlaneMapper, planeSpans, type Sky, type Visplane, Visplanes } from './planes';
+import { SKYFLATNAME, skyColumn } from './sky';
 import { initViewTables, setupFrame, type ViewSetup } from './view';
+import type { Textures } from './textures';
 
 describe('Visplanes.findPlane: one plane per (height, flat, light)', () => {
   it('starts a plane empty: no columns, every top[x] unmarked', () => {
@@ -376,5 +379,81 @@ describe('planeSpans: a whole plane as spans, left to right (the loop of R_DrawP
 
   it('draws nothing for an empty plane', () => {
     expect(spansOf(new Visplanes(320).findPlane(0, 'FLAT', 0))).toEqual([]);
+  });
+});
+
+describe('drawSky: a sky plane as columns, by view angle only (the sky branch of R_DrawPlanes)', () => {
+  const tables = initViewTables();
+  /** A sky plane covering rows top..bottom of columns x1..x2. */
+  function skyPlane(x1: number, x2: number, top: number, bottom: number): Visplane {
+    const plane = new Visplanes(320).findPlane(0, SKYFLATNAME, 0);
+    for (let x = x1; x <= x2; x++) {
+      plane.top[x] = top;
+      plane.bottom[x] = bottom;
+    }
+    plane.minx = x1;
+    plane.maxx = x2;
+    return plane;
+  }
+  /** A 256 × 128 sky whose pixel at (column, row) is `pixel(column, row)`; columns wrap like R_GetColumn. */
+  function skyOf(pixel: (col: number, row: number) => number): Sky {
+    const textures = {
+      getTextureColumn: (_tex: number, col: number) => Uint8Array.from({ length: 128 }, (_, r) => pixel(col & 255, r)),
+    } satisfies Pick<Textures, 'getTextureColumn'>;
+    return { textures, texture: 0 };
+  }
+  const COLUMNS = skyOf((c) => c); // a pixel's colour is its sky column
+  const ROWS = skyOf((_c, r) => r); // ... or its sky row
+  const facing = (angle: number): ViewSetup => setupFrame({ x: 0, y: 0, angle }, toFixed(41));
+  function draw(plane: Visplane, sky: Sky, view: ViewSetup, colormap?: Uint8Array): Framebuffer {
+    const fb = new Framebuffer();
+    fb.clear(7);
+    drawSky(fb, plane, sky, tables, view, colormap);
+    return fb;
+  }
+
+  it('each column shows the sky column its view angle looks at, & 255', () => {
+    const fb = draw(skyPlane(0, 319, 0, 50), COLUMNS, facing(ANG90));
+    for (const x of [0, 100, 159, 160, 319]) {
+      expect(fb.getPixel(x, 20)).toBe(skyColumn(ANG90, tables.xtoviewangle[x]!) & 255);
+    }
+    // Facing north, the screen runs from sky column 384 (45.04° left, the
+    // clip angle) down to 128 (45° right): 257 columns, so a 256-wide sky
+    // fits once across the view, its column 128 showing at both edges.
+    expect(fb.getPixel(160, 20)).toBe(256 & 255);
+    expect(fb.getPixel(0, 20)).toBe(384 & 255);
+    expect(fb.getPixel(319, 20)).toBe(128 & 255);
+  });
+
+  it('rows: sky row 100 at eye level (row 84), one texel per screen row, wrapping at 128', () => {
+    const fb = draw(skyPlane(160, 160, 0, 167), ROWS, facing(0));
+    expect(fb.getPixel(160, 84)).toBe(100);
+    expect(fb.getPixel(160, 0)).toBe(16);
+    expect(fb.getPixel(160, 111)).toBe(127);
+    expect(fb.getPixel(160, 112)).toBe(0); // & 127: back to the top
+  });
+
+  it('only the plane\'s rows of its columns are drawn', () => {
+    const fb = draw(skyPlane(10, 12, 30, 40), COLUMNS, facing(0));
+    expect([fb.getPixel(9, 35), fb.getPixel(13, 35), fb.getPixel(11, 29), fb.getPixel(11, 41)]).toEqual([7, 7, 7, 7]);
+    expect(fb.getPixel(11, 30)).not.toBe(7);
+    // An unmarked column inside minx..maxx is left alone too.
+    const gap = skyPlane(10, 12, 30, 40);
+    gap.top[11] = PLANE_EMPTY;
+    expect(draw(gap, COLUMNS, facing(0)).getPixel(11, 35)).toBe(7);
+  });
+
+  it('moves with the facing, not with the position or eye height', () => {
+    const plane = skyPlane(0, 319, 0, 100);
+    const here = draw(plane, COLUMNS, facing(ANG45)).hash();
+    const elsewhere = setupFrame({ x: toFixed(1234), y: toFixed(-5678), angle: ANG45 }, toFixed(500));
+    expect(draw(plane, COLUMNS, elsewhere).hash()).toBe(here);
+    expect(draw(plane, COLUMNS, facing(ANG45 + (1 << 22))).hash()).not.toBe(here);
+  });
+
+  it('goes through the colormap it\'s given: the caller passes colormap 0, full bright', () => {
+    const invert = Uint8Array.from({ length: 256 }, (_, i) => 255 - i);
+    const fb = draw(skyPlane(160, 160, 84, 84), ROWS, facing(0), invert);
+    expect(fb.getPixel(160, 84)).toBe(155);
   });
 });

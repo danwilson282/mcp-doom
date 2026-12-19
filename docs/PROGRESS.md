@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 28
+**Current lesson:** 29
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -37,7 +37,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 25 | Lighting | done | lesson/25-lighting | 2026-12-19 | skipped |
 | 26 | Visplanes | done | lesson/26-visplanes | 2026-12-19 | skipped |
 | 27 | Drawing flats with spans | done | lesson/27-drawing-flats-with-spans | 2026-12-19 | skipped |
-| 28 | The sky | todo | | | |
+| 28 | The sky | done | lesson/28-the-sky | 2026-12-19 | skipped |
 | 29 | Sprite lumps, frames & rotations | todo | | | |
 | 30 | Projecting things into vissprites | todo | | | |
 | 31 | Clipping sprites & masked mid-textures | todo | | | |
@@ -122,3 +122,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 26: quiz skipped; take it later with `/quiz 26`.
 - 2026-12-19 · Lesson 27: floors and ceilings are drawn with flats (`core/render/flats.ts` = `R_InitFlats`; `drawSpan.ts` = `R_DrawSpan`; `planes.ts` gains `PlaneMapper` = `R_MapPlane`, `makeSpans`, `planeSpans`, `drawPlanes`). `initViewTables` gains `yslope`/`distscale`, `initLightTables` gains `zlight` (`planeLights`, `spanColormap`). `new Renderer(tables, textures, colormaps, flats)`: null flats leaves floors black. Visplanes keep flat *names*; the number is looked up at draw time (where Lesson 39's `flattranslation` goes). Sky planes are skipped (black) until Lesson 28; a missing flat draws nothing (vanilla quits at load). The older 3D e2e specs render with flats; `lighting.spec` no longer re-saves Lesson 25's screenshots.
 - 2026-12-19 · Lesson 27: quiz skipped; take it later with `/quiz 27`.
+- 2026-12-19 · Lesson 28: the sky (`core/render/sky.ts`: `SKYFLATNAME` moved here from `planes.ts`, `ANGLETOSKYSHIFT`, `SKYTEXTUREMID`, `skyColumn`, `skyTextureName`/`skyTextureNum` = `G_DoLoadLevel`'s choice, read from the map name). `planes.ts#drawSky` = the sky branch of `R_DrawPlanes`; `drawPlanes` takes an optional `Sky` and nullable flats. `renderer.skytexture` (default −1: no sky, so earlier hashes are unchanged) is set by the shell's `loadMap`; a missing sky texture draws none (vanilla quits). The MAP01 start faces no sky, so the lesson's spot is a courtyard at (840, −840). The older 3D e2e specs set MAP01's sky on their Node-side renderer. Found: with real wall textures, MAP02 shows one 0 pixel where the 16-row `STEP5` is read one row past its bottom (Lesson 24's tutti-frutti stand-in), not a sky gap.
+- 2026-12-19 · Lesson 28: quiz skipped; take it later with `/quiz 28`.

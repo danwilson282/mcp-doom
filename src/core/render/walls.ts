@@ -9,7 +9,8 @@ import { type Line, ML_DONTPEGBOTTOM, ML_DONTPEGTOP, type Sector, type Side, typ
 import { ANG90, ANG180, ANGLETOFINESHIFT, FINEANGLES } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { finesine, finetangent, SLOPERANGE, tantoangle } from '../math/tables';
-import { type SegPlanes, SKYFLATNAME } from './planes';
+import type { SegPlanes } from './planes';
+import { SKYFLATNAME } from './sky';
 import type { ViewSetup, ViewTables } from './view';
 
 /**

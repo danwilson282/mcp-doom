@@ -8,8 +8,8 @@
 // (Lesson 22), and darkened by its sector's light and its distance (Lesson
 // 25). The walls also record which rows of each column are floor and
 // ceiling, as visplanes (Lesson 26), which are then drawn with their flats,
-// row by row (Lesson 27), or filled with debug colours on request. Still to
-// come: the sky (28).
+// row by row (Lesson 27), or filled with debug colours on request. Sky
+// ceilings show the level's sky texture, by view angle (Lesson 28).
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
@@ -20,7 +20,8 @@ import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
 import type { Framebuffer } from './Framebuffer';
 import { columnColormap, initLightTables, type LightTables, wallLights } from './lighting';
 import type { Colormaps } from './palette';
-import { drawPlanes, PlaneMapper, type SegPlanes, SKYFLATNAME, Visplanes } from './planes';
+import { drawPlanes, PlaneMapper, type SegPlanes, type Sky, Visplanes } from './planes';
+import { SKYFLATNAME } from './sky';
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
 import type { Textures } from './textures';
@@ -106,6 +107,13 @@ export class Renderer {
   readonly lights: LightTables;
 
   /**
+   * The level's sky: a texture number in `textures`, or −1 for none (sky
+   * stays black). Set it when a level loads (`skyTextureName`). Vanilla's
+   * `skytexture` global, set in `G_DoLoadLevel`.
+   */
+  skytexture = -1;
+
+  /**
    * @param textures the wall textures to draw with; null draws flat debug
    *   colours instead. Set it again when a new WAD is loaded.
    * @param colormaps the WAD's COLORMAP, to light walls with; null draws
@@ -170,8 +178,8 @@ export class Renderer {
       visplanes: 0,
     };
 
-    // Vanilla doesn't clear: walls, floors and ceilings cover every pixel.
-    // We have no sky yet (and maybe no flats), so start from black.
+    // Vanilla doesn't clear: walls, floors, ceilings and the sky cover every
+    // pixel. We may have no textures, flats or sky, so start from black.
     fb.fillRect(0, 0, viewwidth, viewheight, 0);
     this.solidsegs.clear(); // R_ClearClipSegs
     this.clips.clear(); // R_ClearPlanes
@@ -258,9 +266,10 @@ export class Renderer {
     stats.visplanes = this.visplanes.count;
     // R_DrawPlanes: the floors and ceilings, now the walls have shaped them.
     if (visplanes) drawVisplanes(fb, this.visplanes);
-    else if (this.flats) {
+    else {
+      const sky: Sky | null = textures && this.skytexture >= 0 ? { textures, texture: this.skytexture } : null;
       this.planeMapper.colormaps = colormaps;
-      drawPlanes(fb, this.visplanes, this.planeMapper, this.flats, view, extralight);
+      drawPlanes(fb, this.visplanes, this.planeMapper, this.flats, view, extralight, sky);
     }
     return stats;
   }

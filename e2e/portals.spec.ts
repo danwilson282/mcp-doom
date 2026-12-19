@@ -9,6 +9,7 @@ import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
 import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { type FrameStats, Renderer } from '../src/core/render/Renderer';
+import { skyTextureNum } from '../src/core/render/sky';
 import { loadColormap } from '../src/core/render/palette';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
@@ -50,6 +51,8 @@ test.describe('two-sided lines on MAP01: uppers, lowers and windows', () => {
     wad ? loadColormap(wad.getLump('COLORMAP')) : null,
     wad ? loadFlats(wad) : null,
   );
+  // The shell's sky for MAP01 (Lesson 28).
+  if (renderer.textures) renderer.skytexture = skyTextureNum(renderer.textures, 'MAP01');
 
   /** The same view in Node: the frame the shell must show, and its stats. */
   function simulate(spot: Spot): { hash: number; stats: FrameStats } {

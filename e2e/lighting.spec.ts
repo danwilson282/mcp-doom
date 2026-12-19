@@ -10,6 +10,7 @@ import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { loadColormap } from '../src/core/render/palette';
 import { Renderer } from '../src/core/render/Renderer';
+import { skyTextureNum } from '../src/core/render/sky';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
@@ -50,6 +51,8 @@ test.describe('lit walls on MAP01', () => {
     wad ? loadColormap(wad.getLump('COLORMAP')) : null,
     wad ? loadFlats(wad) : null,
   );
+  // The shell's sky for MAP01 (Lesson 28).
+  if (renderer.textures) renderer.skytexture = skyTextureNum(renderer.textures, 'MAP01');
 
   /** The same view in Node, lit or full bright: the frame the shell must show. */
   function simulate(spot: Spot, lit = true): number {
@@ -58,7 +61,9 @@ test.describe('lit walls on MAP01', () => {
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    new Renderer(renderer.tables, renderer.textures, lit ? renderer.colormaps : null, renderer.flats).renderFrame(level, view, fb);
+    const r = new Renderer(renderer.tables, renderer.textures, lit ? renderer.colormaps : null, renderer.flats);
+    r.skytexture = renderer.skytexture;
+    r.renderFrame(level, view, fb);
     return fb.hash();
   }
 

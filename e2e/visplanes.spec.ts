@@ -10,6 +10,7 @@ import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { loadColormap } from '../src/core/render/palette';
 import { Renderer } from '../src/core/render/Renderer';
+import { skyTextureNum } from '../src/core/render/sky';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
@@ -49,6 +50,8 @@ test.describe('visplanes on MAP01', () => {
     wad ? loadColormap(wad.getLump('COLORMAP')) : null,
     wad ? loadFlats(wad) : null,
   );
+  // The shell's sky for MAP01 (Lesson 28).
+  if (renderer.textures) renderer.skytexture = skyTextureNum(renderer.textures, 'MAP01');
 
   /** The same view in Node, planes filled and the overlay drawn: the frame the shell must show. */
   function simulate(spot: Spot) {

@@ -16,6 +16,7 @@ import { loadFlats } from '../../core/render/flats';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { type FrameStats, Renderer } from '../../core/render/Renderer';
+import { skyTextureNum } from '../../core/render/sky';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
@@ -229,6 +230,8 @@ function loadMap(name: string): void {
     level = loadLevel(parsedWad, name);
     game.loadLevel(level); // spawns the player
     mapName = name.toUpperCase();
+    // G_DoLoadLevel: the map's sky (Lesson 28); -1 (none) if the WAD lacks it.
+    renderer.skytexture = textures ? skyTextureNum(textures, mapName) : -1;
     automap = createAutomapView(level, fb.width, fb.height);
     mapSelect.value = mapName;
     showStatus();

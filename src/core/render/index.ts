@@ -91,6 +91,7 @@ export {
 } from './lighting';
 export {
   drawPlanes,
+  drawSky,
   makeSpans,
   type MapSpan,
   MAXVISPLANES,
@@ -98,10 +99,11 @@ export {
   PlaneMapper,
   planeSpans,
   type SegPlanes,
-  SKYFLATNAME,
+  type Sky,
   type Visplane,
   Visplanes,
 } from './planes';
+export { ANGLETOSKYSHIFT, SKYFLATNAME, skyColumn, SKYTEXTUREMID, skyTextureName, skyTextureNum } from './sky';
 export { addLine, classifyLine, type ColumnSpan, type LineKind } from './segs';
 export { drawDebugText, GLYPHS, textWidth } from './debugText';
 export { decodePatch, drawPatch, type Patch, type Post } from './patch';

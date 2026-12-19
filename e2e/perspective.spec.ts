@@ -8,6 +8,7 @@ import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
 import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { Renderer } from '../src/core/render/Renderer';
+import { skyTextureNum } from '../src/core/render/sky';
 import { loadColormap } from '../src/core/render/palette';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
@@ -52,6 +53,8 @@ test.describe('wall heights in perspective on MAP01', () => {
     wad ? loadColormap(wad.getLump('COLORMAP')) : null,
     wad ? loadFlats(wad) : null,
   );
+  // The shell's sky for MAP01 (Lesson 28).
+  if (renderer.textures) renderer.skytexture = skyTextureNum(renderer.textures, 'MAP01');
 
   /** The same game in Node: play the script, then the frame the shell must show. */
   function simulate(script: Step[]): number {
