@@ -8,4 +8,17 @@
  * Built in: Lessons 08–10.
  */
 
-export {};
+export { loadGeometry, loadLineDefs, loadSectors, loadSideDefs, loadVertexes } from './loadGeometry';
+export {
+  ML_BLOCKING,
+  ML_BLOCKMONSTERS,
+  ML_DONTDRAW,
+  ML_DONTPEGBOTTOM,
+  ML_DONTPEGTOP,
+  ML_MAPPED,
+  ML_SECRET,
+  ML_SOUNDBLOCK,
+  ML_TWOSIDED,
+  SlopeType,
+} from './types';
+export type { Line, MapGeometry, Sector, Side, Vertex } from './types';
