@@ -8,12 +8,14 @@ import {
   drawColormapGrid,
   drawPaletteSwatch,
   drawProjection,
+  drawTextureBrowser,
   STATUS_BAR_COLOR,
 } from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { type FrameStats, Renderer } from '../../core/render/Renderer';
 import { drawTestPattern } from '../../core/render/testPattern';
+import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
 import { type Player, VIEWHEIGHT } from '../../core/sim';
 import { FRACUNIT } from '../../core/math/fixed';
@@ -90,6 +92,29 @@ let clipOverlay = false;
 let walkLimit: number | null = null;
 let frameStats: FrameStats | null = null;
 
+// --- The wall textures (R_InitTextures), and which one the texture browser shows (Lesson 23) ---
+let textures: Textures | null = null;
+let textureNum = 0;
+
+function setTexture(n: number): void {
+  if (!textures) return;
+  const count = textures.textures.length;
+  textureNum = ((n % count) + count) % count; // wraps both ways
+  render();
+}
+
+/**
+ * The texture browser's keys: ← → one texture, ↑ ↓ ten. Returns true if
+ * the key was one of them (so the player doesn't walk).
+ */
+function textureKeyDown(code: string): boolean {
+  if (view !== 'textures' || !textures) return false;
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -10, ArrowDown: 10 }[code];
+  if (step === undefined) return false;
+  setTexture(textureNum + step);
+  return true;
+}
+
 /** This frame's viewpoint (R_SetupFrame): the player, eyes VIEWHEIGHT above the floor they stand on. */
 function viewFrom(lvl: Level, player: Player): ViewSetup {
   return setupFrame(player, pointInSubsector(lvl, player.x, player.y).sector.floorheight + VIEWHEIGHT);
@@ -113,6 +138,8 @@ function render(): void {
     }
   }
   else if (view === '3d') fb.clear(0); // no map loaded
+  else if (view === 'textures' && textures) drawTextureBrowser(fb, textures, textureNum);
+  else if (view === 'textures') fb.clear(0); // no TEXTURE1 to show
   else if (view === 'automap') fb.clear(0); // no map loaded
   else if (view === 'palette') drawPaletteSwatch(fb);
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
@@ -229,6 +256,21 @@ function loadColourLumps(parsed: Wad): string {
   return problems.map((p) => ` · ${p}`).join('');
 }
 
+/**
+ * Picks up the wall textures if the WAD has them (a PWAD often doesn't), and
+ * opens the browser on `?texture=NAME` if it names one.
+ */
+function loadWallTextures(parsed: Wad): string {
+  try {
+    textures = loadTextures(parsed);
+    textureNum = Math.max(0, textures.checkNumForName(params.get('texture') ?? '-'));
+    return '';
+  } catch (err) {
+    textures = null;
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 /** Hands the bytes to core. A bad file is reported, never thrown. */
 function loadWad(name: string, buffer: ArrayBuffer): void {
   try {
@@ -236,7 +278,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed);
     level = null;
     automap = null;
     mapName = null;
@@ -370,13 +412,15 @@ function automapKeyDown(code: string): boolean {
 }
 
 // Game keys are recorded as held, for the next tic's TicCmd; the automap
-// gets first pick, then (in the 3D view) the occlusion keys C - =. V cycles
+// gets first pick, then (in the 3D view) the occlusion keys C - =, then (in
+// the texture browser) the arrows. V cycles
 // the views; [ and ] step through the 14 palettes (the screen-flash
 // effects); P pauses.
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
-  if (automapKeyDown(e.code) || occlusionKeyDown(e.code) || input.keyDown(e.code)) e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
-  else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
+  if (automapKeyDown(e.code) || occlusionKeyDown(e.code) || textureKeyDown(e.code) || input.keyDown(e.code)) {
+    e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
+  } else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
   else if (e.key === ']') setPalette(paletteNum + 1);
   else if (e.key === '[') setPalette(paletteNum - 1);
   else if (e.key === 'p' || e.key === 'P') togglePause();
@@ -441,4 +485,7 @@ installDebugHook({
   setClipOverlay,
   setWalkLimit,
   frameStats: () => (frameStats ? { ...frameStats } : null),
+  texture: () =>
+    textures ? { index: textureNum, name: textures.textures[textureNum]!.name, count: textures.textures.length } : null,
+  setTexture,
 });

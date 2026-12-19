@@ -10,8 +10,8 @@ function pixels(fb: Framebuffer, x: number, y: number, w: number, h: number, c: 
 }
 
 describe('drawDebugText: a 3×5 pixel font for debug overlays', () => {
-  it('has every digit and letter, each 15 bits', () => {
-    for (const ch of '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/:.-') {
+  it('has every digit and letter (and the punctuation texture names use), each 15 bits', () => {
+    for (const ch of '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/:.-_') {
       expect([ch, GLYPHS[ch]?.length]).toEqual([ch, GLYPH_WIDTH * GLYPH_HEIGHT]);
     }
   });

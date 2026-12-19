@@ -17,10 +17,10 @@ export interface WadSummary {
 
 /**
  * What the shell draws: Lesson 13's automap, Lesson 11's test pattern, one
- * of Lesson 12's colour-lump views, Lesson 18's projection markers, or the
- * 3D view (Lesson 19 on).
+ * of Lesson 12's colour-lump views, Lesson 18's projection markers, the
+ * 3D view (Lesson 19 on), or Lesson 23's texture browser.
  */
-export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap', 'projection', '3d'] as const;
+export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap', 'projection', '3d', 'textures'] as const;
 export type View = (typeof VIEWS)[number];
 
 /** The current view, and which of PLAYPAL's 14 palettes the screen is shown through. */
@@ -81,6 +81,17 @@ export interface McpDoomDebugHook {
   setWalkLimit(n: number | null): void;
   /** What the last 3D frame did, or null if none has been drawn. */
   frameStats(): FrameStats | null;
+  /** The texture the browser shows, or null if the WAD has no textures. */
+  texture(): TextureShown | null;
+  /** Show texture n in the browser (wrapping, like ← →), and redraw. */
+  setTexture(n: number): void;
+}
+
+/** The texture browser's place: texture number `index` of `count`. */
+export interface TextureShown {
+  index: number;
+  name: string;
+  count: number;
 }
 
 /** Where the player is in the level's BSP tree (`R_PointInSubsector`). */

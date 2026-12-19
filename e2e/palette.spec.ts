@@ -57,6 +57,8 @@ test('V cycles the views and [ ] step through the palettes, wrapping', async ({ 
   await page.keyboard.press('v');
   expect(await state()).toEqual({ view: '3d', palette: 0 });
   await page.keyboard.press('v');
+  expect(await state()).toEqual({ view: 'textures', palette: 0 });
+  await page.keyboard.press('v');
   expect(await state()).toEqual({ view: 'automap', palette: 0 });
   await page.keyboard.press(']');
   await page.keyboard.press(']');
