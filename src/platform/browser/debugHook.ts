@@ -60,6 +60,11 @@ export interface McpDoomDebugHook {
   runTics(n: number): void;
   /** A copy of the player's position, facing and momentum (fixed point, BAM), or null with no level. */
   player(): Player | null;
+  /**
+   * Put the player at (x, y), in whole map units, facing `angle` (BAM), at
+   * rest, and redraw. A debug teleport: no collision, nothing triggered.
+   */
+  setPlayer(x: number, y: number, angle: number): void;
   /** Which subsector (BSP leaf) and sector the player is in, by index, or null with no level. */
   subsector(): PlayerLocation | null;
   /** The subsector indices the BSP walk visits from the player, front to back (culled ones left out), or null with no level. */

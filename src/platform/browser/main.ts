@@ -418,6 +418,11 @@ installDebugHook({
   },
   runTics: (n) => loop.runTics(n),
   player: () => (game.player ? { ...game.player } : null),
+  setPlayer: (x, y, angle) => {
+    if (!game.player) return;
+    Object.assign(game.player, { x: x * FRACUNIT, y: y * FRACUNIT, angle: angle >>> 0, momx: 0, momy: 0 });
+    render();
+  },
   subsector: () => {
     if (!level || !game.player) return null;
     const sub = pointInSubsector(level, game.player.x, game.player.y);

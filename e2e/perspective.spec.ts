@@ -15,9 +15,6 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
-
 /** One scripted step: hold these keys (Playwright names → our game keys) for n tics. */
 interface Step {
   keys: [playwright: string, game: keyof GameKeys][];
@@ -83,7 +80,8 @@ test.describe('wall heights in perspective on MAP01', () => {
     test(`${name}: the shell draws the same frame as core`, async ({ page }) => {
       await play(page, script);
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(simulate(script));
-      await page.locator('canvas').screenshot({ path: `docs/lessons/img/21-perspective-${name}.png`, style: HIDE_OVERLAYS });
+      // Lesson 21's screenshots (docs/lessons/img/21-perspective-*.png) show
+      // the walls before uppers and lowers; they're no longer re-saved.
     });
   }
 

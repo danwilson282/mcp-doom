@@ -162,7 +162,7 @@ describe('drawProjection: where map vertices land on the screen', () => {
 
 describe('drawClipOverlay: the occlusion counter and the open columns', () => {
   const viewheight = 168;
-  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 200, full: false };
+  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 200, uppers: 50, lowers: 20, full: false };
   const totals = { subsectors: 698, segs: 2233 };
 
   function draw(solidsegs: ClipRanges): Framebuffer {

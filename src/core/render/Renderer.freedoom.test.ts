@@ -15,13 +15,16 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
   const wad = Wad.fromBuffer(new Uint8Array(readFileSync(wadPath)).buffer);
   const renderer = new Renderer();
 
-  it('MAP01 start: the screen fills after 94 of 698 subsectors, every column painted once', () => {
+  it('MAP01 start: the screen fills after 56 of 698 subsectors, every column claimed once', () => {
     // Lesson 19, without occlusion: 518 subsectors, 1716 segs, 6013 columns.
+    // Lesson 20: 94 subsectors, 366 segs, 34 walls, 96 passes. Now a closed
+    // door in view is solid and hides what's behind it (38 subsectors fewer),
+    // and the openings draw 501 columns of uppers and 138 of lowers.
     const level = loadLevel(wad, 'MAP01');
     const start = spawnPlayer(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
     const stats = renderer.renderFrame(level, view, new Framebuffer());
-    expect(stats).toEqual({ subsectors: 94, segs: 366, walls: 34, passes: 96, columns: 320, full: true });
+    expect(stats).toEqual({ subsectors: 56, segs: 205, walls: 25, passes: 61, columns: 320, uppers: 501, lowers: 138, full: true });
   });
 
   it('on every map, from the start at 8 facings: the screen fills, with no column painted twice', () => {

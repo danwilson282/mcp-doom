@@ -1,0 +1,85 @@
+import { expect, test, type Page } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadLevel } from '../src/core/map/Level';
+import { ANG180 } from '../src/core/math/angle';
+import { FRACUNIT } from '../src/core/math/fixed';
+import { pointInSubsector } from '../src/core/render/bsp';
+import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
+import { Framebuffer } from '../src/core/render/Framebuffer';
+import { type FrameStats, Renderer } from '../src/core/render/Renderer';
+import { setupFrame } from '../src/core/render/view';
+import { spawnPlayer, VIEWHEIGHT } from '../src/core/sim';
+import { Wad } from '../src/core/wad/Wad';
+import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
+
+const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
+const hasFreedoom2 = existsSync(FREEDOOM2);
+
+/** Screenshots hide the overlays: their text depends on which WADs you have. */
+const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
+
+/** Where the player stands (whole map units) and faces (BAM); null: the map's start. */
+interface Spot {
+  name: string;
+  at: { x: number; y: number; angle: number } | null;
+}
+
+/** The fixed MAP01 views this lesson checks and photographs. */
+const SPOTS: Spot[] = [
+  // Lesson 21's start view: the steps and lintels between rooms now drawn.
+  { name: 'start', at: null },
+  // At the foot of the staircase east of the start, looking back up it
+  // (west): five risers, each 16 high, under a lintel where the ceiling
+  // drops from 128 to 64.
+  { name: 'stairs-up', at: { x: 400, y: -128, angle: ANG180 } },
+  // A staircase climbing east (floors −48 → 16), from its foot.
+  { name: 'stairs-east', at: { x: 1440, y: -80, angle: 0 } },
+];
+
+test.use({ viewport: { width: 1600, height: 1200 } });
+
+test.describe('two-sided lines on MAP01: uppers, lowers and windows', () => {
+  test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
+
+  const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
+  const renderer = new Renderer();
+
+  /** The same view in Node: the frame the shell must show, and its stats. */
+  function simulate(spot: Spot): { hash: number; stats: FrameStats } {
+    const level = loadLevel(wad!, 'MAP01');
+    const player = spot.at
+      ? { x: spot.at.x * FRACUNIT, y: spot.at.y * FRACUNIT, angle: spot.at.angle }
+      : spawnPlayer(level);
+    const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
+    const fb = new Framebuffer();
+    fb.clear(STATUS_BAR_COLOR);
+    const stats = renderer.renderFrame(level, view, fb);
+    return { hash: fb.hash(), stats };
+  }
+
+  /** Opens the shell paused on the 3D view, standing at the spot. */
+  async function goTo(page: Page, spot: Spot): Promise<void> {
+    await page.goto('/?paused=1&view=3d');
+    await page.waitForFunction(() => window.__mcpDoom !== undefined);
+    await page.evaluate(() => window.__mcpDoom!.whenReady());
+    if (spot.at) await page.evaluate((at) => window.__mcpDoom!.setPlayer(at.x, at.y, at.angle), spot.at);
+  }
+
+  for (const spot of SPOTS) {
+    test(`${spot.name}: the shell draws the same frame as core`, async ({ page }) => {
+      await goTo(page, spot);
+      const { hash, stats } = simulate(spot);
+      expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(hash);
+      expect(await page.evaluate(() => window.__mcpDoom!.frameStats())).toEqual(stats);
+      await page.locator('canvas').screenshot({ path: `docs/lessons/img/22-portals-${spot.name}.png`, style: HIDE_OVERLAYS });
+    });
+  }
+
+  test('every view draws lowers (steps) and uppers (lintels)', () => {
+    for (const spot of SPOTS) {
+      const { stats } = simulate(spot);
+      expect([spot.name, stats.lowers > 0, stats.uppers > 0, stats.full]).toEqual([spot.name, true, true, true]);
+    }
+  });
+});
