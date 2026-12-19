@@ -11,7 +11,8 @@
  *
  * Built in: Lessons 11 (the framebuffer), 12 (PLAYPAL, COLORMAP and their
  * debug views), 13 (line drawing and clipping, for the automap), 16 (point in
- * subsector), 17 (the front-to-back walk and bbox culling) and 18–31.
+ * subsector), 17 (the front-to-back walk and bbox culling), 18 (the
+ * projection tables and the per-frame view) and 19–31.
  */
 
 export {
@@ -29,8 +30,11 @@ export {
   COLORMAP_GRID,
   drawColormapGrid,
   drawPaletteSwatch,
+  drawProjection,
   PALETTE_SWATCH,
   PALETTE_SWATCH_HASH,
+  PROJECTION_RAMP,
+  STATUS_BAR_COLOR,
 } from './debugViews';
 export { BOTTOM, clipFline, drawFline, type FLine, type FPoint, LEFT, outcode, RIGHT, TOP } from './drawLine';
 export { Framebuffer, fnv1a, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
@@ -51,3 +55,12 @@ export {
 } from './palette';
 export type { Colormaps, Playpal } from './palette';
 export { drawTestPattern, TEST_PATTERN_HASH } from './testPattern';
+export {
+  FIELDOFVIEW,
+  initViewTables,
+  pointToX,
+  setupFrame,
+  ST_HEIGHT,
+  type ViewSetup,
+  type ViewTables,
+} from './view';

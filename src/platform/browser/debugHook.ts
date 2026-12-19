@@ -14,8 +14,11 @@ export interface WadSummary {
   maps: string[];
 }
 
-/** What the shell draws: Lesson 13's automap, Lesson 11's test pattern, or one of Lesson 12's colour-lump views. */
-export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap'] as const;
+/**
+ * What the shell draws: Lesson 13's automap, Lesson 11's test pattern, one
+ * of Lesson 12's colour-lump views, or Lesson 18's projection markers.
+ */
+export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap', 'projection'] as const;
 export type View = (typeof VIEWS)[number];
 
 /** The current view, and which of PLAYPAL's 14 palettes the screen is shown through. */
@@ -59,6 +62,12 @@ export interface McpDoomDebugHook {
   subsector(): PlayerLocation | null;
   /** The subsector indices the BSP walk visits from the player, front to back (culled ones left out), or null with no level. */
   visitOrder(): number[] | null;
+  /**
+   * The screen column edge (0–320) the map point (x, y), in whole map units,
+   * lands on from the player's view, or null if it's out of view or no
+   * level is loaded.
+   */
+  columnOf(x: number, y: number): number | null;
 }
 
 /** Where the player is in the level's BSP tree (`R_PointInSubsector`). */

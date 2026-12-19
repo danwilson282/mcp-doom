@@ -80,8 +80,8 @@ export function pointInSubsector(level: Pick<Level, 'nodes' | 'subsectors'>, x: 
 
 /**
  * Where the view is from: vanilla's globals `viewx`, `viewy` (fixed) and
- * `viewangle` (BAM). The player fits this shape. Lesson 18 grows it into
- * the full view setup (`R_SetupFrame`).
+ * `viewangle` (BAM). The player fits this shape, and so does the full
+ * per-frame `ViewSetup` (view.ts).
  */
 export interface Viewer {
   x: number;
@@ -94,7 +94,7 @@ export interface Viewer {
  * screen, BAM. Vanilla's `clipangle`, which `R_InitTextureMapping` sets to
  * `xtoviewangle[0]`: for a 320-wide view that is 0x20080000, one fine angle
  * (about 0.04°) past 45°, because the screen's edge column rounds outward.
- * Lesson 18 builds those tables and derives it.
+ * `initViewTables` (view.ts) derives it; view.test.ts checks the two agree.
  */
 export const CLIPANGLE = 0x20080000;
 
@@ -166,8 +166,8 @@ export function checkBBox(viewer: Viewer, box: BBox, clipangle = CLIPANGLE): boo
     if (tspan >= span) return false; // entirely off the right
     angle2 = -clipangle >>> 0;
   }
-  // Lesson 18 turns angle1..angle2 into screen columns here, and Lesson 20
-  // asks whether solid walls already cover them.
+  // Vanilla turns angle1..angle2 into screen columns here (viewangletox,
+  // view.ts), and Lesson 20 asks whether solid walls already cover them.
   return true;
 }
 

@@ -14,6 +14,9 @@ import { finecosine, finesine } from '../math/tables';
 /** The player's radius (p_local.h): 16 map units. */
 export const PLAYERRADIUS = 16 * FRACUNIT;
 
+/** How far above the floor the player's eyes are (p_local.h): 41 map units. */
+export const VIEWHEIGHT = 41 * FRACUNIT;
+
 /** The player's position and movement. Map values are 16.16 fixed; `angle` is BAM. */
 export interface Player {
   x: number;
