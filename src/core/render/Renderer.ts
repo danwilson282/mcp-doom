@@ -2,23 +2,34 @@
 // R_Subsector (r_bsp.c): walk the BSP front to back, and hand each seg of
 // each subsector reached to R_AddLine (segs.ts).
 //
-// So far a wall is a flat-coloured, full-height band across the columns it
-// covers, drawn only where no nearer solid wall already is (Lesson 20).
-// Still to come: heights (21), the upper and lower parts of two-sided lines
-// (22), textures (24), light (25), floors and ceilings (26–28).
+// So far a wall is a flat-coloured column per screen column, as tall as it
+// looks from here (Lesson 21), drawn only where no nearer solid wall already
+// is (Lesson 20). Still to come: the upper and lower parts of two-sided
+// lines (22), textures (24), light (25), floors and ceilings (26–28).
 import type { Level } from '../map/Level';
+import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
 import { ClipRanges } from './clipRanges';
 import type { Framebuffer } from './Framebuffer';
 import { addLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
+import { storeWallRange } from './walls';
 
 /**
- * The flat colours walls are drawn in, by seg number: mid-bright red, green,
- * blue, orange, yellow, brown, purple and grey in palette 0. Neighbouring
- * segs usually get different colours, so each one shows up as its own band.
+ * The first entry of eight 16-colour ramps in PLAYPAL, each running from
+ * light to dark: red, green, blue, orange, brown, grey, tan and pink.
  */
-export const WALL_COLORS: readonly number[] = [176, 118, 200, 216, 231, 72, 252, 96];
+const SECTOR_RAMPS: readonly number[] = [176, 112, 192, 208, 64, 80, 128, 16];
+
+/**
+ * The flat colour a wall is drawn in until textures (Lesson 24): a hue per
+ * sector, so each room reads as one place, and four shades of it by seg
+ * number, so a room's walls stand apart at its corners. Our debug colouring,
+ * not vanilla's.
+ */
+export function wallColor(sector: number, seg: number): number {
+  return SECTOR_RAMPS[sector % SECTOR_RAMPS.length]! + 2 + 2 * (seg % 4);
+}
 
 /** What one frame did: how much of the map it looked at, and how much it drew. */
 export interface FrameStats {
@@ -51,8 +62,21 @@ export class Renderer {
   /** The columns solid walls have covered this frame. Vanilla's `solidsegs`. */
   readonly solidsegs: ClipRanges;
 
+  /** Sector → its index in the level, for wallColor. Rebuilt when the level changes. */
+  private sectorNums = new Map<Sector, number>();
+  private sectorsOf: readonly Sector[] | null = null;
+
   constructor(readonly tables: ViewTables = initViewTables()) {
     this.solidsegs = new ClipRanges(tables.viewwidth);
+  }
+
+  /** The index of `sector` in `sectors` (vanilla works it out by pointer subtraction). */
+  private sectorNum(sectors: readonly Sector[], sector: Sector): number {
+    if (this.sectorsOf !== sectors) {
+      this.sectorsOf = sectors;
+      this.sectorNums = new Map(sectors.map((s, i) => [s, i]));
+    }
+    return this.sectorNums.get(sector) ?? 0;
   }
 
   /**
@@ -61,7 +85,7 @@ export class Renderer {
    * `R_RenderPlayerView` (r_main.c).
    */
   renderFrame(
-    level: Pick<Level, 'nodes' | 'subsectors' | 'segs'>,
+    level: Pick<Level, 'nodes' | 'subsectors' | 'segs' | 'sectors'>,
     view: ViewSetup,
     fb: Framebuffer,
     options: FrameOptions = {},
@@ -98,11 +122,13 @@ export class Renderer {
             if (open) stats.passes++;
           } else {
             // One-sided: draw into the open gaps, then they're closed.
-            // Stand-in for R_StoreWallRange: whole columns, in the seg's colour.
-            const color = WALL_COLORS[i % WALL_COLORS.length]!;
-            this.solidsegs.clipSolid(span.x1, span.x2, (x1, x2) => {
-              fb.fillRect(x1, 0, x2 - x1 + 1, viewheight, color);
-              stats.columns += x2 - x1 + 1;
+            // Each gap is one R_StoreWallRange call, as in vanilla.
+            const color = wallColor(this.sectorNum(level.sectors, seg.frontsector), i);
+            this.solidsegs.clipSolid(span.x1, span.x2, (start, stop) => {
+              storeWallRange(this.tables, view, seg, span.angle1, start, stop, (x, yl, yh) =>
+                fb.fillRect(x, yl, 1, yh - yl + 1, color),
+              );
+              stats.columns += stop - start + 1;
               open = true;
             });
             if (open) stats.walls++;

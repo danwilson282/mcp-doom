@@ -14,7 +14,7 @@
  * subsector), 17 (the front-to-back walk and bbox culling), 18 (the
  * projection tables and the per-frame view), 19 (segs to screen columns, and
  * the frame loop), 20 (occlusion: the solid-seg clip list, and its debug
- * overlay) and 21–31.
+ * overlay), 21 (wall heights in perspective) and 22–31.
  */
 
 export {
@@ -59,11 +59,23 @@ export {
   STARTREDPALS,
 } from './palette';
 export type { Colormaps, Playpal } from './palette';
-export { type FrameOptions, type FrameStats, Renderer, WALL_COLORS } from './Renderer';
+export { type FrameOptions, type FrameStats, Renderer, wallColor } from './Renderer';
 export { type ClipRange, ClipRanges, type DrawColumns } from './clipRanges';
 export { addLine, type ColumnSpan } from './segs';
 export { drawDebugText, GLYPHS, textWidth } from './debugText';
 export { drawTestPattern, TEST_PATTERN_HASH } from './testPattern';
+export {
+  type DrawWallColumn,
+  HEIGHTBITS,
+  HEIGHTUNIT,
+  pointToDist,
+  renderSegLoop,
+  scaleFromGlobalAngle,
+  type SegDistance,
+  segDistance,
+  storeWallRange,
+  type WallRange,
+} from './walls';
 export {
   FIELDOFVIEW,
   initViewTables,
