@@ -34,6 +34,7 @@ The build journey lives in `docs/CURRICULUM.md`. Progress lives in `docs/PROGRES
 | `/recap` | Where am I, what have I learned, what's next |
 | `/finish-lesson` | Verify, update progress, make the lesson's single commit, PR and squash-merge |
 | `/wad-inspect <wad> [lump\|map]` | Inspect WAD contents with the project's `wad-info` CLI (from Lesson 04) |
+| `/linkedin-post phase <N>\|<brief>` | Draft a LinkedIn post in the user's voice (phase summary or brief) into gitignored `social/`; reads lesson branches via `git show`, never commits |
 
 Skill definitions live in `.claude/skills/<name>/SKILL.md`.
 
