@@ -1,14 +1,22 @@
 import { describe, expect, it } from '@jest/globals';
+import type { Vertex } from '../map/types';
+import { FRACUNIT } from '../math/fixed';
 import {
   COLORMAP_GRID,
   drawColormapGrid,
   drawPaletteSwatch,
+  drawProjection,
   PALETTE_SWATCH,
   PALETTE_SWATCH_HASH,
+  PROJECTION_RAMP,
+  ROOM_MARKER_COLOR,
+  STATUS_BAR_COLOR,
+  TICK_HEIGHT,
   WHITE,
 } from './debugViews';
 import { Framebuffer } from './Framebuffer';
 import { COLORMAP_COUNT, loadColormap } from './palette';
+import { initViewTables, pointToX, setupFrame } from './view';
 
 describe('drawPaletteSwatch', () => {
   const fb = new Framebuffer();
@@ -70,5 +78,82 @@ describe('drawColormapGrid', () => {
     expect(x + 256).toBeLessThan(320);
     expect(rowTop(0) - 1).toBeGreaterThanOrEqual(0);
     expect(rowTop(33) + rowHeight).toBeLessThan(200);
+  });
+});
+
+describe('drawProjection: where map vertices land on the screen', () => {
+  const tables = initViewTables(); // 320 × 168
+  const view = setupFrame({ x: 0, y: 0, angle: 0 }, 0); // at the origin, facing east
+  const v = (x: number, y: number): Vertex => ({ x: x * FRACUNIT, y: y * FRACUNIT });
+  const col = (vertex: Vertex) => pointToX(tables, view, vertex.x, vertex.y);
+
+  // A room ahead, from x 32 to 96 and y −16 to 16, with all four corners in
+  // view; and two vertices that belong to some other sector.
+  const room = { floorheight: 0 } as const;
+  const elsewhere = { floorheight: 0 } as const;
+  const [ne, nw, sw, se] = [v(96, 16), v(32, 16), v(32, -16), v(96, -16)];
+  const near = v(32, 0); // straight ahead, 32 units
+  const far = v(2000, 0); // straight ahead, 2000 units
+  const line = (v1: Vertex, v2: Vertex, frontsector: object, backsector: object | null = null) => ({
+    v1,
+    v2,
+    frontsector,
+    backsector,
+  });
+  const level = {
+    vertexes: [ne, nw, sw, se, near, far],
+    lines: [line(ne, nw, room), line(nw, sw, room), line(sw, se, room), line(se, ne, room), line(near, far, elsewhere)],
+  };
+
+  /** The colours down rows y0..y1 − 1 of column x, as a set. */
+  const colours = (fb: Framebuffer, x: number, y0: number, y1: number): Set<number> =>
+    new Set(Array.from({ length: y1 - y0 }, (_, i) => fb.getPixel(x, y0 + i)));
+
+  it('marks each corner of the room you are in with a full-height marker at its column', () => {
+    const fb = new Framebuffer();
+    drawProjection(fb, tables, view, level, room);
+    for (const corner of [ne, nw, sw, se]) {
+      expect(colours(fb, col(corner)!, 0, tables.viewheight)).toEqual(new Set([ROOM_MARKER_COLOR]));
+    }
+  });
+
+  it('marks every other vertex in view with a short tick along the top, shaded by distance', () => {
+    const fb = new Framebuffer();
+    drawProjection(fb, tables, view, level, null); // no room: ticks only
+    expect(colours(fb, 160, 0, TICK_HEIGHT)).toEqual(new Set([PROJECTION_RAMP[0]])); // near wins the shared column
+    expect(colours(fb, 160, TICK_HEIGHT, tables.viewheight)).toEqual(new Set([0]));
+    const farOnly = new Framebuffer();
+    drawProjection(farOnly, tables, view, { vertexes: [far], lines: [] }, null);
+    expect(colours(farOnly, 160, 0, TICK_HEIGHT)).toEqual(new Set([PROJECTION_RAMP[PROJECTION_RAMP.length - 1]]));
+  });
+
+  it('puts marks only where pointToX says: nothing for vertices behind or beside the view', () => {
+    const fb = new Framebuffer();
+    const vertexes = [v(100, 20), v(100, -60), v(-100, 0), v(0, 100), v(100, 200)];
+    drawProjection(fb, tables, view, { vertexes, lines: [] }, null);
+    const marked = Array.from({ length: 320 }, (_, x) => x).filter((x) => fb.getPixel(x, 0) !== 0);
+    expect(marked).toEqual([col(vertexes[0]!), col(vertexes[1]!)]);
+  });
+
+  it('leaves out ticks for vertices more than 2048 units ahead', () => {
+    const fb = new Framebuffer();
+    // Not 2048 itself: finecosine[0] is cos of half a fine step, a hair under
+    // 1, so a vertex 2048 straight ahead measures 2047.99… and still counts.
+    drawProjection(fb, tables, view, { vertexes: [v(2100, 0)], lines: [] }, null);
+    expect(colours(fb, 160, 0, TICK_HEIGHT)).toEqual(new Set([0]));
+  });
+
+  it('skips a vertex on the right edge of the view: column edge 320 is past the last column', () => {
+    const fb = new Framebuffer();
+    expect(() => drawProjection(fb, tables, view, { vertexes: [v(100, -100)], lines: [] }, null)).not.toThrow();
+    expect(fb.pixels.slice(0, 320).every((p) => p === 0)).toBe(true);
+  });
+
+  it('fills the 32 rows below the 3D view, where the status bar will go', () => {
+    const fb = new Framebuffer();
+    drawProjection(fb, tables, view, { vertexes: [], lines: [] }, null);
+    expect(fb.getPixel(0, 167)).toBe(0);
+    expect(fb.getPixel(0, 168)).toBe(STATUS_BAR_COLOR);
+    expect(fb.getPixel(319, 199)).toBe(STATUS_BAR_COLOR);
   });
 });

@@ -3,10 +3,12 @@
 import { Game, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
-import { drawColormapGrid, drawPaletteSwatch } from '../../core/render/debugViews';
+import { drawColormapGrid, drawPaletteSwatch, drawProjection } from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { drawTestPattern } from '../../core/render/testPattern';
+import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
+import { type Player, VIEWHEIGHT } from '../../core/sim';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
   type AutomapControls,
@@ -72,9 +74,22 @@ let level: Level | null = null;
 let mapName: string | null = null;
 let automap: AutomapView | null = null;
 
+// --- The 3D view's projection tables: built once for the default screen size (R_ExecuteSetViewSize) ---
+const viewTables = initViewTables();
+
+/** This frame's viewpoint (R_SetupFrame): the player, eyes VIEWHEIGHT above the floor they stand on. */
+function viewFrom(lvl: Level, player: Player): ViewSetup {
+  return setupFrame(player, pointInSubsector(lvl, player.x, player.y).sector.floorheight + VIEWHEIGHT);
+}
+
 /** Draws the current view into the framebuffer (core's job), then shows it. */
 function render(): void {
   if (view === 'automap' && level && automap) drawAutomap(fb, level, automap, game.player);
+  else if (view === 'projection' && level && game.player) {
+    const room = pointInSubsector(level, game.player.x, game.player.y).sector;
+    drawProjection(fb, viewTables, viewFrom(level, game.player), level, room);
+  }
+  else if (view === 'projection') fb.clear(0); // no map loaded
   else if (view === 'automap') fb.clear(0); // no map loaded
   else if (view === 'palette') drawPaletteSwatch(fb);
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
@@ -360,5 +375,9 @@ installDebugHook({
     const order: number[] = [];
     renderBspNode(level, game.player, (s) => order.push(s));
     return order;
+  },
+  columnOf: (x, y) => {
+    if (!level || !game.player) return null;
+    return pointToX(viewTables, viewFrom(level, game.player), x * FRACUNIT, y * FRACUNIT);
   },
 });

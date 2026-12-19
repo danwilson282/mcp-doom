@@ -19,5 +19,6 @@ export {
   spawnPlayer,
   STOPSPEED,
   thrust,
+  VIEWHEIGHT,
   xyMovement,
 } from './player';

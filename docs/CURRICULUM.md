@@ -257,7 +257,7 @@ Every lesson below uses these fields:
 - **Concepts:** 90° horizontal FOV; `centerx`, `projection`, `focal length`; precomputed `viewangletox[]` and `xtoviewangle[]` tables (`R_InitTextureMapping`); `clipangle`; why the view is 320 wide but a 3D view is 320×168 above the status bar.
 - **You'll build:** `src/core/render/view.ts` (`initViewTables(width, height)`, `ViewSetup` from the player: `viewx`, `viewy`, `viewz`, `viewangle`, sin/cos).
 - **Tests:** Table monotonicity; centre angle → `centerx`; FOV edges → x = 0 and x = width; round-trip angle → x → angle within one column.
-- **Observable outcome:** 📸 A debug overlay draws a vertical marker at the screen column of each map vertex in view; screenshot at a fixed view.
+- **Observable outcome:** 📸 A debug view draws a vertical marker at the screen column of each map vertex in view (full height for the corners of the room you stand in, a short tick for the rest); screenshot at a fixed view.
 - **Done when:** A debug overlay can draw a vertical marker at the screen column of any map vertex in view.
 - **Original refs:** `r_main.c` (`R_InitTextureMapping`, `R_SetupFrame`, `R_ExecuteSetViewSize`).
 - **Size:** S

@@ -1,0 +1,168 @@
+// Projection: how angles from the viewer map to screen columns, and back.
+// Our R_ExecuteSetViewSize and R_InitTextureMapping (r_main.c): the screen
+// geometry and the two lookup tables, worked out once per screen size so the
+// renderer never needs a tangent or a divide to place a column.
+import { FixedDiv, FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
+import { ANG90, ANGLETOFINESHIFT, FINEANGLES } from '../math/angle';
+import { pointToAngle2 } from '../math/pointToAngle';
+import { finecosine, finesine, finetangent } from '../math/tables';
+import type { Viewer } from './bsp';
+import { SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
+
+/** Rows the status bar takes at the bottom of the screen (`ST_HEIGHT`, st_stuff.h). */
+export const ST_HEIGHT = 32;
+
+/** The view's width in fine angles: 2048 of 8192 is 90° (`FIELDOFVIEW`, r_main.c). */
+export const FIELDOFVIEW = 2048;
+
+/**
+ * The 3D view's size and the tables that project onto it. Built once by
+ * `initViewTables`, read every frame. Values ending `frac` are fixed 16.16.
+ */
+export interface ViewTables {
+  /** The view's size in pixels. */
+  viewwidth: number;
+  viewheight: number;
+  /** The column and row straight ahead. */
+  centerx: number;
+  centery: number;
+  centerxfrac: number;
+  centeryfrac: number;
+  /** Pixels per map unit at distance 1, fixed: the scale walls will use (Lesson 21). */
+  projection: number;
+  /** How far the eye sits behind the screen, in pixels, fixed. */
+  focallength: number;
+  /**
+   * Angle → column: for each fine angle from 90° right (index 0) to 90°
+   * left (4095), the column edge it lands on, 0..viewwidth. Index it with
+   * `(angle + ANG90) >>> ANGLETOFINESHIFT`, where angle is relative to the
+   * facing. Angles off the side of the view clamp to 0 or viewwidth.
+   */
+  viewangletox: Int32Array;
+  /**
+   * Column → angle: for each column edge 0..viewwidth, the angle (relative
+   * to the facing, BAM) of the rightmost fine angle that lands in it.
+   * Runs from just past 45° left down through 0 to just past 45° right.
+   */
+  xtoviewangle: Uint32Array;
+  /** Half the field of view: `xtoviewangle[0]`, 0x20080000 at 320 wide. */
+  clipangle: number;
+}
+
+/**
+ * Sets up a view `width` × `height` pixels. The default is vanilla's default
+ * screen size (screenblocks 10): the full 320 columns, and 168 rows above
+ * the 32-row status bar. Our `R_ExecuteSetViewSize` and
+ * `R_InitTextureMapping` (r_main.c).
+ */
+export function initViewTables(width = SCREENWIDTH, height = SCREENHEIGHT - ST_HEIGHT): ViewTables {
+  const centerx = width >> 1;
+  const centery = height >> 1;
+  const centerxfrac = centerx << FRACBITS;
+  const centeryfrac = centery << FRACBITS;
+
+  // The screen's edge is FIELDOFVIEW / 2 fine angles (45°) off centre, so
+  // the eye is centerx / tan 45° behind it. finetangent is indexed from
+  // -90°, so FINEANGLES / 4 is straight ahead.
+  const focallength = FixedDiv(centerxfrac, finetangent[FINEANGLES / 4 + FIELDOFVIEW / 2]!);
+
+  const viewangletox = new Int32Array(FINEANGLES / 2);
+  for (let i = 0; i < FINEANGLES / 2; i++) {
+    const tan = finetangent[i]!;
+    let t: number;
+    // Past 2 (about 63°) the angle is well off screen: mark it with a
+    // sentinel one beyond the edge, and keep FixedMul from overflowing.
+    if (tan > FRACUNIT * 2) t = -1;
+    else if (tan < -FRACUNIT * 2) t = width + 1;
+    else {
+      // x = centerx − tan · focallength, rounded up to a whole column.
+      // Positive angles are to the left, hence the minus.
+      t = FixedMul(tan, focallength);
+      t = (centerxfrac - t + FRACUNIT - 1) >> FRACBITS;
+      if (t < -1) t = -1;
+      else if (t > width + 1) t = width + 1;
+    }
+    viewangletox[i] = t;
+  }
+
+  // Scan the table for each column: the first (rightmost) fine angle that
+  // lands on x or left of it. This must run before the sentinels go: the
+  // width + 1 entries are what keep the right edge from matching index 0.
+  const xtoviewangle = new Uint32Array(width + 1);
+  for (let x = 0; x <= width; x++) {
+    let i = 0;
+    while (viewangletox[i]! > x) i++;
+    xtoviewangle[x] = ((i << ANGLETOFINESHIFT) - ANG90) >>> 0;
+  }
+
+  // Now take out the sentinels: off the left is column 0, off the right is
+  // the right edge.
+  for (let i = 0; i < FINEANGLES / 2; i++) {
+    if (viewangletox[i] === -1) viewangletox[i] = 0;
+    else if (viewangletox[i] === width + 1) viewangletox[i] = width;
+  }
+
+  return {
+    viewwidth: width,
+    viewheight: height,
+    centerx,
+    centery,
+    centerxfrac,
+    centeryfrac,
+    projection: centerxfrac,
+    focallength,
+    viewangletox,
+    xtoviewangle,
+    // The leftmost column's angle is how far either side is still on
+    // screen. It rounds outward: one fine angle past 45°.
+    clipangle: xtoviewangle[0]!,
+  };
+}
+
+/**
+ * Where this frame is seen from: vanilla's globals `viewx`, `viewy`, `viewz`
+ * (fixed), `viewangle` (BAM) and the facing's `viewsin` and `viewcos`
+ * (fixed). Set once per frame, then read by every part of the renderer.
+ */
+export interface ViewSetup {
+  viewx: number;
+  viewy: number;
+  viewz: number;
+  viewangle: number;
+  viewsin: number;
+  viewcos: number;
+}
+
+/**
+ * This frame's viewpoint, from the player. Our `R_SetupFrame` (r_main.c),
+ * the viewpoint part. `viewz` is passed in: the player has no height until
+ * Lesson 34 (vanilla reads `player->viewz`, the eyes 41 units above the floor).
+ */
+export function setupFrame(viewer: Viewer, viewz: number): ViewSetup {
+  const fine = viewer.angle >>> ANGLETOFINESHIFT;
+  return {
+    viewx: viewer.x,
+    viewy: viewer.y,
+    viewz,
+    viewangle: viewer.angle,
+    // Looked up once here, so walls and floors never touch the trig tables
+    // for the facing again this frame.
+    viewsin: finesine[fine]!,
+    viewcos: finecosine[fine]!,
+  };
+}
+
+/**
+ * The screen column edge (0..viewwidth) that the map point (x, y) lands on,
+ * or null if it's outside the view. The first half of what `R_AddLine`
+ * (r_bsp.c) does with each end of a wall: the angle from the viewer,
+ * relative to the facing, then `viewangletox`.
+ */
+export function pointToX(tables: ViewTables, view: ViewSetup, x: number, y: number): number | null {
+  // 0 is straight ahead, positive is left, as for checkBBox (bsp.ts).
+  const angle = (pointToAngle2(view.viewx, view.viewy, x, y) - view.viewangle) >>> 0;
+  // Within ±clipangle? Shifted by clipangle, that's one unsigned compare,
+  // and anything behind (a huge unsigned angle) fails it too.
+  if (((angle + tables.clipangle) >>> 0) > 2 * tables.clipangle) return null;
+  return tables.viewangletox[((angle + ANG90) >>> 0) >>> ANGLETOFINESHIFT]!;
+}

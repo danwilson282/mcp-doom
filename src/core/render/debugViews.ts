@@ -1,8 +1,12 @@
-// Diagnostic pictures of the colour lumps, drawn as indices like everything
-// else in core. The original had no such views (id looked at the lumps in
-// their own tools); they're how we check the tables by eye.
+// Diagnostic pictures of the colour lumps and the projection tables, drawn
+// as indices like everything else in core. The original had no such views
+// (id looked at the lumps in their own tools); they're how we check the
+// tables by eye.
+import { FixedMul, FRACBITS } from '../math/fixed';
+import type { Vertex } from '../map/types';
 import type { Framebuffer } from './Framebuffer';
 import { COLORMAP_COUNT, type Colormaps, NUMCOLORMAPS } from './palette';
+import { pointToX, type ViewSetup, type ViewTables } from './view';
 
 /** White in palette 0 of every IWAD's PLAYPAL. Used for the colormap grid's frame. */
 export const WHITE = 4;
@@ -65,4 +69,76 @@ export function drawColormapGrid(fb: Framebuffer, colormaps: Colormaps): void {
     const y = rowTop(row);
     for (let col = 0; col < 256; col++) fb.fillRect(x + col, y, 1, rowHeight, map[col]!);
   }
+}
+
+/**
+ * The projection ticks' shades, nearest first: palette 0's grey ramp from
+ * near-white (80) down to near-black (111), so far ticks fade into the dark.
+ */
+export const PROJECTION_RAMP: readonly number[] = Array.from({ length: 32 }, (_, i) => 80 + i);
+
+/** Map units of distance ahead per shade: 32 shades of 64 units cover 2048 units. */
+const SHADE_BITS = 6;
+
+/** How tall the ticks for vertices outside your room are, in rows from the top. */
+export const TICK_HEIGHT = 6;
+
+/** Yellow in palette 0: the full-height markers for your room's corners. */
+export const ROOM_MARKER_COLOR = 231;
+
+/** A mid grey for the rows below the 3D view, where the status bar will go. */
+export const STATUS_BAR_COLOR = 6 * 16 + 8;
+
+/** The parts of a level the projection view reads; any sector type will do. */
+export interface ProjectionMap<S> {
+  vertexes: readonly Vertex[];
+  lines: readonly { v1: Vertex; v2: Vertex; frontsector: S; backsector: S | null }[];
+}
+
+/**
+ * The projection tables at work: where each map vertex in view lands on the
+ * screen (`pointToX`). The corners of `room` (the sector you're standing
+ * in) get full-height yellow markers, so you can match them to the walls
+ * around you. Every other vertex in view gets a short tick along the top,
+ * shaded by how far ahead it is, nearer over farther; past 2048 units it's
+ * left out. Only the top `viewheight` rows are the 3D view: the rest is the
+ * status bar's.
+ */
+export function drawProjection<S>(
+  fb: Framebuffer,
+  tables: ViewTables,
+  view: ViewSetup,
+  map: ProjectionMap<S>,
+  room: S | null,
+): void {
+  fb.clear(0);
+  fb.fillRect(0, tables.viewheight, fb.width, fb.height - tables.viewheight, STATUS_BAR_COLOR);
+
+  const corners = new Set<Vertex>();
+  for (const line of map.lines) {
+    if (room !== null && (line.frontsector === room || line.backsector === room)) {
+      corners.add(line.v1);
+      corners.add(line.v2);
+    }
+  }
+
+  const ticks: { x: number; shade: number }[] = [];
+  const markers: number[] = [];
+  for (const v of map.vertexes) {
+    const x = pointToX(tables, view, v.x, v.y);
+    // viewangletox gives column *edges*, 0..viewwidth: the last edge has no column.
+    if (x === null || x >= tables.viewwidth) continue;
+    if (corners.has(v)) {
+      markers.push(x);
+      continue;
+    }
+    // How far ahead: the vertex's offset along the facing (a dot product).
+    const depth = (FixedMul(v.x - view.viewx, view.viewcos) + FixedMul(v.y - view.viewy, view.viewsin)) | 0;
+    const shade = depth >> (FRACBITS + SHADE_BITS);
+    if (shade < PROJECTION_RAMP.length) ticks.push({ x, shade }); // past the last shade: too far to matter
+  }
+
+  ticks.sort((a, b) => b.shade - a.shade); // far first, so near ones end up on top
+  for (const { x, shade } of ticks) fb.fillRect(x, 0, 1, TICK_HEIGHT, PROJECTION_RAMP[shade]!);
+  for (const x of markers) fb.fillRect(x, 0, 1, tables.viewheight, ROOM_MARKER_COLOR);
 }
