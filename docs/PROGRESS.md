@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 14
+**Current lesson:** 15
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -23,7 +23,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 11 | The browser shell & framebuffer | done | lesson/11-browser-shell-framebuffer | 2026-12-19 | skipped |
 | 12 | PLAYPAL & COLORMAP | done | lesson/12-playpal-colormap | 2026-12-19 | skipped |
 | 13 | The automap | done | lesson/13-automap | 2026-12-19 | skipped |
-| 14 | The game loop & ticcmds | todo | | | |
+| 14 | The game loop & ticcmds | done | lesson/14-game-loop-ticcmds | 2026-12-19 | skipped |
 | 15 | A player that moves (on the automap) | todo | | | |
 | 16 | BSP theory & point-on-side | todo | | | |
 | 17 | Front-to-back traversal & bbox culling | todo | | | |
@@ -94,3 +94,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 12: quiz skipped; take it later with `/quiz 12`.
 - 2026-12-19 · Lesson 13: the shell now opens on the automap view (`?view=` still overrides; `framebuffer.spec` asks for the test pattern). With no player yet, the automap centres on the player 1 start and always reveals every line (vanilla's IDDT `cheating`); each keydown counts as one tic of pan or zoom until the game loop in Lesson 14. The grid, things, marks and follow mode aren't built.
 - 2026-12-19 · Lesson 13: quiz skipped; take it later with `/quiz 13`.
+- 2026-12-19 · Lesson 14: `G_BuildTiccmd`'s rules live in core (`core/game/buildTicCmd.ts`, pure, reusable headless); `platform/browser/input.ts` only maps `KeyboardEvent.code` to game keys. The loop caps catch-up at 35 tics per frame (vanilla has no cap; browsers suspend hidden tabs). The arrows still pan the automap *and* feed the ticcmd, and automap pan/zoom stay one step per keydown: both move to the tic loop with follow mode in Lesson 15.
+- 2026-12-19 · Lesson 14: quiz skipped; take it later with `/quiz 14`.

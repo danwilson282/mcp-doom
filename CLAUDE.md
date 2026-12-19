@@ -110,7 +110,7 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
 - **Real-WAD tests** use `describeIfWad('freedoom2.wad', ...)`, which skips (with a visible message) if the file isn't in `wads/`. Never fail CI because a WAD is missing.
 - **Maths tests** compare against known values from the original tables and specs.
 - **Playwright** covers browser integration and visuals. The browser shell exposes a debug hook `window.__mcpDoom` in dev/test builds: load a map, set the player position and angle, step N tics, and read the framebuffer hash and player state. Prefer **framebuffer hash** assertions (deterministic) over pixel screenshots. Use screenshot baselines only for human-visible checks.
-- **Lesson screenshots:** when a lesson draws something, its Playwright spec drives the shell to a fixed, deterministic state and saves the canvas (`page.locator('canvas').screenshot({ path })`, not the whole page, so the image is stable) to `docs/lessons/img/NN-<what>.png`. The lesson notes embed it. Commit the images.
+- **Lesson screenshots:** when a lesson draws something, its Playwright spec drives the shell to a fixed, deterministic state and saves the canvas (`page.locator('canvas').screenshot({ path })`, not the whole page, so the image is stable) to `docs/lessons/img/NN-<what>.png`. Hide the shell's HTML overlays (`#status`, `#controls`, `#tics`) with the screenshot `style` option: they sit over the canvas and their text changes from run to run. The lesson notes embed it. Commit the images.
 - Every lesson adds tests that prove its "Done when" criteria and its observable outcome.
 
 ## TypeScript conventions

@@ -1,0 +1,65 @@
+// The tic overlay: a debug readout of the main loop, drawn as HTML over the
+// canvas (the engine's own font arrives with the HUD in Lesson 49). It shows
+// the sim clock, how fast it really runs, and the cmd the keys produce.
+import type { TicCmd } from '../../core/game';
+
+/**
+ * Measures tics and frames per second since it started (or was reset),
+ * refreshing the reading once a second. The tic rate should read 35.0 on any
+ * display; the frame rate is whatever the display refreshes at.
+ *
+ * It averages from a fixed start, like TicClock counts from one: a fresh
+ * one-second window would hold 35 or 36 tics depending on where its edges
+ * fall between frames, and read 34.7 or 35.7 for a loop running at exactly 35.
+ */
+export class RateMeter {
+  ticRate: number | null = null;
+  frameRate: number | null = null;
+  private start: number | null = null;
+  private startTic = 0;
+  private frames = 0;
+  private lastReading = 0;
+
+  /** Call once per frame with the time and the game's tic count. */
+  frame(now: number, gametic: number): void {
+    if (this.start === null) {
+      this.start = now;
+      this.startTic = gametic;
+      this.frames = 0;
+      this.lastReading = now;
+      return;
+    }
+    this.frames++;
+    if (now - this.lastReading < 1000) return;
+    const elapsed = now - this.start;
+    this.ticRate = ((gametic - this.startTic) * 1000) / elapsed;
+    this.frameRate = (this.frames * 1000) / elapsed;
+    this.lastReading = now;
+  }
+
+  reset(): void {
+    this.ticRate = null;
+    this.frameRate = null;
+    this.start = null;
+  }
+}
+
+export interface OverlayState {
+  gametic: number;
+  ticRate: number | null;
+  frameRate: number | null;
+  paused: boolean;
+  cmd: TicCmd;
+}
+
+export function overlayText(s: OverlayState): string {
+  const rate = s.paused
+    ? 'paused'
+    : `${s.ticRate === null ? '…' : s.ticRate.toFixed(1)}   fps ${s.frameRate === null ? '…' : Math.round(s.frameRate)}`;
+  const { forwardmove, sidemove, angleturn, buttons } = s.cmd;
+  return [
+    `gametic   ${s.gametic}`,
+    `tics/s    ${rate}`,
+    `cmd  fwd ${forwardmove} side ${sidemove} turn ${angleturn} btn ${buttons}`,
+  ].join('\n');
+}
