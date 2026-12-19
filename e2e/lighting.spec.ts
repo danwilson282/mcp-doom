@@ -6,6 +6,7 @@ import { ANG90, ANG180 } from '../src/core/math/angle';
 import { FRACUNIT } from '../src/core/math/fixed';
 import { pointInSubsector } from '../src/core/render/bsp';
 import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
+import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { loadColormap } from '../src/core/render/palette';
 import { Renderer } from '../src/core/render/Renderer';
@@ -18,8 +19,6 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
 
 /** Where the player stands (whole map units) and faces (BAM). */
 interface Spot {
@@ -45,7 +44,12 @@ test.describe('lit walls on MAP01', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
-  const renderer = new Renderer(undefined, wad ? loadTextures(wad) : null, wad ? loadColormap(wad.getLump('COLORMAP')) : null);
+  const renderer = new Renderer(
+    undefined,
+    wad ? loadTextures(wad) : null,
+    wad ? loadColormap(wad.getLump('COLORMAP')) : null,
+    wad ? loadFlats(wad) : null,
+  );
 
   /** The same view in Node, lit or full bright: the frame the shell must show. */
   function simulate(spot: Spot, lit = true): number {
@@ -54,7 +58,7 @@ test.describe('lit walls on MAP01', () => {
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    new Renderer(renderer.tables, renderer.textures, lit ? renderer.colormaps : null).renderFrame(level, view, fb);
+    new Renderer(renderer.tables, renderer.textures, lit ? renderer.colormaps : null, renderer.flats).renderFrame(level, view, fb);
     return fb.hash();
   }
 
@@ -79,7 +83,7 @@ test.describe('lit walls on MAP01', () => {
       await goTo(page, spot);
       const hash = await page.evaluate(() => window.__mcpDoom!.framebufferHash());
       expect(hash).toBe(simulate(spot));
-      await page.locator('canvas').screenshot({ path: `docs/lessons/img/25-lighting-${spot.name}.png`, style: HIDE_OVERLAYS });
+      // Lesson 25's screenshots stay as they were taken: no floors or ceilings.
     });
   }
 

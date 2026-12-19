@@ -1,6 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
-import { toFixed } from '../math/fixed';
-import { MAXVISPLANES, PLANE_EMPTY, Visplanes } from './planes';
+import { ANG45, ANG90, FINEANGLES } from '../math/angle';
+import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
+import { initLightTables } from './lighting';
+import { makeSpans, MAXVISPLANES, PLANE_EMPTY, PlaneMapper, planeSpans, type Visplane, Visplanes } from './planes';
+import { initViewTables, setupFrame, type ViewSetup } from './view';
 
 describe('Visplanes.findPlane: one plane per (height, flat, light)', () => {
   it('starts a plane empty: no columns, every top[x] unmarked', () => {
@@ -118,5 +121,260 @@ describe('Visplanes.checkPlane: may a wall add columns start..stop to this plane
     const p = marked(planes, 40, 80);
     planes.checkPlane(p, 70, 100);
     expect(planes.findPlane(toFixed(0), 'FLAT5', 144)).toBe(p);
+  });
+});
+
+describe('PlaneMapper.mapPlane: one row of a floor or ceiling (R_MapPlane)', () => {
+  const tables = initViewTables();
+  const lights = initLightTables();
+  const flat = new Uint8Array(4096);
+  /** 34 stand-in colormaps, told apart by identity: which one a span got is its light level. */
+  const colormaps = Array.from({ length: 34 }, () => new Uint8Array(256));
+
+  /** A mapper for `view`, drawing a plane `height` units below (or above) the eye. */
+  function mapperFor(view: ViewSetup, height: number) {
+    const mapper = new PlaneMapper(tables, lights);
+    mapper.colormaps = colormaps;
+    mapper.startFrame(view);
+    mapper.setPlane(toFixed(height), lights.zlight[10]!, flat);
+    return mapper;
+  }
+
+  /**
+   * Where the eye ray through column x, row y meets a plane `height` below
+   * the eye, worked out with ordinary trig: the floor point (in map units)
+   * the renderer should draw at that pixel.
+   */
+  function hit(view: ViewSetup, x: number, y: number, height: number) {
+    // The ray is xtoviewangle[x] off the facing (positive is left)...
+    const rel = (tables.xtoviewangle[x]! | 0) * ((2 * Math.PI) / 2 ** 32);
+    const facing = view.viewangle * ((2 * Math.PI) / 2 ** 32);
+    // ...and drops (y − 84 + ½) rows per 160 forward.
+    const forward = (height * 160) / Math.abs(y - 84 + 0.5);
+    const along = forward / Math.cos(rel);
+    return {
+      x: view.viewx / FRACUNIT + along * Math.cos(facing + rel),
+      y: view.viewy / FRACUNIT + along * Math.sin(facing + rel),
+      /** How much floor one pixel covers there: along / 160 units. */
+      footprint: along / 160,
+    };
+  }
+
+  /** The flat position (map units) span `ds` puts under column x: xfrac is map x, yfrac is −map y. */
+  const texelAt = (ds: { x1: number; xfrac: number; yfrac: number; xstep: number; ystep: number }, x: number) => ({
+    x: (ds.xfrac + (x - ds.x1) * ds.xstep) / FRACUNIT,
+    y: -(ds.yfrac + (x - ds.x1) * ds.ystep) / FRACUNIT,
+  });
+
+  it('facing east, 41 above the floor, the bottom row is 78.6 units ahead, stepping south across the screen', () => {
+    const view = setupFrame({ x: 0, y: 0, angle: 0 }, toFixed(41));
+    const ds = mapperFor(view, 41).mapPlane(167, 0, 319);
+    expect(ds).toMatchObject({ y: 167, x1: 0, x2: 319 });
+    // 41 × 160 / 83.5 = 78.56 forward; one screen column is 78.56 / 160 = 0.49 units.
+    expect(ds.xstep / FRACUNIT).toBeCloseTo(0, 2);
+    expect(ds.ystep / FRACUNIT).toBeCloseTo(78.56 / 160, 2); // yfrac is −y: rightward is south
+    // The left edge, 45° to the left: 78.56 ahead and 78.56 to the north.
+    expect(ds.xfrac / FRACUNIT).toBeCloseTo(78.56, 0);
+    expect(-ds.yfrac / FRACUNIT).toBeCloseTo(78.56, 0);
+  });
+
+  it('puts under every pixel the floor point its eye ray hits, from any place and facing', () => {
+    const views = [
+      setupFrame({ x: 0, y: 0, angle: 0 }, 0),
+      setupFrame({ x: toFixed(1000), y: toFixed(-300), angle: ANG90 }, 0),
+      setupFrame({ x: toFixed(-64), y: toFixed(512), angle: (3 * ANG45) >>> 0 }, 0),
+      setupFrame({ x: toFixed(37), y: toFixed(5), angle: ((5000 * 2 ** 32) / FINEANGLES) >>> 0 }, 0),
+    ];
+    for (const view of views) {
+      for (const [height, y] of [[41, 167], [41, 120], [100, 100], [20, 0]] as const) {
+        const ds = mapperFor(view, height).mapPlane(y, 10, 300);
+        for (const x of [10, 100, 160, 250, 300]) {
+          const want = hit(view, x, y, height);
+          const got = texelAt(ds, x);
+          // Within about a pixel's footprint (and a unit close up). The step
+          // assumes the eye is exactly centerx behind the screen, while
+          // xtoviewangle rounds to whole fine angles: vanilla drifts the same.
+          expect(Math.hypot(got.x - want.x, got.y - want.y)).toBeLessThan(Math.max(1, 1.5 * want.footprint));
+        }
+      }
+    }
+  });
+
+  it('walking 64 units moves the texture exactly one flat: the floor stays fixed to the map', () => {
+    const here = setupFrame({ x: toFixed(100), y: toFixed(200), angle: ANG45 }, 0);
+    const there = setupFrame({ x: toFixed(164), y: toFixed(136), angle: ANG45 }, 0);
+    const a = mapperFor(here, 41).mapPlane(150, 0, 319);
+    const b = mapperFor(there, 41).mapPlane(150, 0, 319);
+    expect(b.xfrac - a.xfrac).toBe(toFixed(64));
+    expect(b.yfrac - a.yfrac).toBe(toFixed(64)); // 64 south is +64 in yfrac
+    expect([b.xstep, b.ystep]).toEqual([a.xstep, a.ystep]);
+    // Same texel under every column, as both are whole flats apart.
+    for (const x of [0, 160, 319]) {
+      const ta = texelAt(a, x);
+      const tb = texelAt(b, x);
+      expect((Math.floor(tb.x) - Math.floor(ta.x)) & 63).toBe(0);
+    }
+  });
+
+  it('turning swings the steps round with the view: a quarter turn swaps them', () => {
+    const east = mapperFor(setupFrame({ x: 0, y: 0, angle: 0 }, 0), 41).mapPlane(167, 0, 319);
+    const north = mapperFor(setupFrame({ x: 0, y: 0, angle: ANG90 }, 0), 41).mapPlane(167, 0, 319);
+    // Facing north, screen-right is east: +x, and no change in y.
+    expect(north.xstep / FRACUNIT).toBeCloseTo(east.ystep / FRACUNIT, 2);
+    expect(north.ystep / FRACUNIT).toBeCloseTo(0, 2);
+  });
+
+  it('a ceiling 41 above looks like a floor 41 below: only the height difference matters', () => {
+    const view = setupFrame({ x: 0, y: 0, angle: 0 }, 0);
+    const floor = mapperFor(view, 41).mapPlane(167, 0, 319);
+    const ceiling = { ...mapperFor(view, 41).mapPlane(0, 0, 319) };
+    expect([ceiling.xfrac, ceiling.yfrac, ceiling.xstep, ceiling.ystep]).toEqual([floor.xfrac, floor.yfrac, floor.xstep, floor.ystep]);
+  });
+
+  it('keeps each row\'s distance and steps until the height changes (vanilla\'s cachedheight)', () => {
+    const mapper = mapperFor(setupFrame({ x: 0, y: 0, angle: 0 }, 0), 41);
+    const first = { ...mapper.mapPlane(140, 0, 50) };
+    const again = { ...mapper.mapPlane(140, 200, 319) }; // the same row, another span
+    expect([again.xstep, again.ystep]).toEqual([first.xstep, first.ystep]);
+    mapper.setPlane(toFixed(82), lights.zlight[10]!, flat);
+    const twice = mapper.mapPlane(140, 0, 50);
+    expect(twice.ystep / first.ystep).toBeCloseTo(2, 3); // twice as high: twice as far, twice the step
+  });
+
+  it('lights each row by its distance: the bottom row brighter than one near the horizon', () => {
+    const mapper = mapperFor(setupFrame({ x: 0, y: 0, angle: 0 }, 0), 41);
+    const lightOf = (map: Uint8Array) => colormaps.findIndex((m) => m === map);
+    const near = lightOf(mapper.mapPlane(167, 0, 319).colormap);
+    const far = lightOf(mapper.mapPlane(90, 0, 319).colormap);
+    // 78.6 units is step 4 of band 10; row 90 is 6.5 rows below the horizon,
+    // 41 × 160 / 6.5 = 1009 units away: step 63.
+    expect(near).toBe(lights.zlight[10]![4]);
+    expect(FixedMul(toFixed(41), tables.yslope[90]!) >>> 20).toBe(63);
+    expect(far).toBe(lights.zlight[10]![63]);
+    expect(far).toBeGreaterThan(near);
+  });
+
+  it('draws full bright with no COLORMAP', () => {
+    const mapper = new PlaneMapper(tables, lights);
+    mapper.startFrame(setupFrame({ x: 0, y: 0, angle: 0 }, 0));
+    mapper.setPlane(toFixed(41), lights.zlight[0]!, flat);
+    expect(mapper.mapPlane(100, 0, 1).colormap.every((c, i) => c === i)).toBe(true);
+  });
+});
+
+/** A span as [row, first column, last column]. */
+type Span = [y: number, x1: number, x2: number];
+
+describe('makeSpans: two neighbouring columns of a plane into finished rows (R_MakeSpans)', () => {
+  /** Runs makeSpans for column x, given column x−1's rows t1..b1 and x's rows t2..b2. */
+  function step(x: number, t1: number, b1: number, t2: number, b2: number, spanstart: Int32Array): Span[] {
+    const spans: Span[] = [];
+    makeSpans(x, t1, b1, t2, b2, spanstart, (y, x1, x2) => spans.push([y, x1, x2]));
+    return spans;
+  }
+
+  it('rows that end at x are finished spans, from where they started to x − 1', () => {
+    const spanstart = new Int32Array(200);
+    spanstart.fill(3, 10, 15);
+    // Column 7 had rows 10..14; column 8 has 12..13: rows 10, 11 and 14 end.
+    expect(step(8, 10, 14, 12, 13, spanstart)).toEqual([
+      [10, 3, 7],
+      [11, 3, 7],
+      [14, 3, 7],
+    ]);
+  });
+
+  it('rows that begin at x get their start column, and nothing is drawn yet', () => {
+    const spanstart = new Int32Array(200);
+    expect(step(8, 12, 13, 10, 15, spanstart)).toEqual([]);
+    expect([...spanstart.subarray(10, 16)]).toEqual([8, 8, 0, 0, 8, 8]); // 12 and 13 carry on from before
+  });
+
+  it('an empty column (top 0xff) on either side ends or starts every row of the other', () => {
+    const spanstart = new Int32Array(200);
+    expect(step(5, PLANE_EMPTY, 0, 20, 22, spanstart)).toEqual([]);
+    expect([...spanstart.subarray(20, 23)]).toEqual([5, 5, 5]);
+    expect(step(9, 20, 22, PLANE_EMPTY, 0, spanstart)).toEqual([
+      [20, 5, 8],
+      [21, 5, 8],
+      [22, 5, 8],
+    ]);
+  });
+
+  it('two runs that do not overlap: the old one ends, the new one starts', () => {
+    const spanstart = new Int32Array(200);
+    spanstart.fill(1, 10, 13);
+    expect(step(4, 10, 12, 30, 31, spanstart)).toEqual([
+      [10, 1, 3],
+      [11, 1, 3],
+      [12, 1, 3],
+    ]);
+    expect([...spanstart.subarray(30, 32)]).toEqual([4, 4]);
+  });
+});
+
+describe('planeSpans: a whole plane as spans, left to right (the loop of R_DrawPlanes)', () => {
+  /** A plane covering columns given as [x, top, bottom]; other columns empty. */
+  function planeOf(columns: [x: number, top: number, bottom: number][]): Visplane {
+    const plane = new Visplanes(320).findPlane(0, 'FLAT', 0);
+    for (const [x, top, bottom] of columns) {
+      plane.top[x] = top;
+      plane.bottom[x] = bottom;
+      plane.minx = Math.min(plane.minx, x);
+      plane.maxx = Math.max(plane.maxx, x);
+    }
+    return plane;
+  }
+  const spansOf = (plane: Visplane): Span[] => {
+    const spans: Span[] = [];
+    planeSpans(plane, new Int32Array(200), (y, x1, x2) => spans.push([y, x1, x2]));
+    return spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  };
+
+  it('a rectangle is one span per row, its full width', () => {
+    expect(spansOf(planeOf([[10, 50, 52], [11, 50, 52], [12, 50, 52]]))).toEqual([
+      [50, 10, 12],
+      [51, 10, 12],
+      [52, 10, 12],
+    ]);
+  });
+
+  it('a floor in perspective: each row as wide as the columns that reach it', () => {
+    //        x: 0  1  2  3
+    // row 100:          ▓      only column 3 reaches up to 100
+    // row 101:    ▓  ▓  ▓
+    // row 102: ▓  ▓  ▓  ▓
+    expect(spansOf(planeOf([[0, 102, 102], [1, 101, 102], [2, 101, 102], [3, 100, 102]]))).toEqual([
+      [100, 3, 3],
+      [101, 1, 3],
+      [102, 0, 3],
+    ]);
+  });
+
+  it('covers every marked pixel exactly once, gaps (unmarked columns) included', () => {
+    const columns: [number, number, number][] = [];
+    // A jagged plane with a gap at 105..107 and a split at the edge of the screen.
+    for (let x = 100; x < 120; x++) {
+      if (x >= 105 && x <= 107) continue;
+      columns.push([x, 40 + ((x * 7) % 11), 60 + ((x * 5) % 13)]);
+    }
+    columns.push([0, 10, 20], [319, 30, 35]);
+    const plane = planeOf(columns);
+    const covered = new Map<string, number>();
+    for (const [y, x1, x2] of spansOf(plane)) {
+      for (let x = x1; x <= x2; x++) covered.set(`${x},${y}`, (covered.get(`${x},${y}`) ?? 0) + 1);
+    }
+    let marked = 0;
+    for (const [x, top, bottom] of columns) {
+      for (let y = top; y <= bottom; y++) {
+        expect(covered.get(`${x},${y}`)).toBe(1);
+        marked++;
+      }
+    }
+    expect(covered.size).toBe(marked); // and nothing outside the plane
+  });
+
+  it('draws nothing for an empty plane', () => {
+    expect(spansOf(new Visplanes(320).findPlane(0, 'FLAT', 0))).toEqual([]);
   });
 });

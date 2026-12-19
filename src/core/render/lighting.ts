@@ -1,10 +1,14 @@
-// Lighting: which COLORMAP each wall column is drawn through. Our light
-// tables from R_ExecuteSetViewSize (r_main.c) and the `walllights` parts of
-// R_StoreWallRange and R_RenderSegLoop (r_segs.c).
+// Lighting: which COLORMAP each wall column and each floor row is drawn
+// through. Our light tables from R_InitLightTables and R_ExecuteSetViewSize
+// (r_main.c), the `walllights` parts of R_StoreWallRange and
+// R_RenderSegLoop (r_segs.c), and the `planezlight` parts of R_DrawPlanes
+// and R_MapPlane (r_plane.c).
 //
 // There is no light maths per pixel. COLORMAP (Lesson 12) already holds 32
 // darker copies of the palette; lighting is choosing one of them, once per
-// column, from the sector's light byte and how big the wall looks.
+// wall column from the sector's light byte and how big the wall looks, and
+// once per floor span from the light byte and how far away the row is.
+import { FixedDiv, FRACUNIT } from '../math/fixed';
 import { NUMCOLORMAPS } from './palette';
 import { SCREENWIDTH } from './Framebuffer';
 
@@ -16,6 +20,10 @@ export const LIGHTSEGSHIFT = 4;
 export const MAXLIGHTSCALE = 48;
 /** Wall scale (fixed) >> this is its step: 4096ths, so scale 1.0 is step 16 (r_main.h). */
 export const LIGHTSCALESHIFT = 12;
+/** Distance steps per band for floors and ceilings: past the last, all share it (r_main.h). */
+export const MAXLIGHTZ = 128;
+/** Plane distance (fixed) >> this is its step: 16-unit steps, 2048 units in all (r_main.h). */
+export const LIGHTZSHIFT = 20;
 /** Two scale steps per colormap (r_main.c). */
 const DISTMAP = 2;
 
@@ -27,6 +35,12 @@ export interface LightTables {
    * stores pointers into COLORMAP; numbers keep this table WAD-independent.
    */
   scalelight: readonly Uint8Array[];
+  /**
+   * `zlight[band][step]`: the colormap number for a floor or ceiling row in
+   * light band 0..15 at distance step 0..127 (16 units each). Built once at
+   * startup in vanilla, not per view size: it uses the full screen width.
+   */
+  zlight: readonly Uint8Array[];
 }
 
 /**
@@ -51,7 +65,23 @@ export function initLightTables(viewwidth = SCREENWIDTH): LightTables {
     }
     return band;
   });
-  return { scalelight };
+  // The planes' table (R_InitLightTables): for each 16-unit distance step,
+  // the scale a wall would have at the far end of it (160 / distance), run
+  // through the same start map and slope, so a floor fades like a wall at
+  // the same distance.
+  const zlight = Array.from({ length: LIGHTLEVELS }, (_, i) => {
+    const startmap = Math.trunc(((LIGHTLEVELS - 1 - i) * 2 * NUMCOLORMAPS) / LIGHTLEVELS);
+    const band = new Uint8Array(MAXLIGHTZ);
+    for (let j = 0; j < MAXLIGHTZ; j++) {
+      const scale = FixedDiv((SCREENWIDTH / 2) * FRACUNIT, (j + 1) << LIGHTZSHIFT) >> LIGHTSCALESHIFT;
+      let level = startmap - Math.trunc(scale / DISTMAP);
+      if (level < 0) level = 0;
+      if (level >= NUMCOLORMAPS) level = NUMCOLORMAPS - 1;
+      band[j] = level;
+    }
+    return band;
+  });
+  return { scalelight, zlight };
 }
 
 /**
@@ -96,4 +126,26 @@ export function wallColormap(
   extralight = 0,
 ): number {
   return columnColormap(wallLights(tables, sectorLight, seg, extralight), scale);
+}
+
+/**
+ * The row of `zlight` a floor or ceiling uses: its light band plus
+ * `extralight`, clamped. No fake contrast: that's for walls. The
+ * `planezlight` lines of `R_DrawPlanes` (r_plane.c).
+ */
+export function planeLights(tables: LightTables, lightlevel: number, extralight = 0): Uint8Array {
+  let light = (lightlevel >> LIGHTSEGSHIFT) + extralight;
+  if (light >= LIGHTLEVELS) light = LIGHTLEVELS - 1;
+  if (light < 0) light = 0;
+  return tables.zlight[light]!;
+}
+
+/**
+ * The colormap number for one span of a plane row from `planeLights`, at
+ * `distance` (fixed). The `ds_colormap` lines of `R_MapPlane` (r_plane.c).
+ */
+export function spanColormap(planezlight: Uint8Array, distance: number): number {
+  let index = distance >>> LIGHTZSHIFT;
+  if (index >= MAXLIGHTZ) index = MAXLIGHTZ - 1;
+  return planezlight[index]!;
 }

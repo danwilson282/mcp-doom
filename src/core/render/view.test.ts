@@ -197,3 +197,28 @@ describe('pointToX: which column a map point lands in', () => {
     expect(pointToX(t, turnedAround, ...point)).toBeNull();
   });
 });
+
+describe('initViewTables: the plane tables (R_ExecuteSetViewSize, the planes part)', () => {
+  const t = initViewTables(320, 168);
+
+  test('yslope[y]: how far away, per unit of height, a plane is seen through row y', () => {
+    expect(t.yslope).toHaveLength(168);
+    // Row 0 is 83.5 rows above the centre line (rows are measured at their
+    // middles): a ceiling 1 unit above the eye is 160 / 83.5 = 1.916 away.
+    expect(t.yslope[0]).toBe(125577);
+    // The rows either side of the horizon look half a row off it: 320 units per unit.
+    expect(t.yslope[83]).toBe(320 * FRACUNIT);
+    expect(t.yslope[84]).toBe(320 * FRACUNIT);
+  });
+
+  test('yslope is the same above and below the centre line: floors and ceilings share it', () => {
+    for (let y = 0; y < 84; y++) expect(t.yslope[167 - y]).toBe(t.yslope[y]);
+  });
+
+  test('distscale[x]: 1 / cos of the column\'s angle, so a ray to the edge is √2 longer', () => {
+    expect(t.distscale).toHaveLength(320);
+    expect(t.distscale[160]! / FRACUNIT).toBeCloseTo(1, 3);
+    expect(t.distscale[0]! / FRACUNIT).toBeCloseTo(Math.SQRT2, 2);
+    expect(t.distscale[319]! / FRACUNIT).toBeCloseTo(Math.SQRT2, 2);
+  });
+});

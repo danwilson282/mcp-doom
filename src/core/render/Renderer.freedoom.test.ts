@@ -9,8 +9,9 @@ import { listMaps } from '../wad/namespaces';
 import { Wad } from '../wad/Wad';
 import { pointInSubsector } from './bsp';
 import { Framebuffer } from './Framebuffer';
+import { loadFlats } from './flats';
 import { loadColormap, loadPlaypal } from './palette';
-import { MAXVISPLANES } from './planes';
+import { MAXVISPLANES, PLANE_EMPTY, SKYFLATNAME } from './planes';
 import { Renderer } from './Renderer';
 import { loadTextures } from './textures';
 import { setupFrame } from './view';
@@ -146,6 +147,65 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
         if (plain.pixels[i] !== 0) expect(filled.pixels[i]).toBe(plain.pixels[i]);
       }
       expect(filled.hash()).toBe(3738436757); // untextured; docs/lessons/img/26-visplanes-start.png is textured
+    });
+  });
+  describe('flats (Lesson 27)', () => {
+    const textures = loadTextures(wad);
+    const colormaps = loadColormap(wad.getLump('COLORMAP'));
+    const wallsOnly = new Renderer(undefined, textures, colormaps);
+    const full = new Renderer(undefined, textures, colormaps, loadFlats(wad));
+    const level = loadLevel(wad, 'MAP01');
+    const start = spawnPlayer(level);
+    const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
+
+    /** Which pixels of the view the sky plane covers (left black until Lesson 28). */
+    function skyMask(renderer: Renderer): Uint8Array {
+      const mask = new Uint8Array(320 * renderer.tables.viewheight);
+      for (const pl of renderer.visplanes.planes()) {
+        if (pl.picnum !== SKYFLATNAME) continue;
+        for (let x = pl.minx; x <= pl.maxx; x++) {
+          if (pl.top[x] === PLANE_EMPTY) continue;
+          for (let y = pl.top[x]!; y <= pl.bottom[x]!; y++) mask[y * 320 + x] = 1;
+        }
+      }
+      return mask;
+    }
+
+    it('MAP01 start: the walls are untouched, floors and ceilings fill the rest but the sky; pinned by hash', () => {
+      const walls = new Framebuffer();
+      const stats = wallsOnly.renderFrame(level, view, walls);
+      const fb = new Framebuffer();
+      expect(full.renderFrame(level, view, fb)).toEqual(stats);
+      const sky = skyMask(full);
+      let filled = 0;
+      for (let i = 0; i < 320 * full.tables.viewheight; i++) {
+        if (walls.pixels[i] !== 0) expect(fb.pixels[i]).toBe(walls.pixels[i]);
+        else if (sky[i]) expect(fb.pixels[i]).toBe(0);
+        else if (fb.pixels[i] !== 0) filled++;
+      }
+      expect(filled).toBeGreaterThan(15000); // about a third of the view is floor and ceiling
+      expect(fb.hash()).toBe(3552251423); // docs/lessons/img/27-flats-start.png
+    });
+
+    it('on every map, from the start at 8 facings: every pixel but the sky is drawn', () => {
+      // Some flats have black (index 0) texels of their own, so draw through
+      // stand-in colormaps that turn 0 into 1. Untextured walls are never 0
+      // either: any black left outside the sky is a gap.
+      const noBlack = Array.from({ length: 34 }, () => Uint8Array.from({ length: 256 }, (_, c) => c || 1));
+      const renderer = new Renderer(undefined, null, noBlack, loadFlats(wad));
+      for (const map of listMaps(wad)) {
+        const lvl = loadLevel(wad, map);
+        const s = spawnPlayer(lvl);
+        const viewz = pointInSubsector(lvl, s.x, s.y).sector.floorheight + VIEWHEIGHT;
+        for (let turn = 0; turn < 8; turn++) {
+          const fb = new Framebuffer();
+          renderer.renderFrame(lvl, setupFrame({ ...s, angle: (turn * ANG45) >>> 0 }, viewz), fb);
+          const sky = skyMask(renderer);
+          let gaps = 0;
+          for (let i = 0; i < 320 * renderer.tables.viewheight; i++) if (fb.pixels[i] === 0 && !sky[i]) gaps++;
+          expect([map, turn, gaps]).toEqual([map, turn, 0]);
+        }
+      }
     });
   });
 });

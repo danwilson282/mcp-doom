@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 27
+**Current lesson:** 28
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -36,7 +36,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 24 | Textured walls | done | lesson/24-textured-walls | 2026-12-19 | skipped |
 | 25 | Lighting | done | lesson/25-lighting | 2026-12-19 | skipped |
 | 26 | Visplanes | done | lesson/26-visplanes | 2026-12-19 | skipped |
-| 27 | Drawing flats with spans | todo | | | |
+| 27 | Drawing flats with spans | done | lesson/27-drawing-flats-with-spans | 2026-12-19 | skipped |
 | 28 | The sky | todo | | | |
 | 29 | Sprite lumps, frames & rotations | todo | | | |
 | 30 | Projecting things into vissprites | todo | | | |
@@ -120,3 +120,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 25: quiz skipped; take it later with `/quiz 25`.
 - 2026-12-19 · Lesson 26: visplanes (`core/render/planes.ts`: `Visplanes` pool with `findPlane`/`checkPlane`/`clear`, `SegPlanes` = vanilla's `floorplane`/`ceilingplane`). `storeWallRange`/`renderSegLoop` take an optional `planes` and mark them; vanilla's view-plane checks (`markfloor` off for a floor at or above the eye, `markceiling` for a non-sky ceiling at or below it) are in, and changed no pinned hash. `picnum` stays a flat name until Lesson 27; `SKYFLATNAME` moved to `planes.ts`. The pool grows past `MAXVISPLANES` and flags `overflow` instead of crashing. `FrameStats` gains `visplanes`; `FrameOptions.visplanes` fills each plane with `planeColor(n)` (off by default, so older views and hashes are unchanged). Shell: **L** toggles the fill and the status-bar gauge (P is pause), `?planes=1`, debug hook `setPlanes`. MAP01 start: 44 planes; busiest view tried: 80 planes for 52 surfaces.
 - 2026-12-19 · Lesson 26: quiz skipped; take it later with `/quiz 26`.
+- 2026-12-19 · Lesson 27: floors and ceilings are drawn with flats (`core/render/flats.ts` = `R_InitFlats`; `drawSpan.ts` = `R_DrawSpan`; `planes.ts` gains `PlaneMapper` = `R_MapPlane`, `makeSpans`, `planeSpans`, `drawPlanes`). `initViewTables` gains `yslope`/`distscale`, `initLightTables` gains `zlight` (`planeLights`, `spanColormap`). `new Renderer(tables, textures, colormaps, flats)`: null flats leaves floors black. Visplanes keep flat *names*; the number is looked up at draw time (where Lesson 39's `flattranslation` goes). Sky planes are skipped (black) until Lesson 28; a missing flat draws nothing (vanilla quits at load). The older 3D e2e specs render with flats; `lighting.spec` no longer re-saves Lesson 25's screenshots.
+- 2026-12-19 · Lesson 27: quiz skipped; take it later with `/quiz 27`.

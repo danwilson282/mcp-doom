@@ -6,6 +6,7 @@ import { ANG180 } from '../src/core/math/angle';
 import { FRACUNIT } from '../src/core/math/fixed';
 import { pointInSubsector } from '../src/core/render/bsp';
 import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
+import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { type FrameStats, Renderer } from '../src/core/render/Renderer';
 import { loadColormap } from '../src/core/render/palette';
@@ -43,7 +44,12 @@ test.describe('two-sided lines on MAP01: uppers, lowers and windows', () => {
 
   const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
   // The shell draws with the WAD's textures (Lesson 24), so Node does too.
-  const renderer = new Renderer(undefined, wad ? loadTextures(wad) : null, wad ? loadColormap(wad.getLump('COLORMAP')) : null);
+  const renderer = new Renderer(
+    undefined,
+    wad ? loadTextures(wad) : null,
+    wad ? loadColormap(wad.getLump('COLORMAP')) : null,
+    wad ? loadFlats(wad) : null,
+  );
 
   /** The same view in Node: the frame the shell must show, and its stats. */
   function simulate(spot: Spot): { hash: number; stats: FrameStats } {
