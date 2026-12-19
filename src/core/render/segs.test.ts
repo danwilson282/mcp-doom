@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import type { Vertex } from '../map/types';
 import { toFixed } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
 import { addLine } from './segs';
 import { initViewTables, pointToX, setupFrame } from './view';
 
@@ -23,7 +24,7 @@ describe('addLine: which screen columns a wall covers (R_AddLine)', () => {
     const span = addLine(tables, east, seg);
     // Each end is 26.57° off centre: 160 ∓ tan(26.57°) · 159.88 = 160 ∓ 79.94,
     // rounded up to a column edge. The wall's last column is one before v2's edge.
-    expect(span).toEqual({ x1: 81, x2: 239 });
+    expect(span).toMatchObject({ x1: 81, x2: 239 });
     expect(span!.x1).toBe(pointToX(tables, east, seg.v1.x, seg.v1.y));
     expect(span!.x2).toBe(pointToX(tables, east, seg.v2.x, seg.v2.y)! - 1);
   });
@@ -65,30 +66,30 @@ describe('addLine: walls partly off screen are clipped to its edges', () => {
   it('off the left: starts at column 0', () => {
     // From 300 left (71.6°, off screen) to 50 right, 100 ahead.
     const seg = wall(100, 300, 100, -50);
-    expect(addLine(tables, east, seg)).toEqual({ x1: 0, x2: 239 });
+    expect(addLine(tables, east, seg)).toMatchObject({ x1: 0, x2: 239 });
   });
 
   it('off the right: ends at the last column, 319', () => {
-    expect(addLine(tables, east, wall(100, 50, 100, -300))).toEqual({ x1: 81, x2: 319 });
+    expect(addLine(tables, east, wall(100, 50, 100, -300))).toMatchObject({ x1: 81, x2: 319 });
   });
 
   it('off both sides: a wall wider than the view covers every column', () => {
-    expect(addLine(tables, east, wall(100, 1000, 100, -1000))).toEqual({ x1: 0, x2: 319 });
+    expect(addLine(tables, east, wall(100, 1000, 100, -1000))).toMatchObject({ x1: 0, x2: 319 });
   });
 
   it('a wall that runs from beside us to ahead of us is clipped, not lost', () => {
     // v1 is 90° to our left, level with us: not on screen at all. The wall
     // still reaches into view, ending 50 right of straight ahead.
-    expect(addLine(tables, east, wall(0, 100, 100, -50))).toEqual({ x1: 0, x2: 239 });
+    expect(addLine(tables, east, wall(0, 100, 100, -50))).toMatchObject({ x1: 0, x2: 239 });
   });
 
   it('a wall that starts behind us, to the left, is clipped to the left edge', () => {
     // v1 is 116.6° left: past 90°, off the end of viewangletox.
-    expect(addLine(tables, east, wall(-50, 100, 100, -50))).toEqual({ x1: 0, x2: 239 });
+    expect(addLine(tables, east, wall(-50, 100, 100, -50))).toMatchObject({ x1: 0, x2: 239 });
   });
 
   it('a wall that ends behind us, to the right, is clipped to the right edge', () => {
-    expect(addLine(tables, east, wall(100, 50, -50, -100))).toEqual({ x1: 81, x2: 319 });
+    expect(addLine(tables, east, wall(100, 50, -50, -100))).toMatchObject({ x1: 81, x2: 319 });
   });
 
   it('turning left slides the wall to the right, by the change in angle', () => {
@@ -101,5 +102,24 @@ describe('addLine: walls partly off screen are clipped to its edges', () => {
     // Each end lands where its own angle says, at the new facing.
     expect(after.x1).toBe(pointToX(tables, turned, seg.v1.x, seg.v1.y));
     expect(after.x2).toBe(pointToX(tables, turned, seg.v2.x, seg.v2.y)! - 1);
+  });
+});
+
+describe('addLine: rw_angle1, for the wall\'s distance (Lesson 21)', () => {
+  it('is the world angle from the viewer to v1', () => {
+    const seg = wall(100, 50, 100, -50);
+    const turned = setupFrame({ x: 0, y: 0, angle: 0x08000000 }, 0);
+    for (const view of [east, turned]) {
+      expect(addLine(tables, view, seg)!.angle1).toBe(pointToAngle2(0, 0, seg.v1.x, seg.v1.y));
+    }
+  });
+
+  it('is taken before clipping: v1 off screen still gives the angle to v1, not to the screen edge', () => {
+    // v1 is 71.6° left, off screen: the span starts at column 0, but the
+    // distance to the wall is measured from the real v1.
+    const seg = wall(100, 300, 100, -50);
+    const span = addLine(tables, east, seg)!;
+    expect(span.x1).toBe(0);
+    expect(span.angle1).toBe(pointToAngle2(0, 0, seg.v1.x, seg.v1.y));
   });
 });

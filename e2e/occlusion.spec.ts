@@ -15,14 +15,14 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
-
-/** Where to cut the walk short for the "half-built frame" screenshot. */
+/** Where to cut the walk short for the "half-built frame" check. */
 const WALK_LIMIT = 20;
 
 test.use({ viewport: { width: 1600, height: 1200 } });
 
+// Lesson 20's screenshots (docs/lessons/img/20-occlusion-*.png) show walls
+// as full-height bands. Since Lesson 21 walls have heights, so this spec no
+// longer re-saves them; it still checks shell = core.
 test.describe('occlusion with solid segs on MAP01', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
@@ -59,7 +59,6 @@ test.describe('occlusion with solid segs on MAP01', () => {
     expect(stats).toEqual(expected.stats);
     expect(stats).toMatchObject({ full: true, columns: 320, subsectors: 94 }); // Lesson 19: 518 and 6013
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/20-occlusion-start.png', style: HIDE_OVERLAYS });
   });
 
   test('cut short after 20 subsectors: only the nearest walls, the rest still open', async ({ page }) => {
@@ -70,7 +69,6 @@ test.describe('occlusion with solid segs on MAP01', () => {
     expect(stats).toEqual(expected.stats);
     expect(stats).toMatchObject({ full: false, subsectors: WALK_LIMIT });
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/20-occlusion-walk-20.png', style: HIDE_OVERLAYS });
 
     // Back to the whole walk: the same frame as before.
     await page.evaluate(() => window.__mcpDoom!.setWalkLimit(null));

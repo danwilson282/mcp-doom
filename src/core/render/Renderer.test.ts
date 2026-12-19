@@ -8,20 +8,32 @@ import { ANG180 } from '../math/angle';
 import { toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { Framebuffer } from './Framebuffer';
-import { Renderer, WALL_COLORS } from './Renderer';
+import { Renderer, wallColor } from './Renderer';
 import { setupFrame } from './view';
 
 const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
 
-/** The colour seg n is drawn in. */
-const colorOf = (seg: number): number => WALL_COLORS[seg % WALL_COLORS.length]!;
+/** The colour seg n of sector s is drawn in. */
+const colorOf = (sector: number, seg: number): number => wallColor(sector, seg);
 
-/** The colour in every row of column x of the view, if it's one colour top to bottom. */
-function columnColor(fb: Framebuffer, x: number, height: number): number | null {
-  const top = fb.getPixel(x, 0);
-  for (let y = 1; y < height; y++) if (fb.getPixel(x, y) !== top) return null;
-  return top;
+/**
+ * Column x of the view: the one wall in it, as [colour, top row, bottom
+ * row], with black (nothing drawn) above and below. Null if the column
+ * isn't one solid run of one colour on black.
+ */
+function columnWall(fb: Framebuffer, x: number, height: number): [color: number, top: number, bottom: number] | null {
+  let top = 0;
+  while (top < height && fb.getPixel(x, top) === 0) top++;
+  if (top === height) return null;
+  let bottom = height - 1;
+  while (fb.getPixel(x, bottom) === 0) bottom--;
+  const color = fb.getPixel(x, top);
+  for (let y = top; y <= bottom; y++) if (fb.getPixel(x, y) !== color) return null;
+  return [color, top, bottom];
 }
+
+/** The colour at eye level (row centery) in column x. */
+const eyeLevel = (fb: Framebuffer, x: number): number => fb.getPixel(x, 84);
 
 /**
  * The two rooms with a solid wall between them instead of a window: line 6
@@ -56,20 +68,38 @@ describe('Renderer.renderFrame: the nearest solid wall in each column, and nothi
   const stats = renderer.renderFrame(level, view, fb);
 
   it('each column shows the nearest solid wall; the window between the rooms is see-through', () => {
-    // Left to right across the screen: the west room's north wall (seg 5),
-    // the east room's north, east and south walls (2, 1, 0) seen through
-    // the window (two-sided seg 7, 54..266, which paints nothing), and the
-    // west room's south wall (4).
-    const expected: [first: number, last: number, seg: number][] = [
-      [0, 53, 5],
-      [54, 114, 2],
-      [115, 205, 1],
-      [206, 266, 0],
-      [267, 319, 4],
+    // Left to right across the screen: the west room's north wall (seg 5,
+    // sector 0), the east room's north, east and south walls (2, 1, 0,
+    // sector 1) seen through the window (two-sided seg 7, 54..266, which
+    // paints nothing), and the west room's south wall (4, sector 0).
+    const expected: [first: number, last: number, sector: number, seg: number][] = [
+      [0, 53, 0, 5],
+      [54, 114, 1, 2],
+      [115, 205, 1, 1],
+      [206, 266, 1, 0],
+      [267, 319, 0, 4],
     ];
-    for (const [first, last, seg] of expected) {
-      for (let x = first; x <= last; x++) expect([x, columnColor(fb, x, viewheight)]).toEqual([x, colorOf(seg)]);
+    for (const [first, last, sector, seg] of expected) {
+      for (let x = first; x <= last; x++) {
+        const wall = columnWall(fb, x, viewheight);
+        expect([x, wall?.[0]]).toEqual([x, colorOf(sector, seg)]);
+      }
     }
+  });
+
+  it('walls have height: the far east wall is short, and sits on the east room\'s raised floor', () => {
+    // The east wall is 224 ahead: scale 160 / 224 ≈ 0.714. The ceiling (128)
+    // is 87 above the eye (41): 62.1 pixels above row 84 → top row 22. The
+    // east floor is 24, so 17 below the eye: 12.1 pixels → bottom row 96.
+    expect(columnWall(fb, 160, viewheight)).toEqual([colorOf(1, 1), 22, 96]);
+  });
+
+  it('near walls are taller than far ones', () => {
+    // The west room's own north wall at the left edge is far nearer than
+    // the east room's walls in the middle.
+    const [, nearTop, nearBottom] = columnWall(fb, 0, viewheight)!;
+    const [, farTop, farBottom] = columnWall(fb, 160, viewheight)!;
+    expect(nearBottom - nearTop).toBeGreaterThan(farBottom - farTop);
   });
 
   it('looks at every seg the BSP walk reaches: five solid walls drawn, one window seen through', () => {
@@ -100,7 +130,7 @@ describe('Renderer.renderFrame: the nearest solid wall in each column, and nothi
     const s = renderer.renderFrame(walled, view, fbw);
     // Seg 7 is solid now: it covers the middle, and the east room's box is
     // hidden behind it, so its subsector is never reached.
-    for (let x = 54; x <= 266; x++) expect([x, columnColor(fbw, x, viewheight)]).toEqual([x, colorOf(7)]);
+    for (let x = 54; x <= 266; x++) expect([x, columnWall(fbw, x, viewheight)?.[0]]).toEqual([x, colorOf(0, 7)]);
     expect(s.subsectors).toBe(1);
     expect(s.segs).toBe(4);
     expect(s.walls).toBe(3);
@@ -115,7 +145,7 @@ describe('Renderer.renderFrame: the nearest solid wall in each column, and nothi
     expect(s.subsectors).toBe(1);
     expect(s.columns).toBe(54 + 53);
     expect(s.full).toBe(false);
-    expect(columnColor(fbl, 160, viewheight)).toBe(0);
+    expect(columnWall(fbl, 160, viewheight)).toBeNull(); // all black
     expect(renderer.solidsegs.covered().map((r) => [r.first, r.last])).toEqual([
       [0, 53],
       [267, 319],
@@ -126,8 +156,24 @@ describe('Renderer.renderFrame: the nearest solid wall in each column, and nothi
     const back = new Framebuffer();
     const west = setupFrame({ x: toFixed(96), y: toFixed(64), angle: ANG180 }, toFixed(41));
     const s = renderer.renderFrame(level, west, back);
-    expect(columnColor(back, 160, viewheight)).toBe(colorOf(6));
+    expect(eyeLevel(back, 160)).toBe(colorOf(0, 6));
     // The east room is behind us: the walk's bbox check skips it.
     expect(s.subsectors).toBe(1);
+  });
+});
+
+describe('wallColor: one hue per sector, four shades of it by seg', () => {
+  it('walls of one sector share a 16-colour ramp; neighbouring segs get different shades', () => {
+    const ramp = (c: number) => c >> 4;
+    for (const sector of [0, 1, 5, 13]) {
+      const shades = [0, 1, 2, 3].map((seg) => wallColor(sector, seg));
+      expect(new Set(shades.map(ramp)).size).toBe(1);
+      expect(new Set(shades).size).toBe(4);
+      expect(wallColor(sector, 4)).toBe(shades[0]); // and round again
+    }
+  });
+
+  it('neighbouring sectors get different hues', () => {
+    for (let s = 0; s < 8; s++) expect(wallColor(s, 0) >> 4).not.toBe(wallColor(s + 1, 0) >> 4);
   });
 });

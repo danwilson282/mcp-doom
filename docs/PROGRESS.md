@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 21
+**Current lesson:** 22
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -30,7 +30,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 18 | Projection: angles to screen columns | done | lesson/18-projection-angles-to-screen-columns | 2026-12-19 | skipped |
 | 19 | Segs to screen columns: first walls | done | lesson/19-segs-to-screen-columns-first-walls | 2026-12-19 | skipped |
 | 20 | Occlusion with solid segs | done | lesson/20-occlusion-with-solid-segs | 2026-12-19 | skipped |
-| 21 | Wall heights & perspective | todo | | | |
+| 21 | Wall heights & perspective | done | lesson/21-wall-heights-perspective | 2026-12-19 | skipped |
 | 22 | Two-sided lines: portals, uppers & lowers | todo | | | |
 | 23 | Patches & composite textures | todo | | | |
 | 24 | Textured walls | todo | | | |
@@ -108,3 +108,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 19: quiz skipped; take it later with `/quiz 19`.
 - 2026-12-19 · Lesson 20: in the 3D view, C toggles an occlusion overlay (counters plus an open-column strip, drawn into the status-bar rows with a 3×5 debug font in `core/render/debugText.ts`), and - / = cut the BSP walk short (`FrameOptions.maxSubsectors`); the debug hook gains `setClipOverlay`, `setWalkLimit`, `frameStats`. Two-sided segs are pass segs and paint nothing until Lesson 22 (which also adds vanilla's closed-door → solid test). `checkBBox`/`renderBspNode` take an optional `occlusion` (the column half of `R_CheckBBox`). `walls.spec` no longer re-saves Lesson 19's screenshots. MAP01 start: 94 of 698 subsectors, 320 columns (L19: 518, 6013).
 - 2026-12-19 · Lesson 20: quiz skipped; take it later with `/quiz 20`.
+- 2026-12-19 · Lesson 21: walls get perspective heights (`core/render/walls.ts`: `storeWallRange`/`renderSegLoop`, plus `pointToDist`, `segDistance`, `scaleFromGlobalAngle`). `addLine`'s span now carries `angle1` (`rw_angle1`). `WALL_COLORS` (per seg) is replaced by `wallColor(sector, seg)`: a PLAYPAL ramp per sector, four shades by seg. Columns are clipped to the view's rows; `ceilingclip`/`floorclip` arrive with two-sided walls in Lesson 22. `occlusion.spec` no longer re-saves Lesson 20's screenshots.
+- 2026-12-19 · Lesson 21: quiz skipped; take it later with `/quiz 21`.

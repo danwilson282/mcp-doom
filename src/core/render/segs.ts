@@ -11,6 +11,12 @@ import type { ViewSetup, ViewTables } from './view';
 export interface ColumnSpan {
   x1: number;
   x2: number;
+  /**
+   * The world angle from the viewer to v1 (BAM), taken before any clipping:
+   * vanilla's `rw_angle1`, which `R_StoreWallRange` measures the wall's
+   * distance from (walls.ts).
+   */
+  angle1: number;
 }
 
 /**
@@ -22,6 +28,7 @@ export function addLine(tables: ViewTables, view: ViewSetup, seg: { v1: Vertex; 
   // World angles from the viewer to both ends.
   let angle1 = pointToAngle2(view.viewx, view.viewy, seg.v1.x, seg.v1.y);
   let angle2 = pointToAngle2(view.viewx, view.viewy, seg.v2.x, seg.v2.y);
+  const rwAngle1 = angle1; // kept for the wall's distance: clipping moves angle1
 
   // Back-face culling. From the front, v1 is on our left and v2 on our
   // right, so angle1 − angle2 is how wide the wall looks: under 180°. From
@@ -60,5 +67,5 @@ export function addLine(tables: ViewTables, view: ViewSetup, seg: { v1: Vertex; 
   // Both ends on the same column edge: the wall falls between two columns.
   if (x1 === x2) return null;
   // viewangletox gives column edges: the wall's last column is the one before v2's edge.
-  return { x1, x2: x2 - 1 };
+  return { x1, x2: x2 - 1, angle1: rwAngle1 };
 }
