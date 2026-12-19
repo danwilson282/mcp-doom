@@ -30,8 +30,8 @@ function swatchCell(i: number): [number, number] {
   return [x + (i & 15) * cellWidth + cellWidth / 2, y + (i >> 4) * cellHeight + cellHeight / 2];
 }
 
-/** Screenshots hide the status overlay: its text depends on which WADs you have. */
-const HIDE_STATUS = '#status { visibility: hidden; }';
+/** Screenshots hide the overlays: their text depends on which WADs you have. */
+const HIDE_OVERLAYS = '#status, #controls { visibility: hidden; }';
 
 test.use({ viewport: { width: 1600, height: 1200 } });
 
@@ -45,20 +45,22 @@ test('V cycles the views and [ ] step through the palettes, wrapping', async ({ 
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
   await openShell(page);
   const state = (): Promise<unknown> => page.evaluate(() => window.__mcpDoom!.view());
+  expect(await state()).toEqual({ view: 'automap', palette: 0 });
+  await page.keyboard.press('v');
   expect(await state()).toEqual({ view: 'test-pattern', palette: 0 });
   await page.keyboard.press('v');
   expect(await state()).toEqual({ view: 'palette', palette: 0 });
   await page.keyboard.press('v');
   expect(await state()).toEqual({ view: 'colormap', palette: 0 });
   await page.keyboard.press('v');
-  expect(await state()).toEqual({ view: 'test-pattern', palette: 0 });
+  expect(await state()).toEqual({ view: 'automap', palette: 0 });
   await page.keyboard.press(']');
   await page.keyboard.press(']');
-  expect(await state()).toEqual({ view: 'test-pattern', palette: 2 });
+  expect(await state()).toEqual({ view: 'automap', palette: 2 });
   await page.keyboard.press('[');
   await page.keyboard.press('[');
   await page.keyboard.press('[');
-  expect(await state()).toEqual({ view: 'test-pattern', palette: 13 });
+  expect(await state()).toEqual({ view: 'automap', palette: 13 });
   await expect(page.locator('#status')).toContainText('palette 13');
 });
 
@@ -71,7 +73,7 @@ test.describe('with freedoom2.wad', () => {
     expect(await canvasPixel(page, ...swatchCell(0))).toEqual([0, 0, 0, 255]); // black
     expect(await canvasPixel(page, ...swatchCell(4))).toEqual([255, 255, 255, 255]); // white
     expect(await canvasPixel(page, ...swatchCell(0xb0))).toEqual([255, 0, 0, 255]); // pure red
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/12-palette-swatch.png', style: HIDE_STATUS });
+    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/12-palette-swatch.png', style: HIDE_OVERLAYS });
 
     // Radiation suit: every colour shifts green, but not one index changes.
     await page.evaluate((n) => window.__mcpDoom!.setPalette(n), RADIATIONPAL);
@@ -80,7 +82,7 @@ test.describe('with freedoom2.wad', () => {
 
     // A mid-strength damage flash, for the notes.
     await page.evaluate((n) => window.__mcpDoom!.setPalette(n), STARTREDPALS + 3);
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/12-palette-damage.png', style: HIDE_STATUS });
+    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/12-palette-damage.png', style: HIDE_OVERLAYS });
   });
 
   test('shows the real COLORMAP as a 34-row grid', async ({ page }) => {
@@ -93,6 +95,6 @@ test.describe('with freedoom2.wad', () => {
     drawColormapGrid(expected, loadColormap(wad.getLump('COLORMAP')));
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash());
 
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/12-colormap-grid.png', style: HIDE_STATUS });
+    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/12-colormap-grid.png', style: HIDE_OVERLAYS });
   });
 });

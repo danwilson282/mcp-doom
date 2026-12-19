@@ -10,7 +10,7 @@
  * Reads level and sim state; never modifies it (the frame never changes the world).
  *
  * Built in: Lessons 11 (the framebuffer), 12 (PLAYPAL, COLORMAP and their
- * debug views) and 16–31.
+ * debug views), 13 (line drawing and clipping, for the automap) and 16–31.
  */
 
 export {
@@ -20,6 +20,7 @@ export {
   PALETTE_SWATCH,
   PALETTE_SWATCH_HASH,
 } from './debugViews';
+export { BOTTOM, clipFline, drawFline, type FLine, type FPoint, LEFT, outcode, RIGHT, TOP } from './drawLine';
 export { Framebuffer, fnv1a, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
 export {
   COLORMAP_BYTES,

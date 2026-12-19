@@ -1,9 +1,21 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
+import { type Level, loadLevel } from '../../core/map/Level';
 import { drawColormapGrid, drawPaletteSwatch } from '../../core/render/debugViews';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { drawTestPattern } from '../../core/render/testPattern';
+import {
+  type AutomapView,
+  createAutomapView,
+  drawAutomap,
+  F_PANINC,
+  M_ZOOMIN,
+  M_ZOOMOUT,
+  panAutomap,
+  zoomAutomap,
+  zoomOutFull,
+} from '../../core/ui/automap';
 import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
 import { blit, buildPaletteLut, palette332 } from './blit';
@@ -14,6 +26,7 @@ const DEFAULT_WAD = 'freedoom2.wad';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#screen')!;
 const status = document.querySelector<HTMLElement>('#status')!;
+const mapSelect = document.querySelector<HTMLSelectElement>('#map')!;
 const ctx = canvas.getContext('2d')!;
 
 // --- The screen: core's framebuffer, and the RGBA image it's blitted into ---
@@ -37,13 +50,20 @@ function setPalette(n: number): void {
   present(); // the framebuffer is untouched: only what its indices mean has changed
 }
 
-// --- What's on screen: one of the debug views ---
-const viewParam = new URLSearchParams(location.search).get('view');
-let view: View = VIEWS.find((v) => v === viewParam) ?? 'test-pattern';
+// --- What's on screen: the automap, or one of the debug views ---
+const params = new URLSearchParams(location.search);
+let view: View = VIEWS.find((v) => v === params.get('view')) ?? 'automap';
+
+// --- The level on the automap, and what the automap is looking at ---
+let level: Level | null = null;
+let mapName: string | null = null;
+let automap: AutomapView | null = null;
 
 /** Draws the current view into the framebuffer (core's job), then shows it. */
 function render(): void {
-  if (view === 'palette') drawPaletteSwatch(fb);
+  if (view === 'automap' && level && automap) drawAutomap(fb, level, automap);
+  else if (view === 'automap') fb.clear(0); // no map loaded
+  else if (view === 'palette') drawPaletteSwatch(fb);
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
   else if (view === 'colormap') fb.clear(0); // no COLORMAP to show
   else drawTestPattern(fb);
@@ -70,14 +90,40 @@ function resize(): void {
 }
 
 // --- The WAD: fetched from /wads/ by the dev server, or dropped onto the page ---
+let parsedWad: Wad | null = null;
 let wad: WadSummary | null = null;
 let wadStatus = 'loading…';
 
-/** The status line: the WAD, then the view and palette. */
+/** The status line: the WAD, then the map, view and palette. */
 function showStatus(text = wadStatus): void {
   wadStatus = text;
+  const map = mapName ? ` · ${mapName}` : '';
   const colour = playpal ? `palette ${paletteNum}` : 'stand-in palette';
-  status.textContent = `${engineBanner()} · ${text} · view ${view} · ${colour}`;
+  status.textContent = `${engineBanner()} · ${text}${map} · view ${view} · ${colour}`;
+}
+
+/** Loads a map (our P_SetupLevel) and starts the automap on it (AM_LevelInit). */
+function loadMap(name: string): void {
+  if (!parsedWad) return;
+  try {
+    level = loadLevel(parsedWad, name);
+    mapName = name.toUpperCase();
+    automap = createAutomapView(level, fb.width, fb.height);
+    mapSelect.value = mapName;
+    showStatus();
+  } catch (err) {
+    level = null;
+    automap = null;
+    mapName = null;
+    showStatus(`${wadStatus} · ${name}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  render();
+}
+
+/** Fills the map selector with the WAD's maps. */
+function listMapsInSelector(maps: string[]): void {
+  mapSelect.replaceChildren(...maps.map((m) => new Option(m, m)));
+  mapSelect.disabled = maps.length === 0;
 }
 
 /**
@@ -106,12 +152,21 @@ function loadColourLumps(parsed: Wad): string {
 function loadWad(name: string, buffer: ArrayBuffer): void {
   try {
     const parsed = Wad.fromBuffer(buffer);
+    parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
     const problems = loadColourLumps(parsed);
+    level = null;
+    automap = null;
+    mapName = null;
+    listMapsInSelector(wad.maps);
     showStatus(`${name} · ${wad.type} · ${wad.lumps} lumps · ${maps}${problems}`);
     setPalette(0);
-    render();
+    // ?map=MAP07 picks the starting map; otherwise the WAD's first.
+    const wanted = params.get('map')?.toUpperCase();
+    const first = wad.maps.find((m) => m === wanted) ?? wad.maps[0];
+    if (first) loadMap(first);
+    else render();
   } catch (err) {
     wad = null;
     showStatus(`${name}: not a WAD (${err instanceof Error ? err.message : String(err)})`);
@@ -136,9 +191,35 @@ document.body.addEventListener('drop', (e) => {
   if (file) void file.arrayBuffer().then((buffer) => loadWad(file.name, buffer));
 });
 
+mapSelect.addEventListener('change', () => {
+  loadMap(mapSelect.value);
+  mapSelect.blur(); // give the arrow keys back to the automap
+});
+
+/**
+ * The automap keys, as in vanilla's AM_Responder: arrows pan, = and - zoom,
+ * 0 zooms right out. Vanilla applies them once per tic while held; until the
+ * game loop arrives (Lesson 14), each keydown (including key repeat) is one tic.
+ */
+function automapKey(key: string): boolean {
+  if (view !== 'automap' || !automap) return false;
+  if (key === 'ArrowLeft') panAutomap(automap, -F_PANINC, 0);
+  else if (key === 'ArrowRight') panAutomap(automap, F_PANINC, 0);
+  else if (key === 'ArrowUp') panAutomap(automap, 0, F_PANINC);
+  else if (key === 'ArrowDown') panAutomap(automap, 0, -F_PANINC);
+  else if (key === '=' || key === '+') zoomAutomap(automap, M_ZOOMIN);
+  else if (key === '-') zoomAutomap(automap, M_ZOOMOUT);
+  else if (key === '0') zoomOutFull(automap);
+  else return false;
+  render();
+  return true;
+}
+
 // V cycles the views; [ and ] step through the 14 palettes (the screen-flash effects).
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
+  if (e.target === mapSelect) return; // the selector uses the arrow keys itself
+  if (automapKey(e.key)) e.preventDefault(); // arrows would scroll the page
+  else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
   else if (e.key === ']') setPalette(paletteNum + 1);
   else if (e.key === '[') setPalette(paletteNum - 1);
 });
@@ -157,4 +238,6 @@ installDebugHook({
   view: () => ({ view, palette: paletteNum }),
   setView,
   setPalette,
+  map: () => mapName,
+  loadMap,
 });
