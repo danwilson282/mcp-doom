@@ -86,27 +86,101 @@ export function sectorsLump(sectors: readonly MapSectorSpec[]): Uint8Array<Array
   return bytesOf(w);
 }
 
+/**
+ * `mapseg_t`: 12 bytes. `angle` is the raw on-disk short (BAM >> 16, so
+ * 0x4000 is north); `side` is 0 for the line's front, 1 for its back.
+ */
+export interface MapSegSpec {
+  v1: number;
+  v2: number;
+  angle: number;
+  linedef: number;
+  side?: number;
+  offset?: number;
+}
+
+/** `mapsubsector_t`: 4 bytes. */
+export interface MapSubsectorSpec {
+  numsegs: number;
+  firstseg: number;
+}
+
+/** `mapnode_t`: 28 bytes. Boxes are `[top, bottom, left, right]`; children are raw u16s. */
+export interface MapNodeSpec {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  bbox: [right: MapBoxSpec, left: MapBoxSpec];
+  children: [right: number, left: number];
+}
+
+export type MapBoxSpec = [top: number, bottom: number, left: number, right: number];
+
+/** `mapthing_t`: 10 bytes. `options` defaults to all three skill bits (7). */
+export interface MapThingSpec {
+  x: number;
+  y: number;
+  angle?: number;
+  type: number;
+  options?: number;
+}
+
+export function segsLump(segs: readonly MapSegSpec[]): Uint8Array<ArrayBuffer> {
+  const w = new BinaryWriter();
+  for (const { v1, v2, angle, linedef, side = 0, offset = 0 } of segs) {
+    w.i16(v1).i16(v2).i16(angle).i16(linedef).i16(side).i16(offset);
+  }
+  return bytesOf(w);
+}
+
+export function subsectorsLump(subsectors: readonly MapSubsectorSpec[]): Uint8Array<ArrayBuffer> {
+  const w = new BinaryWriter();
+  for (const { numsegs, firstseg } of subsectors) w.i16(numsegs).i16(firstseg);
+  return bytesOf(w);
+}
+
+export function nodesLump(nodes: readonly MapNodeSpec[]): Uint8Array<ArrayBuffer> {
+  const w = new BinaryWriter();
+  for (const { x, y, dx, dy, bbox, children } of nodes) {
+    w.i16(x).i16(y).i16(dx).i16(dy);
+    for (const box of bbox) for (const edge of box) w.i16(edge);
+    w.u16(children[0]).u16(children[1]);
+  }
+  return bytesOf(w);
+}
+
+export function thingsLump(things: readonly MapThingSpec[]): Uint8Array<ArrayBuffer> {
+  const w = new BinaryWriter();
+  for (const { x, y, angle = 0, type, options = 7 } of things) w.i16(x).i16(y).i16(angle).i16(type).i16(options);
+  return bytesOf(w);
+}
+
 export interface MapSpec {
   vertexes?: readonly MapVertexSpec[];
   linedefs?: readonly MapLineDefSpec[];
   sidedefs?: readonly MapSideDefSpec[];
   sectors?: readonly MapSectorSpec[];
+  segs?: readonly MapSegSpec[];
+  subsectors?: readonly MapSubsectorSpec[];
+  nodes?: readonly MapNodeSpec[];
+  things?: readonly MapThingSpec[];
 }
 
 /**
  * A map marker plus its ten lumps in `ML_` order, ready for `buildWad`.
- * Lumps this lesson doesn't read yet (THINGS, SEGS, …) are left empty.
+ * REJECT and BLOCKMAP (Lesson 10) are left empty.
  */
 export function mapLumps(name: string, spec: MapSpec): LumpSpec[] {
   return [
     { name },
-    { name: 'THINGS' },
+    { name: 'THINGS', data: thingsLump(spec.things ?? []) },
     { name: 'LINEDEFS', data: lineDefsLump(spec.linedefs ?? []) },
     { name: 'SIDEDEFS', data: sideDefsLump(spec.sidedefs ?? []) },
     { name: 'VERTEXES', data: vertexesLump(spec.vertexes ?? []) },
-    { name: 'SEGS' },
-    { name: 'SSECTORS' },
-    { name: 'NODES' },
+    { name: 'SEGS', data: segsLump(spec.segs ?? []) },
+    { name: 'SSECTORS', data: subsectorsLump(spec.subsectors ?? []) },
+    { name: 'NODES', data: nodesLump(spec.nodes ?? []) },
     { name: 'SECTORS', data: sectorsLump(spec.sectors ?? []) },
     { name: 'REJECT' },
     { name: 'BLOCKMAP' },

@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { Wad } from '../src/core/wad';
+import { mapLumps as realMapLumps } from '../test/helpers/mapBuilder';
+import { TWO_ROOM_MAP } from '../test/helpers/twoRoomMap';
 import { buildWad, type LumpSpec } from '../test/helpers/wadBuilder';
 import { hexdump, wadInfo } from './wad-info';
 
@@ -83,6 +85,31 @@ describe('wadInfo: map', () => {
     expect(out).toContain('MAP02: marker at lump 12');
     expect(out).toMatch(/ 1\s+13\s+THINGS\s+1 bytes/);
     expect(out).toMatch(/10\s+22\s+BLOCKMAP\s+10 bytes/);
+  });
+});
+
+describe('wadInfo: level summary', () => {
+  const out = wadInfo(Wad.fromBuffer(buildWad(realMapLumps('MAP01', TWO_ROOM_MAP))), 'test.wad', 'MAP01');
+
+  it('counts every structure', () => {
+    expect(out).toContain('vertexes 6 · lines 7 · sides 8 · sectors 2');
+    expect(out).toContain('segs 8 · subsectors 2 · nodes 1 · things 2');
+  });
+
+  it('describes the root node: partition, then each child with its box', () => {
+    expect(out).toContain('root node 0 (the last of 1)');
+    expect(out).toContain('partition (128,0) heading (0,128)');
+    expect(out).toContain('right: subsector 0  box x 128..256, y 0..128');
+    expect(out).toContain('left:  subsector 1  box x 0..128, y 0..128');
+  });
+
+  it('shows the player 1 start', () => {
+    expect(out).toContain('player 1 start: (64,64) facing 90° (north)');
+  });
+
+  it("prints the loader's error for a map that won't load", () => {
+    // The junk lumps of the shared test WAD: SSECTORS has a subsector with 0 segs.
+    expect(wadInfo(wad, 'test.wad', 'MAP01')).toContain('level: could not load (Map: subsector 0: has no segs)');
   });
 });
 

@@ -88,6 +88,76 @@ export interface Line {
   backsector: Sector | null;
 }
 
+/**
+ * A piece of one side of a line that lies inside one subsector (`seg_t`).
+ * The node builder cuts a line wherever a partition crosses it, so one line
+ * side can become several segs. Segs are what the renderer actually draws.
+ */
+export interface Seg {
+  v1: Vertex;
+  v2: Vertex;
+  /** How far along the linedef (from its start on this side) the seg begins, fixed. For texture alignment. */
+  offset: number;
+  /** Direction from v1 to v2, BAM. Precomputed by the node builder. */
+  angle: number;
+  /** The side of the line this seg is on. */
+  sidedef: Side;
+  linedef: Line;
+  /** The sector this seg faces: its sidedef's sector. */
+  frontsector: Sector;
+  /** The sector behind it, or null for a solid wall. */
+  backsector: Sector | null;
+}
+
+/**
+ * A leaf of the BSP tree: a convex area, so none of its walls can hide
+ * another (`subsector_t`). Its segs are `segs[firstline .. firstline + numlines - 1]`.
+ * The original names say "lines" but they count segs.
+ */
+export interface Subsector {
+  /** The sector this area is part of: the sector of its first seg. */
+  sector: Sector;
+  /** How many segs. */
+  numlines: number;
+  /** Index of the first seg. */
+  firstline: number;
+}
+
+/**
+ * An inner node of the BSP tree (`node_t`): a partition line that splits
+ * the space below it in two. Index 0 of `bbox` and `children` is the right
+ * (front) side of the partition, index 1 the left (back).
+ */
+export interface Node {
+  /** A point on the partition line, fixed. */
+  x: number;
+  y: number;
+  /** The partition's direction, fixed. Right of it is the front. */
+  dx: number;
+  dy: number;
+  /** The bounding box of everything under each child, fixed. */
+  bbox: [right: BBox, left: BBox];
+  /** Raw child numbers: `NF_SUBSECTOR | subsector`, or a node index. */
+  children: [right: number, left: number];
+}
+
+/**
+ * A thing as placed in the map editor (`mapthing_t`): a player start,
+ * monster, item or decoration. Kept raw, as in the original: it's only read
+ * once, when the level's objects are spawned.
+ */
+export interface MapThing {
+  /** Map units (not fixed). */
+  x: number;
+  y: number;
+  /** Facing, in degrees: 0 east, 90 north. */
+  angle: number;
+  /** What to spawn (a `doomednum`): 1–4 player starts, 3004 a monster, … */
+  type: number;
+  /** MTF_* bit flags. */
+  options: number;
+}
+
 /** Everything this lesson loads: the four geometry lumps of one map. */
 export interface MapGeometry {
   vertexes: Vertex[];
