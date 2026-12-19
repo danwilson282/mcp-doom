@@ -26,3 +26,4 @@ export {
 export { finecosine, finesine, finetangent, SLOPERANGE, tantoangle } from './tables';
 export { pointToAngle, pointToAngle2, SlopeDiv } from './pointToAngle';
 export { Random, type RandomState, rndtable } from './random';
+export { type BBox, BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP } from './bbox';
