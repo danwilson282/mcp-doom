@@ -16,7 +16,8 @@
  * the frame loop), 20 (occlusion: the solid-seg clip list, and its debug
  * overlay), 21 (wall heights in perspective), 22 (two-sided lines), 23
  * (patches and composite textures, and the texture browser), 24 (textured
- * walls), 25 (lighting), 26 (visplanes, and their debug fill) and 27–31.
+ * walls), 25 (lighting), 26 (visplanes, and their debug fill), 27 (flats
+ * drawn as spans) and 28–31.
  */
 
 export {
@@ -71,18 +72,36 @@ export type { Colormaps, Playpal } from './palette';
 export { type FrameOptions, type FrameStats, Renderer, wallColor } from './Renderer';
 export { type ClipRange, ClipRanges, type DrawColumns } from './clipRanges';
 export { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
+export { drawSpan, type SpanDraw } from './drawSpan';
+export { FLATSIZE, FLATWIDTH, Flats, loadFlats } from './flats';
 export {
   columnColormap,
   initLightTables,
   LIGHTLEVELS,
   LIGHTSCALESHIFT,
   LIGHTSEGSHIFT,
+  LIGHTZSHIFT,
   type LightTables,
   MAXLIGHTSCALE,
+  MAXLIGHTZ,
+  planeLights,
+  spanColormap,
   wallColormap,
   wallLights,
 } from './lighting';
-export { MAXVISPLANES, PLANE_EMPTY, type SegPlanes, SKYFLATNAME, type Visplane, Visplanes } from './planes';
+export {
+  drawPlanes,
+  makeSpans,
+  type MapSpan,
+  MAXVISPLANES,
+  PLANE_EMPTY,
+  PlaneMapper,
+  planeSpans,
+  type SegPlanes,
+  SKYFLATNAME,
+  type Visplane,
+  Visplanes,
+} from './planes';
 export { addLine, classifyLine, type ColumnSpan, type LineKind } from './segs';
 export { drawDebugText, GLYPHS, textWidth } from './debugText';
 export { decodePatch, drawPatch, type Patch, type Post } from './patch';

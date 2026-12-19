@@ -1,5 +1,6 @@
 // Floors and ceilings, as the walls leave them: visplanes. Our r_plane.c
-// (R_ClearPlanes, R_FindPlane, R_CheckPlane).
+// (R_ClearPlanes, R_FindPlane, R_CheckPlane, R_MapPlane, R_MakeSpans,
+// R_DrawPlanes).
 //
 // The renderer never projects a floor polygon. Each wall column already
 // knows where its top and bottom edges are and how much of the column is
@@ -7,6 +8,20 @@
 // you're looking across, and the rows below the bottom edge its floor.
 // renderSegLoop (walls.ts) writes those rows into a visplane: one surface
 // (height, flat, light) and, per screen column, the run of rows it covers.
+//
+// Once the walls are done, each plane is drawn in rows, not columns (Lesson
+// 27): along a screen row a level surface is the same distance away, so one
+// row needs one distance, one light and one texture step.
+import { ANG90, ANGLETOFINESHIFT } from '../math/angle';
+import { FixedDiv, FixedMul } from '../math/fixed';
+import { finecosine, finesine } from '../math/tables';
+import { IDENTITY_COLORMAP } from './drawColumn';
+import { drawSpan, type SpanDraw } from './drawSpan';
+import type { Flats } from './flats';
+import type { Framebuffer } from './Framebuffer';
+import { type LightTables, planeLights, spanColormap } from './lighting';
+import type { Colormaps } from './palette';
+import type { ViewSetup, ViewTables } from './view';
 
 /** The flat that means "sky" (vanilla's `SKYFLATNAME`). The sky itself is Lesson 28. */
 export const SKYFLATNAME = 'F_SKY1';
@@ -25,7 +40,10 @@ export const PLANE_EMPTY = 0xff;
 export interface Visplane {
   /** The surface's height, fixed (0 for the sky). */
   height: number;
-  /** The flat's name. Vanilla's `picnum` is a flat number; we resolve names in Lesson 27. */
+  /**
+   * The flat's name. Vanilla's `picnum` is a flat number; we compare names,
+   * which picks the same planes, and look the number up when drawing.
+   */
   picnum: string;
   /** The sector's light level, 0–255 (0 for the sky). */
   lightlevel: number;
@@ -147,4 +165,217 @@ export interface SegPlanes {
   readonly visplanes: Visplanes;
   floorplane: Visplane | null;
   ceilingplane: Visplane | null;
+}
+
+/**
+ * Works out each span of a plane: where on the flat it starts, how far each
+ * pixel steps, and its light. Our `R_MapPlane` (r_plane.c) and the globals
+ * it reads (`planeheight`, `planezlight`, `basexscale`, `baseyscale`, the
+ * `cached*` arrays), which live as long as the view size, like vanilla's.
+ */
+export class PlaneMapper {
+  /** The WAD's COLORMAP, to light spans with; null draws them full bright. */
+  colormaps: Colormaps | null = null;
+
+  /** Per row: the column its current span started at. Vanilla's `spanstart`, for makeSpans. */
+  readonly spanstart: Int32Array;
+
+  /** The span being drawn: vanilla's `ds_*` globals, reused for every span. */
+  private readonly ds: SpanDraw = {
+    y: 0,
+    x1: 0,
+    x2: 0,
+    xfrac: 0,
+    yfrac: 0,
+    xstep: 0,
+    ystep: 0,
+    source: IDENTITY_COLORMAP,
+    colormap: IDENTITY_COLORMAP,
+  };
+
+  /**
+   * Per row: the plane height its distance and steps were last worked out
+   * for, and them. Rows are shared by many spans (and by planes at the same
+   * height), and a 386 couldn't afford three FixedMuls per span.
+   */
+  private readonly cachedheight: Int32Array;
+  private readonly cacheddistance: Int32Array;
+  private readonly cachedxstep: Int32Array;
+  private readonly cachedystep: Int32Array;
+
+  /** The flat step per screen column at distance 1, fixed: screen-right, in flat coordinates. */
+  private basexscale = 0;
+  private baseyscale = 0;
+  private view: ViewSetup = { viewx: 0, viewy: 0, viewz: 0, viewangle: 0, viewsin: 0, viewcos: 0 };
+
+  /** The plane being drawn: its height above or below the eye (fixed, ≥ 0), its light row and its flat. */
+  private planeheight = 0;
+  private planezlight: Uint8Array = new Uint8Array(0);
+
+  constructor(
+    readonly tables: ViewTables,
+    readonly lights: LightTables,
+  ) {
+    const rows = tables.viewheight;
+    this.spanstart = new Int32Array(rows);
+    this.cachedheight = new Int32Array(rows);
+    this.cacheddistance = new Int32Array(rows);
+    this.cachedxstep = new Int32Array(rows);
+    this.cachedystep = new Int32Array(rows);
+  }
+
+  /**
+   * A new frame from `view`: forget the cached rows, and work out which way
+   * screen-right runs across the floor. The plane-drawing half of
+   * `R_ClearPlanes` (r_plane.c).
+   */
+  startFrame(view: ViewSetup): void {
+    this.view = view;
+    this.cachedheight.fill(0);
+    // Screen-right is 90° clockwise of the facing. One column at distance 1
+    // is 1 / centerx units, along it. Flat y runs down the flat, which is
+    // south on the map: hence the minus.
+    const angle = ((view.viewangle - ANG90) >>> 0) >>> ANGLETOFINESHIFT;
+    this.basexscale = FixedDiv(finecosine[angle]!, this.tables.centerxfrac);
+    this.baseyscale = -FixedDiv(finesine[angle]!, this.tables.centerxfrac) | 0;
+  }
+
+  /**
+   * The plane the next spans are on: `planeheight` = |plane height − viewz|
+   * (fixed), its row of `zlight`, and its flat. The per-plane lines of
+   * `R_DrawPlanes` (r_plane.c).
+   */
+  setPlane(planeheight: number, planezlight: Uint8Array, source: Uint8Array): void {
+    this.planeheight = planeheight;
+    this.planezlight = planezlight;
+    this.ds.source = source;
+  }
+
+  /**
+   * Row `y`, columns `x1..x2` of the current plane, ready for drawSpan.
+   * Our `R_MapPlane` (r_plane.c). Returns the reused span object.
+   */
+  mapPlane(y: number, x1: number, x2: number): SpanDraw {
+    const { ds, view, tables } = this;
+    // How far away the row is (straight ahead), and the flat step per pixel.
+    // VANILLA QUIRK: a cachedheight of 0 means "not cached", so a plane at
+    // exactly eye height would read stale values. It never happens: such
+    // planes face away and are never marked (Lesson 26).
+    let distance: number;
+    if (this.planeheight !== this.cachedheight[y]) {
+      this.cachedheight[y] = this.planeheight;
+      distance = this.cacheddistance[y] = FixedMul(this.planeheight, tables.yslope[y]!);
+      ds.xstep = this.cachedxstep[y] = FixedMul(distance, this.basexscale);
+      ds.ystep = this.cachedystep[y] = FixedMul(distance, this.baseyscale);
+    } else {
+      distance = this.cacheddistance[y]!;
+      ds.xstep = this.cachedxstep[y]!;
+      ds.ystep = this.cachedystep[y]!;
+    }
+
+    // The flat point under column x1: along x1's ray from the eye, as far as
+    // the row is away (longer off to the side: distscale).
+    const length = FixedMul(distance, tables.distscale[x1]!);
+    const angle = ((view.viewangle + tables.xtoviewangle[x1]!) >>> 0) >>> ANGLETOFINESHIFT;
+    ds.xfrac = (view.viewx + FixedMul(finecosine[angle]!, length)) | 0;
+    ds.yfrac = (-view.viewy - FixedMul(finesine[angle]!, length)) | 0;
+
+    // Nearer is brighter: 16-unit distance steps of the plane's light row.
+    ds.colormap = this.colormaps ? this.colormaps[spanColormap(this.planezlight, distance)]! : IDENTITY_COLORMAP;
+    ds.y = y;
+    ds.x1 = x1;
+    ds.x2 = x2;
+    return ds;
+  }
+}
+
+/** Called for each finished span: row `y`, columns `x1..x2`. */
+export type MapSpan = (y: number, x1: number, x2: number) => void;
+
+/**
+ * Column x−1 of a plane covered rows `t1..b1`, column x covers `t2..b2`
+ * (a top of 0xff is an empty column). Rows only x−1 had end here: each is a
+ * finished span from `spanstart[row]` to x − 1. Rows only x has start here:
+ * note x in `spanstart`. Rows both have carry on. Our `R_MakeSpans`
+ * (r_plane.c): one start column per row is all the memory it needs.
+ */
+export function makeSpans(
+  x: number,
+  t1: number,
+  b1: number,
+  t2: number,
+  b2: number,
+  spanstart: Int32Array,
+  mapPlane: MapSpan,
+): void {
+  // Ended: x−1's rows above x's top, then below x's bottom.
+  while (t1 < t2 && t1 <= b1) {
+    mapPlane(t1, spanstart[t1]!, x - 1);
+    t1++;
+  }
+  while (b1 > b2 && b1 >= t1) {
+    mapPlane(b1, spanstart[b1]!, x - 1);
+    b1--;
+  }
+  // Started: x's rows above x−1's top, then below x−1's bottom.
+  while (t2 < t1 && t2 <= b2) {
+    spanstart[t2] = x;
+    t2++;
+  }
+  while (b2 > b1 && b2 >= t2) {
+    spanstart[b2] = x;
+    b2--;
+  }
+}
+
+/**
+ * Every span of `plane`, by running makeSpans across it from minx to
+ * maxx + 1. The columns either side of the plane count as empty, so every
+ * row starts at minx or later and ends by maxx. The loop of `R_DrawPlanes`
+ * (r_plane.c).
+ */
+export function planeSpans(plane: Visplane, spanstart: Int32Array, mapPlane: MapSpan): void {
+  const { minx, maxx, top, bottom } = plane;
+  // VANILLA QUIRK: vanilla pads visplane_t with a byte either side of top[]
+  // and writes 0xff to top[minx − 1] and top[maxx + 1] so this loop can read
+  // them. Our arrays are exactly viewwidth, so we treat them as empty here.
+  let t1 = PLANE_EMPTY;
+  let b1 = 0;
+  for (let x = minx; x <= maxx + 1; x++) {
+    const t2 = x <= maxx ? top[x]! : PLANE_EMPTY;
+    const b2 = x <= maxx ? bottom[x]! : 0;
+    makeSpans(x, t1, b1, t2, b2, spanstart, mapPlane);
+    t1 = t2;
+    b1 = b2;
+  }
+}
+
+/**
+ * Draws every visplane of the frame with its flat, row by row. Our
+ * `R_DrawPlanes` (r_plane.c). Runs after the walls, which shaped the planes.
+ *
+ * The sky is skipped until Lesson 28 (vanilla draws it here, as columns).
+ * A flat that isn't in the WAD draws nothing; vanilla quits at load time
+ * ("R_FlatNumForName: %s not found").
+ */
+export function drawPlanes(
+  fb: Framebuffer,
+  visplanes: Visplanes,
+  mapper: PlaneMapper,
+  flats: Flats,
+  view: ViewSetup,
+  extralight = 0,
+): void {
+  const draw: MapSpan = (y, x1, x2) => drawSpan(fb, mapper.mapPlane(y, x1, x2));
+  for (const pl of visplanes.planes()) {
+    if (pl.minx > pl.maxx) continue;
+    if (pl.picnum === SKYFLATNAME) continue;
+    const num = flats.checkNumForName(pl.picnum);
+    if (num < 0) continue;
+    // Floors below the eye and ceilings above it are the same sum: only how
+    // far the plane is from the eye matters.
+    const planeheight = Math.abs((pl.height - view.viewz) | 0) | 0;
+    mapper.setPlane(planeheight, planeLights(mapper.lights, pl.lightlevel, extralight), flats.flat(num));
+    planeSpans(pl, mapper.spanstart, draw);
+  }
 }

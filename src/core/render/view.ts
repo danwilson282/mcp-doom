@@ -47,6 +47,17 @@ export interface ViewTables {
   xtoviewangle: Uint32Array;
   /** Half the field of view: `xtoviewangle[0]`, 0x20080000 at 320 wide. */
   clipangle: number;
+  /**
+   * Row → plane distance per unit of height, fixed: a floor or ceiling `h`
+   * units above or below the eye, seen through row y, is `h × yslope[y]`
+   * away. One entry per row of the view (Lesson 27).
+   */
+  yslope: Int32Array;
+  /**
+   * Column → how much longer the ray through it is than its straight-ahead
+   * distance, fixed: 1 / cos of the column's angle off centre (Lesson 27).
+   */
+  distscale: Int32Array;
 }
 
 /**
@@ -102,6 +113,25 @@ export function initViewTables(width = SCREENWIDTH, height = SCREENHEIGHT - ST_H
     else if (viewangletox[i] === width + 1) viewangletox[i] = width;
   }
 
+  // The plane tables. A ray through row y drops (y − centre) rows for every
+  // centerx (the focal length, in rows) it goes forward, so it meets a
+  // plane h units below the eye h × centerx / (rows below centre) away.
+  // Rows are measured at their middles: + FRACUNIT / 2, which also keeps the
+  // row next to the horizon from dividing by 0. (Vanilla uses viewwidth / 2
+  // for the focal length, and viewheight / 2 for the centre.)
+  const yslope = new Int32Array(height);
+  for (let i = 0; i < height; i++) {
+    const dy = Math.abs(((i - (height >> 1)) << FRACBITS) + FRACUNIT / 2);
+    yslope[i] = FixedDiv((width >> 1) * FRACUNIT, dy);
+  }
+  // That's the distance straight ahead; the ray itself, off to the side by
+  // the column's angle, is 1 / cos(angle) longer.
+  const distscale = new Int32Array(width);
+  for (let i = 0; i < width; i++) {
+    const cosadj = Math.abs(finecosine[xtoviewangle[i]! >>> ANGLETOFINESHIFT]!);
+    distscale[i] = FixedDiv(FRACUNIT, cosadj);
+  }
+
   return {
     viewwidth: width,
     viewheight: height,
@@ -116,6 +146,8 @@ export function initViewTables(width = SCREENWIDTH, height = SCREENHEIGHT - ST_H
     // The leftmost column's angle is how far either side is still on
     // screen. It rounds outward: one fine angle past 45°.
     clipangle: xtoviewangle[0]!,
+    yslope,
+    distscale,
   };
 }
 

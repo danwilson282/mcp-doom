@@ -12,6 +12,7 @@ import { Wad } from '../wad/Wad';
 import { planeColor } from './debugViews';
 import { Framebuffer } from './Framebuffer';
 import { Renderer, wallColor } from './Renderer';
+import { FLATSIZE, loadFlats } from './flats';
 import { loadTextures } from './textures';
 import { setupFrame } from './view';
 
@@ -421,5 +422,79 @@ describe('Renderer visplanes: the floors and ceilings the walls leave open', () 
       expect(new Set(colors).size).toBe(16);
       expect(colors).not.toContain(0);
     });
+  });
+});
+
+describe('Renderer flats: floors and ceilings drawn as spans after the walls', () => {
+  // The same view again: in the west room, facing east, eyes at 41.
+  const view = setupFrame({ x: toFixed(32), y: toFixed(64), angle: 0 }, toFixed(41));
+  /** A WAD of flats: FLOOR4_8 and CEIL3_5 (the map's) from the given pixels. */
+  const flatsOf = (floor: Uint8Array, ceiling: Uint8Array) =>
+    loadFlats(
+      Wad.fromBuffer(
+        buildWad([{ name: 'F_START' }, { name: 'FLOOR4_8', data: floor }, { name: 'CEIL3_5', data: ceiling }, { name: 'F_END' }]),
+      ),
+    );
+  const solid = (c: number) => new Uint8Array(FLATSIZE).fill(c);
+  const FLOOR = 200;
+  const CEILING = 201;
+
+  it('fills every floor and ceiling with its flat, so no pixel of the view is left black', () => {
+    const renderer = new Renderer(undefined, null, null, flatsOf(solid(FLOOR), solid(CEILING)));
+    const fb = new Framebuffer();
+    renderer.renderFrame(level, view, fb);
+    const { viewheight } = renderer.tables;
+    // Column 160 as in the visplanes test: ceiling, east wall, east floor, riser, our floor.
+    expect(columnRuns(fb, 160, viewheight)).toEqual([
+      [CEILING, 0, 21],
+      [colorOf(1, 1), 22, 96],
+      [FLOOR, 97, 112],
+      [colorOf(0, 7), 113, 152],
+      [FLOOR, 153, viewheight - 1],
+    ]);
+    const gaps: number[] = [];
+    for (let y = 0; y < viewheight; y++) for (let x = 0; x < fb.width; x++) if (fb.getPixel(x, y) === 0) gaps.push(x);
+    expect(gaps).toEqual([]);
+  });
+
+  it('shows at each floor pixel the texel its eye ray hits: the flat is fixed to the map grid', () => {
+    // A flat whose colour is its column: 0..63.
+    const columns = Uint8Array.from({ length: FLATSIZE }, (_, i) => i & 63);
+    const renderer = new Renderer(undefined, null, null, flatsOf(columns, solid(CEILING)));
+    const fb = new Framebuffer();
+    renderer.renderFrame(level, view, fb);
+    // Bottom row, centre: 41 × 160 / 83.5 = 78.6 ahead, map x 32 + 78.6 = 110.6, flat column 46.
+    expect(fb.getPixel(160, 167)).toBe(Math.floor(32 + (41 * 160) / 83.5) & 63);
+    // Row 160 (76.5 below the horizon): 85.8 ahead, x 117.8, column 53.
+    expect(fb.getPixel(160, 160)).toBe(Math.floor(32 + (41 * 160) / 76.5) & 63);
+  });
+
+  it('lights each row by its distance: nearer rows of the floor are brighter', () => {
+    // Stand-in colormaps: map n paints everything colour n, so a pixel's
+    // colour is the light level it was drawn at.
+    const colormaps = Array.from({ length: 34 }, (_, n) => new Uint8Array(256).fill(n));
+    const renderer = new Renderer(undefined, null, colormaps, flatsOf(solid(FLOOR), solid(CEILING)));
+    const fb = new Framebuffer();
+    renderer.renderFrame(level, view, fb);
+    const light = (y: number) => fb.getPixel(160, y); // the centre column: floor from row 153 down
+    // Light 160 is band 10; the bottom row (78.6 away) is step 4, row 153 (86) step 5.
+    expect(light(167)).toBe(renderer.lights.zlight[10]![4]);
+    expect(light(153)).toBe(renderer.lights.zlight[10]![5]);
+    expect(light(97)).toBeGreaterThan(light(167)); // the east floor, further off: darker
+  });
+
+  it('the visplanes debug fill still wins when asked for', () => {
+    const renderer = new Renderer(undefined, null, null, flatsOf(solid(FLOOR), solid(CEILING)));
+    const fb = new Framebuffer();
+    renderer.renderFrame(level, view, fb, { visplanes: true });
+    expect(fb.getPixel(160, 0)).toBe(planeColor(1));
+  });
+
+  it('a plane whose flat isn\'t in the WAD draws nothing (vanilla quits at load)', () => {
+    const flats = loadFlats(Wad.fromBuffer(buildWad([{ name: 'F_START' }, { name: 'CEIL3_5', data: solid(CEILING) }, { name: 'F_END' }])));
+    const renderer = new Renderer(undefined, null, null, flats);
+    const fb = new Framebuffer();
+    renderer.renderFrame(level, view, fb);
+    expect([fb.getPixel(160, 0), fb.getPixel(160, 167)]).toEqual([CEILING, 0]);
   });
 });

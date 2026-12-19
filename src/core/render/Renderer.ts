@@ -7,18 +7,20 @@
 // already is (Lesson 20) and only inside the window nearer openings leave
 // (Lesson 22), and darkened by its sector's light and its distance (Lesson
 // 25). The walls also record which rows of each column are floor and
-// ceiling, as visplanes (Lesson 26), filled with debug colours on request.
-// Still to come: textured floors and ceilings (27), and the sky (28).
+// ceiling, as visplanes (Lesson 26), which are then drawn with their flats,
+// row by row (Lesson 27), or filled with debug colours on request. Still to
+// come: the sky (28).
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
 import { ClipRanges } from './clipRanges';
+import type { Flats } from './flats';
 import { drawVisplanes } from './debugViews';
 import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
 import type { Framebuffer } from './Framebuffer';
 import { columnColormap, initLightTables, type LightTables, wallLights } from './lighting';
 import type { Colormaps } from './palette';
-import { type SegPlanes, SKYFLATNAME, Visplanes } from './planes';
+import { drawPlanes, PlaneMapper, type SegPlanes, SKYFLATNAME, Visplanes } from './planes';
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
 import type { Textures } from './textures';
@@ -73,7 +75,7 @@ export interface FrameOptions {
   extralight?: number;
   /**
    * Fill each visplane with its own flat colour after the walls (our debug
-   * view, Lesson 26). Off, floors and ceilings stay black until Lesson 27.
+   * view, Lesson 26) instead of their flats.
    */
   visplanes?: boolean;
 }
@@ -90,6 +92,8 @@ export class Renderer {
   readonly clips: ColumnClips;
   /** This frame's floors and ceilings. Vanilla's `visplanes`. */
   readonly visplanes: Visplanes;
+  /** Works out each floor and ceiling span. Vanilla's `R_MapPlane` and its globals. */
+  readonly planeMapper: PlaneMapper;
 
   /** Sector → its index in the level, for wallColor. Rebuilt when the level changes. */
   private sectorNums = new Map<Sector, number>();
@@ -106,16 +110,20 @@ export class Renderer {
    *   colours instead. Set it again when a new WAD is loaded.
    * @param colormaps the WAD's COLORMAP, to light walls with; null draws
    *   them full bright. Set it again when a new WAD is loaded.
+   * @param flats the floor and ceiling textures; null leaves floors and
+   *   ceilings black. Set it again when a new WAD is loaded.
    */
   constructor(
     readonly tables: ViewTables = initViewTables(),
     public textures: Textures | null = null,
     public colormaps: Colormaps | null = null,
+    public flats: Flats | null = null,
   ) {
     this.lights = initLightTables(tables.viewwidth);
     this.solidsegs = new ClipRanges(tables.viewwidth);
     this.clips = new ColumnClips(tables.viewwidth, tables.viewheight);
     this.visplanes = new Visplanes(tables.viewwidth);
+    this.planeMapper = new PlaneMapper(tables, this.lights);
     this.dc = {
       x: 0,
       yl: 0,
@@ -163,11 +171,12 @@ export class Renderer {
     };
 
     // Vanilla doesn't clear: walls, floors and ceilings cover every pixel.
-    // We have no floors or ceilings yet, so start from black.
+    // We have no sky yet (and maybe no flats), so start from black.
     fb.fillRect(0, 0, viewwidth, viewheight, 0);
     this.solidsegs.clear(); // R_ClearClipSegs
     this.clips.clear(); // R_ClearPlanes
     this.visplanes.clear();
+    this.planeMapper.startFrame(view); // R_ClearPlanes' basexscale, baseyscale
     // The subsector's floor and ceiling, which its walls mark into.
     const planes: SegPlanes = { visplanes: this.visplanes, floorplane: null, ceilingplane: null };
 
@@ -247,8 +256,12 @@ export class Renderer {
     );
     stats.full = this.solidsegs.isFull();
     stats.visplanes = this.visplanes.count;
-    // Vanilla's R_DrawPlanes goes here (Lesson 27).
+    // R_DrawPlanes: the floors and ceilings, now the walls have shaped them.
     if (visplanes) drawVisplanes(fb, this.visplanes);
+    else if (this.flats) {
+      this.planeMapper.colormaps = colormaps;
+      drawPlanes(fb, this.visplanes, this.planeMapper, this.flats, view, extralight);
+    }
     return stats;
   }
 }

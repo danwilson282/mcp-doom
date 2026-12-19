@@ -6,6 +6,7 @@ import { ANG45 } from '../src/core/math/angle';
 import { FRACUNIT } from '../src/core/math/fixed';
 import { pointInSubsector } from '../src/core/render/bsp';
 import { drawPlaneOverlay, STATUS_BAR_COLOR } from '../src/core/render/debugViews';
+import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { loadColormap } from '../src/core/render/palette';
 import { Renderer } from '../src/core/render/Renderer';
@@ -42,7 +43,12 @@ test.describe('visplanes on MAP01', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
-  const renderer = new Renderer(undefined, wad ? loadTextures(wad) : null, wad ? loadColormap(wad.getLump('COLORMAP')) : null);
+  const renderer = new Renderer(
+    undefined,
+    wad ? loadTextures(wad) : null,
+    wad ? loadColormap(wad.getLump('COLORMAP')) : null,
+    wad ? loadFlats(wad) : null,
+  );
 
   /** The same view in Node, planes filled and the overlay drawn: the frame the shell must show. */
   function simulate(spot: Spot) {

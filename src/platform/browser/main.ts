@@ -12,6 +12,7 @@ import {
   drawTextureBrowser,
   STATUS_BAR_COLOR,
 } from '../../core/render/debugViews';
+import { loadFlats } from '../../core/render/flats';
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { type FrameStats, Renderer } from '../../core/render/Renderer';
@@ -286,6 +287,17 @@ function loadWallTextures(parsed: Wad): string {
   }
 }
 
+/** Picks up the floor and ceiling flats if the WAD has F_START..F_END (a PWAD often doesn't). */
+function loadFloorFlats(parsed: Wad): string {
+  try {
+    renderer.flats = loadFlats(parsed); // the 3D view's floors and ceilings (Lesson 27)
+    return '';
+  } catch (err) {
+    renderer.flats = null; // floors and ceilings stay black
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 /** Hands the bytes to core. A bad file is reported, never thrown. */
 function loadWad(name: string, buffer: ArrayBuffer): void {
   try {
@@ -293,7 +305,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed);
     level = null;
     automap = null;
     mapName = null;

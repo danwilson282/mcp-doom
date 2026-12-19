@@ -5,6 +5,7 @@ import { Game, type GameKeys, noKeys, TicCmdBuilder } from '../src/core/game';
 import { loadLevel } from '../src/core/map/Level';
 import { pointInSubsector } from '../src/core/render/bsp';
 import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
+import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { Renderer } from '../src/core/render/Renderer';
 import { loadColormap } from '../src/core/render/palette';
@@ -45,7 +46,12 @@ test.describe('wall heights in perspective on MAP01', () => {
 
   const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
   // The shell draws with the WAD's textures (Lesson 24), so Node does too.
-  const renderer = new Renderer(undefined, wad ? loadTextures(wad) : null, wad ? loadColormap(wad.getLump('COLORMAP')) : null);
+  const renderer = new Renderer(
+    undefined,
+    wad ? loadTextures(wad) : null,
+    wad ? loadColormap(wad.getLump('COLORMAP')) : null,
+    wad ? loadFlats(wad) : null,
+  );
 
   /** The same game in Node: play the script, then the frame the shell must show. */
   function simulate(script: Step[]): number {
