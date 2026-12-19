@@ -6,8 +6,11 @@ import { loadLevel } from '../map/Level';
 import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET } from '../map/types';
 import { Framebuffer } from '../render/Framebuffer';
 import { FixedDiv, FixedMul, FRACUNIT, toFixed } from '../math/fixed';
+import { ANG90 } from '../math/angle';
+import { type Player, PLAYERRADIUS } from '../sim/player';
 import { Wad } from '../wad/Wad';
 import {
+  automapTicker,
   type AutomapView,
   BACKGROUND,
   CDWALLCOLORS,
@@ -18,16 +21,21 @@ import {
   cymtof,
   F_PANINC,
   ftom,
+  followPlayer,
   INITSCALEMTOF,
+  NO_CONTROLS,
+  PLAYER_ARROW,
+  rotate,
+  toggleFollow,
   M_ZOOMIN,
   M_ZOOMOUT,
   mtof,
   panAutomap,
-  PLAYERRADIUS,
   TSWALLCOLORS,
   WALLCOLORS,
   WALLRANGE,
   wallColor,
+  WHITE,
   XHAIRCOLORS,
   zoomAutomap,
   zoomOutFull,
@@ -275,7 +283,119 @@ describe('drawAutomap (AM_Drawer)', () => {
 
   it('draws nothing but the crosshair when not revealing a map nobody has seen', () => {
     const unseen = new Framebuffer(W, H);
-    drawAutomap(unseen, level, view, false);
+    drawAutomap(unseen, level, view, null, false);
     expect([...new Set(unseen.pixels)].sort()).toEqual([BACKGROUND, XHAIRCOLORS]);
+  });
+});
+
+describe('the player arrow (AM_drawPlayers)', () => {
+  const level = twoRoomLevel();
+  /** A player at the start, (64, 64), facing `angle`, on a view centred there. */
+  const player = (angle: number): Player => ({ x: toFixed(64), y: toFixed(64), angle, momx: 0, momy: 0 });
+
+  it('is vanilla’s seven-line arrow, R = 8/7 of the player radius long each way', () => {
+    const R = Math.trunc((8 * PLAYERRADIUS) / 7);
+    expect(PLAYER_ARROW).toHaveLength(7);
+    expect(PLAYER_ARROW[0]).toEqual({ a: { x: -R + Math.trunc(R / 8), y: 0 }, b: { x: R, y: 0 } }); // the shaft
+    expect(WHITE).toBe(256 - 47);
+  });
+
+  it('rotate turns a point counterclockwise by a BAM angle with the trig tables (AM_rotate)', () => {
+    // The tables are half a step off zero: cos 0 is 65535 and sin 0 is 25. That's why
+    // drawLineCharacter skips rotating when the angle is 0, as vanilla does.
+    expect(rotate({ x: FRACUNIT, y: 0 }, 0)).toEqual({ x: 65535, y: 25 });
+    // (1, 0) turned 90° is (0, 1), give or take the tables' half-step offset.
+    expect(rotate({ x: FRACUNIT, y: 0 }, ANG90)).toEqual({ x: -25, y: 65535 });
+  });
+
+  it('is drawn in white at the player, its tip R ahead in the direction they face', () => {
+    const view = createAutomapView(level, W, H);
+    const fb = new Framebuffer(W, H);
+    drawAutomap(fb, level, view, player(0));
+    const R = Math.trunc((8 * PLAYERRADIUS) / 7);
+    expect(fb.getPixel(cxmtof(view, toFixed(64) + R - 1), cymtof(view, toFixed(64)))).toBe(WHITE);
+    expect(fb.getPixel(cxmtof(view, toFixed(64) - R - 10 * FRACUNIT), cymtof(view, toFixed(64)))).not.toBe(WHITE);
+  });
+
+  it('turns with the player', () => {
+    const view = createAutomapView(level, W, H);
+    const east = new Framebuffer(W, H);
+    drawAutomap(east, level, view, player(0));
+    const north = new Framebuffer(W, H);
+    drawAutomap(north, level, view, player(ANG90));
+    expect(north.hash()).not.toBe(east.hash());
+    const R = Math.trunc((8 * PLAYERRADIUS) / 7);
+    expect(north.getPixel(cxmtof(view, toFixed(64)), cymtof(view, toFixed(64) + R - FRACUNIT))).toBe(WHITE);
+  });
+
+  it('is not drawn without a player', () => {
+    const fb = new Framebuffer(W, H);
+    drawAutomap(fb, level, createAutomapView(level, W, H));
+    expect(fb.pixels).not.toContain(WHITE);
+  });
+});
+
+describe('follow mode (AM_doFollowPlayer)', () => {
+  const level = twoRoomLevel();
+  const at = (x: number, y: number): Player => ({ x, y, angle: 0, momx: 0, momy: 0 });
+
+  it('is on by default, and centres the window on the player snapped to whole pixels', () => {
+    const view = createAutomapView(level, W, H);
+    expect(view.followPlayer).toBe(true);
+    const p = at(toFixed(100) + 12345, toFixed(40));
+    followPlayer(view, p);
+    expect(view.x).toBe(ftom(view, mtof(view, p.x)) - ((view.w / 2) | 0));
+    expect(view.y).toBe(ftom(view, mtof(view, p.y)) - ((view.h / 2) | 0));
+  });
+
+  it('only moves the window when the player has moved', () => {
+    const view = createAutomapView(level, W, H);
+    followPlayer(view, at(toFixed(100), toFixed(40)));
+    panAutomap(view, 40, 0); // something else moved the window…
+    const panned = view.x;
+    followPlayer(view, at(toFixed(100), toFixed(40))); // …and the player hasn't moved: leave it
+    expect(view.x).toBe(panned);
+  });
+
+  it('F toggles it, and turning it back on recentres at once', () => {
+    const view = createAutomapView(level, W, H);
+    const p = at(toFixed(100), toFixed(40));
+    automapTicker(view, p, NO_CONTROLS);
+    toggleFollow(view);
+    expect(view.followPlayer).toBe(false);
+    const before = view.x;
+    automapTicker(view, at(toFixed(200), toFixed(40)), NO_CONTROLS);
+    expect(view.x).toBe(before); // not following
+    toggleFollow(view);
+    panAutomap(view, -40, 0);
+    automapTicker(view, p, NO_CONTROLS); // same spot as last time it followed, but it still recentres
+    expect(view.x).toBe(ftom(view, mtof(view, p.x)) - ((view.w / 2) | 0));
+  });
+});
+
+describe('automapTicker (AM_Ticker)', () => {
+  const level = twoRoomLevel();
+  const p: Player = { x: toFixed(64), y: toFixed(64), angle: 0, momx: 0, momy: 0 };
+
+  it('zooms once per tic while a zoom key is held', () => {
+    const view = createAutomapView(level, W, H);
+    const expected = { ...view };
+    automapTicker(view, p, { ...NO_CONTROLS, zoomMul: M_ZOOMIN });
+    automapTicker(view, p, { ...NO_CONTROLS, zoomMul: M_ZOOMIN });
+    zoomAutomap(expected, M_ZOOMIN);
+    zoomAutomap(expected, M_ZOOMIN);
+    expect(view.scaleMtof).toBe(expected.scaleMtof);
+  });
+
+  it('pans once per tic while an arrow is held, and panning turns follow off', () => {
+    const view = createAutomapView(level, W, H);
+    toggleFollow(view);
+    const start = view.x;
+    automapTicker(view, p, { ...NO_CONTROLS, panX: F_PANINC });
+    automapTicker(view, p, { ...NO_CONTROLS, panX: F_PANINC });
+    expect(view.x).toBe(start + 2 * ftom(view, F_PANINC));
+    const following = createAutomapView(level, W, H);
+    automapTicker(following, p, { ...NO_CONTROLS, panY: F_PANINC });
+    expect(following.followPlayer).toBe(false);
   });
 });

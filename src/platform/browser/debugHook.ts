@@ -3,6 +3,7 @@
 // the devtools console) drive the engine and read its state. Dev/test builds
 // only. Later lessons add player placement.
 import type { TicCmd } from '../../core/game';
+import type { Player } from '../../core/sim';
 import type { WadType } from '../../core/wad';
 
 /** What the shell knows about the WAD it loaded. */
@@ -52,6 +53,8 @@ export interface McpDoomDebugHook {
   resume(): void;
   /** Run exactly n tics now, with cmds built from the keys held now. */
   runTics(n: number): void;
+  /** A copy of the player's position, facing and momentum (fixed point, BAM), or null with no level. */
+  player(): Player | null;
 }
 
 declare global {

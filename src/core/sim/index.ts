@@ -6,7 +6,18 @@
  * player movement, collision, monster AI, damage, and sector specials (doors,
  * lifts, lights). Advances exactly one tic per call, driven only by ticcmds.
  *
- * Built in: Lessons 32–47.
+ * Built in: Lessons 15 and 32–47.
  */
 
-export {};
+export {
+  FRICTION,
+  MAXMOVE,
+  movePlayer,
+  type Player,
+  PLAYERRADIUS,
+  playerThink,
+  spawnPlayer,
+  STOPSPEED,
+  thrust,
+  xyMovement,
+} from './player';

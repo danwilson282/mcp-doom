@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 15
+**Current lesson:** 16
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -24,7 +24,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 12 | PLAYPAL & COLORMAP | done | lesson/12-playpal-colormap | 2026-12-19 | skipped |
 | 13 | The automap | done | lesson/13-automap | 2026-12-19 | skipped |
 | 14 | The game loop & ticcmds | done | lesson/14-game-loop-ticcmds | 2026-12-19 | skipped |
-| 15 | A player that moves (on the automap) | todo | | | |
+| 15 | A player that moves (on the automap) | done | lesson/15-player-that-moves | 2026-12-19 | skipped |
 | 16 | BSP theory & point-on-side | todo | | | |
 | 17 | Front-to-back traversal & bbox culling | todo | | | |
 | 18 | Projection: angles to screen columns | todo | | | |
@@ -96,3 +96,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 13: quiz skipped; take it later with `/quiz 13`.
 - 2026-12-19 · Lesson 14: `G_BuildTiccmd`'s rules live in core (`core/game/buildTicCmd.ts`, pure, reusable headless); `platform/browser/input.ts` only maps `KeyboardEvent.code` to game keys. The loop caps catch-up at 35 tics per frame (vanilla has no cap; browsers suspend hidden tabs). The arrows still pan the automap *and* feed the ticcmd, and automap pan/zoom stay one step per keydown: both move to the tic loop with follow mode in Lesson 15.
 - 2026-12-19 · Lesson 14: quiz skipped; take it later with `/quiz 14`.
+- 2026-12-19 · Lesson 15: the player's movement fields (`x`, `y`, `angle`, `momx`, `momy`) live on a minimal `Player` in `core/sim/player.ts` until mobjs arrive (Lesson 35); `PLAYERRADIUS` moved there from the automap. `Game.loadLevel` spawns the player, `Game.tick` runs `playerThink`. Follow mode, held-key zoom/pan per tic (`automapTicker` = `AM_Ticker`) and F are in: with follow on the arrows go to the player, with it off the automap takes them. `automap.spec` now opens paused (follow moves the view every tic), and Lesson 13's screenshots now include the 3-pixel player arrow.
+- 2026-12-19 · Lesson 15: quiz skipped; take it later with `/quiz 15`.

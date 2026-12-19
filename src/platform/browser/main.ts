@@ -6,15 +6,17 @@ import { drawColormapGrid, drawPaletteSwatch } from '../../core/render/debugView
 import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { drawTestPattern } from '../../core/render/testPattern';
+import { FRACUNIT } from '../../core/math/fixed';
 import {
+  type AutomapControls,
+  automapTicker,
   type AutomapView,
   createAutomapView,
   drawAutomap,
   F_PANINC,
   M_ZOOMIN,
   M_ZOOMOUT,
-  panAutomap,
-  zoomAutomap,
+  toggleFollow,
   zoomOutFull,
 } from '../../core/ui/automap';
 import { engineBanner } from '../../core/version';
@@ -55,18 +57,21 @@ function setPalette(n: number): void {
   present(); // the framebuffer is untouched: only what its indices mean has changed
 }
 
+// --- The game: time, the level and the player (core's g_game) ---
+const game = new Game();
+
 // --- What's on screen: the automap, or one of the debug views ---
 const params = new URLSearchParams(location.search);
 let view: View = VIEWS.find((v) => v === params.get('view')) ?? 'automap';
 
-// --- The level on the automap, and what the automap is looking at ---
+// --- The level being played, and what the automap is looking at ---
 let level: Level | null = null;
 let mapName: string | null = null;
 let automap: AutomapView | null = null;
 
 /** Draws the current view into the framebuffer (core's job), then shows it. */
 function render(): void {
-  if (view === 'automap' && level && automap) drawAutomap(fb, level, automap);
+  if (view === 'automap' && level && automap) drawAutomap(fb, level, automap, game.player);
   else if (view === 'automap') fb.clear(0); // no map loaded
   else if (view === 'palette') drawPaletteSwatch(fb);
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
@@ -112,6 +117,7 @@ function loadMap(name: string): void {
   if (!parsedWad) return;
   try {
     level = loadLevel(parsedWad, name);
+    game.loadLevel(level); // spawns the player
     mapName = name.toUpperCase();
     automap = createAutomapView(level, fb.width, fb.height);
     mapSelect.value = mapName;
@@ -202,14 +208,40 @@ mapSelect.addEventListener('change', () => {
 });
 
 // --- Time and input: the game, fed one TicCmd per tic by the main loop ---
-const game = new Game();
 const input = new KeyboardInput();
 const cmdBuilder = new TicCmdBuilder();
 const meter = new RateMeter();
 
-/** One tic (TryRunTics' inner loop): read the keys into a TicCmd (G_BuildTiccmd), run it (G_Ticker). */
+/**
+ * Automap keys held now, by `KeyboardEvent.code`: the zoom keys, and the
+ * arrows while not following (then the automap takes them from the game,
+ * as vanilla's AM_Responder does).
+ */
+const automapKeys = new Set<string>();
+const ZOOM_IN_KEYS = ['Equal', 'NumpadAdd'];
+const ZOOM_OUT_KEYS = ['Minus', 'NumpadSubtract'];
+const PAN_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+
+/** What the held automap keys ask for this tic (vanilla's `ftom_zoommul`, `m_paninc`). */
+function automapControls(): AutomapControls {
+  const held = (codes: string[]): boolean => codes.some((c) => automapKeys.has(c));
+  const dir = (minus: string, plus: string): number =>
+    (automapKeys.has(plus) ? F_PANINC : 0) - (automapKeys.has(minus) ? F_PANINC : 0);
+  return {
+    zoomMul: held(ZOOM_IN_KEYS) ? M_ZOOMIN : held(ZOOM_OUT_KEYS) ? M_ZOOMOUT : FRACUNIT,
+    panX: dir('ArrowLeft', 'ArrowRight'),
+    panY: dir('ArrowDown', 'ArrowUp'),
+  };
+}
+
+/**
+ * One tic (TryRunTics' inner loop): read the keys into a TicCmd
+ * (G_BuildTiccmd), run it (G_Ticker: the player moves), then the automap's
+ * tic (AM_Ticker, also called from G_Ticker in vanilla): follow, zoom, pan.
+ */
 function runTic(): void {
   game.tick(cmdBuilder.build(input.keys()));
+  if (automap && view === 'automap') automapTicker(automap, game.player, automapControls());
 }
 
 /** Our D_Display, called every display refresh: redraw only if the game moved on. */
@@ -240,38 +272,46 @@ function togglePause(): void {
 }
 
 /**
- * The automap keys, as in vanilla's AM_Responder: arrows pan, = and - zoom,
- * 0 zooms right out. Vanilla applies them once per tic while held; until the
- * game loop arrives (Lesson 14), each keydown (including key repeat) is one tic.
+ * The automap's key handling, as in vanilla's AM_Responder. Zoom (= -) and,
+ * with follow off, pan (arrows) are held keys, applied once per tic by
+ * automapTicker. 0 (whole map) and F (follow) act at once. Returns true if
+ * the automap took the key, so the game doesn't see it.
  */
-function automapKey(key: string): boolean {
+function automapKeyDown(code: string): boolean {
   if (view !== 'automap' || !automap) return false;
-  if (key === 'ArrowLeft') panAutomap(automap, -F_PANINC, 0);
-  else if (key === 'ArrowRight') panAutomap(automap, F_PANINC, 0);
-  else if (key === 'ArrowUp') panAutomap(automap, 0, F_PANINC);
-  else if (key === 'ArrowDown') panAutomap(automap, 0, -F_PANINC);
-  else if (key === '=' || key === '+') zoomAutomap(automap, M_ZOOMIN);
-  else if (key === '-') zoomAutomap(automap, M_ZOOMOUT);
-  else if (key === '0') zoomOutFull(automap);
-  else return false;
-  render();
+  if (code === 'Digit0') {
+    zoomOutFull(automap);
+    render();
+  } else if (code === 'KeyF') {
+    toggleFollow(automap);
+  } else if (ZOOM_IN_KEYS.includes(code) || ZOOM_OUT_KEYS.includes(code)) {
+    automapKeys.add(code);
+  } else if (PAN_KEYS.includes(code) && !automap.followPlayer) {
+    automapKeys.add(code); // not following: the arrows pan, and the player doesn't move
+  } else return false;
   return true;
 }
 
-// V cycles the views; [ and ] step through the 14 palettes (the screen-flash effects); P pauses.
-// Game keys are also recorded as held, for the next tic's TicCmd. Until the
-// automap has a player to follow (Lesson 15), the arrows do both jobs.
+// Game keys are recorded as held, for the next tic's TicCmd; the automap
+// gets first pick. V cycles the views; [ and ] step through the 14 palettes
+// (the screen-flash effects); P pauses.
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
-  const gameKey = input.keyDown(e.code);
-  if (automapKey(e.key) || gameKey) e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
+  if (automapKeyDown(e.code) || input.keyDown(e.code)) e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
   else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
   else if (e.key === ']') setPalette(paletteNum + 1);
   else if (e.key === '[') setPalette(paletteNum - 1);
   else if (e.key === 'p' || e.key === 'P') togglePause();
 });
-window.addEventListener('keyup', (e) => input.keyUp(e.code));
-window.addEventListener('blur', () => input.clear()); // keyups sent elsewhere never reach us
+window.addEventListener('keyup', (e) => {
+  automapKeys.delete(e.code);
+  input.keyUp(e.code);
+});
+window.addEventListener('blur', () => {
+  // keyups sent elsewhere never reach us
+  automapKeys.clear();
+  input.clear();
+});
 
 // --- Start up ---
 window.addEventListener('resize', resize);
@@ -299,4 +339,5 @@ installDebugHook({
     loop.resume();
   },
   runTics: (n) => loop.runTics(n),
+  player: () => (game.player ? { ...game.player } : null),
 });

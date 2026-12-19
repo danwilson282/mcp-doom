@@ -1,5 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 import { Game, TICRATE } from './Game';
+import { mapLumps } from '../../../test/helpers/mapBuilder';
+import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
+import { buildWad } from '../../../test/helpers/wadBuilder';
+import { type Level, loadLevel } from '../map/Level';
+import { ANG90 } from '../math/angle';
+import { toFixed } from '../math/fixed';
+import { Wad } from '../wad/Wad';
 import { BT_ATTACK, emptyTicCmd, type TicCmd } from './ticcmd';
 
 describe('Game', () => {
@@ -23,5 +30,57 @@ describe('Game', () => {
     game.tick(cmd);
     cmd.forwardmove = 0; // the caller reusing its object must not rewrite history
     expect(game.cmd).toEqual({ forwardmove: 25, sidemove: -24, angleturn: 640, buttons: BT_ATTACK });
+  });
+});
+
+/** The two-room fixture: player 1 starts at (64, 64) facing north. */
+const twoRooms = (): Level => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
+
+/**
+ * A recorded run: walk north for a second, turn left while running, strafe
+ * right, then let go and glide to a stop. 175 tics, like a tiny demo.
+ */
+function recording(): TicCmd[] {
+  const cmds: TicCmd[] = [];
+  const hold = (n: number, c: Partial<TicCmd>): void => {
+    for (let i = 0; i < n; i++) cmds.push({ ...emptyTicCmd(), ...c });
+  };
+  hold(35, { forwardmove: 25 });
+  hold(5, { forwardmove: 50, angleturn: 320 });
+  hold(30, { forwardmove: 50, angleturn: 1280 });
+  hold(35, { sidemove: 40 });
+  hold(70, {});
+  return cmds;
+}
+
+describe('Game with a level', () => {
+  it('spawns the player on the player 1 start when a level is loaded', () => {
+    const game = new Game();
+    expect(game.player).toBeNull();
+    game.loadLevel(twoRooms());
+    expect(game.player).toEqual({ x: toFixed(64), y: toFixed(64), angle: ANG90, momx: 0, momy: 0 });
+  });
+
+  it('moves the player each tic', () => {
+    const game = new Game();
+    game.loadLevel(twoRooms());
+    game.tick({ ...emptyTicCmd(), forwardmove: 25 });
+    expect(game.player!.y).toBe(toFixed(64) + 51199);
+  });
+
+  it('is deterministic: the same ticcmds always end on the same bits', () => {
+    const play = (): Game => {
+      const game = new Game();
+      game.loadLevel(twoRooms());
+      for (const cmd of recording()) game.tick(cmd);
+      return game;
+    };
+    const a = play();
+    const b = play();
+    expect(b.player).toEqual(a.player);
+    // Pinned: if this changes, movement maths changed, and every recorded demo would desync.
+    expect(a.gametic).toBe(175);
+    expect(a.player!.angle).toBe(0xdc400000); // 90° + (5 × 320 + 30 × 1280) << 16
+    expect(a.player).toEqual({ x: -34980004, y: 1212633, angle: 0xdc400000, momx: 0, momy: 0 });
   });
 });
