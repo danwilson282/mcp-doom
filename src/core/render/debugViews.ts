@@ -1,15 +1,16 @@
-// Diagnostic pictures of the colour lumps, the projection tables and the
-// renderer's occlusion, drawn
-// as indices like everything else in core. The original had no such views
+// Diagnostic pictures of the colour lumps, the projection tables, the
+// renderer's occlusion and the wall textures, drawn as indices like
+// everything else in core. The original had no such views
 // (id looked at the lumps in their own tools); they're how we check the
 // tables by eye.
 import { FixedMul, FRACBITS } from '../math/fixed';
 import type { Vertex } from '../map/types';
 import type { ClipRanges } from './clipRanges';
-import { drawDebugText } from './debugText';
-import type { Framebuffer } from './Framebuffer';
+import { drawDebugText, GLYPH_WIDTH } from './debugText';
+import { type Framebuffer, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
 import { COLORMAP_COUNT, type Colormaps, NUMCOLORMAPS } from './palette';
 import type { FrameStats } from './Renderer';
+import type { Textures } from './textures';
 import { pointToX, type ViewSetup, type ViewTables } from './view';
 
 /** White in palette 0 of every IWAD's PLAYPAL. Used for the colormap grid's frame. */
@@ -191,4 +192,79 @@ export function drawClipOverlay(
   for (const { first, last } of solidsegs.covered()) {
     fb.fillRect(first, o.stripY, last - first + 1, o.stripHeight, o.covered);
   }
+}
+
+/**
+ * The texture browser's layout: the texture centred at the top, its
+ * description in lines of debug text below. The background is the status
+ * bar's grey, so a texture's own black (and its uncovered pixels, which are
+ * 0) still shows where it ends.
+ */
+export const TEXTURE_BROWSER = {
+  top: 8,
+  textX: 2,
+  textY: 144,
+  lineHeight: 7,
+  background: STATUS_BAR_COLOR,
+} as const;
+
+/** Characters per line of debug text across the screen. */
+const TEXT_COLUMNS = Math.floor((SCREENWIDTH - TEXTURE_BROWSER.textX) / (GLYPH_WIDTH + 1));
+/** Lines of text that fit below the texture. */
+const TEXT_LINES = Math.floor((SCREENHEIGHT - TEXTURE_BROWSER.textY) / TEXTURE_BROWSER.lineHeight);
+
+/** How much a texture is shrunk to fit the screen's width: 1, 2, 4, ... */
+function browserScale(width: number, screenWidth: number): number {
+  let scale = 1;
+  while (width / scale > screenWidth) scale *= 2;
+  return scale;
+}
+
+/**
+ * What the texture browser says about texture `tex`: its number and name;
+ * its size, patch count and anything odd about it; then the names of the
+ * patches it's built from, in drawing order, wrapped to the screen.
+ */
+export function describeTexture(textures: Textures, tex: number): string[] {
+  const t = textures.textures[tex]!;
+  const scale = browserScale(t.width, SCREENWIDTH);
+  const facts = [
+    `${t.width}X${t.height}`,
+    `${t.patches.length} PATCH${t.patches.length === 1 ? '' : 'ES'}`,
+    ...(scale > 1 ? [`SHOWN AT 1/${scale}`] : []),
+    ...(t.widthmask + 1 < t.width ? [`WRAPS AT ${t.widthmask + 1}`] : []),
+  ];
+  const names: string[] = [];
+  for (const name of t.patchNames) {
+    const last = names.length - 1;
+    if (last >= 0 && names[last]!.length + 2 + name.length <= TEXT_COLUMNS) names[last] += `  ${name}`;
+    else names.push(name);
+  }
+  const room = TEXT_LINES - 2;
+  if (names.length > room) names.splice(room - 1, names.length, '...');
+  return [`TEXTURE ${tex} OF ${textures.textures.length}: ${t.name}`, facts.join('  '), ...names];
+}
+
+/**
+ * Our texture browser: texture `tex`, composited from its patches, at its
+ * true size (shrunk by 2 or 4 if it's wider than the screen), with
+ * `describeTexture` below it. The whole texture is shown, even the columns
+ * a wall would never reach (see `widthmask`).
+ */
+export function drawTextureBrowser(fb: Framebuffer, textures: Textures, tex: number): void {
+  const { top, textX, textY, lineHeight, background } = TEXTURE_BROWSER;
+  fb.clear(background);
+
+  const { width, height } = textures.textures[tex]!;
+  const block = textures.composite(tex);
+  const scale = browserScale(width, fb.width);
+  const w = Math.floor(width / scale);
+  const h = Math.min(Math.floor(height / scale), textY - 4 - top); // never over the text
+  const left = Math.floor((fb.width - w) / 2);
+  for (let x = 0; x < w; x++) {
+    const column = x * scale * height; // column-major: texture column x·scale starts here
+    for (let y = 0; y < h; y++) fb.setPixel(left + x, top + y, block[column + y * scale]!);
+  }
+
+  describeTexture(textures, tex).forEach((line, i) => drawDebugText(fb, textX, textY + i * lineHeight, line, WHITE));
 }

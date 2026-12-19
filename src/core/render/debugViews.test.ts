@@ -1,4 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
+import { patchLump, pnamesLump, solidPatchLump, textureLump } from '../../../test/helpers/patchBuilder';
+import { buildWad } from '../../../test/helpers/wadBuilder';
 import type { Vertex } from '../map/types';
 import { FRACUNIT } from '../math/fixed';
 import {
@@ -15,8 +17,11 @@ import {
   WHITE,
 } from './debugViews';
 import { ClipRanges } from './clipRanges';
-import { CLIP_OVERLAY, drawClipOverlay } from './debugViews';
-import { Framebuffer } from './Framebuffer';
+import { CLIP_OVERLAY, describeTexture, drawClipOverlay, drawTextureBrowser, TEXTURE_BROWSER } from './debugViews';
+import { drawDebugText } from './debugText';
+import { fnv1a, Framebuffer } from './Framebuffer';
+import { loadTextures } from './textures';
+import { Wad } from '../wad/Wad';
 import { COLORMAP_COUNT, loadColormap } from './palette';
 import { initViewTables, pointToX, setupFrame } from './view';
 
@@ -200,5 +205,97 @@ describe('drawClipOverlay: the occlusion counter and the open columns', () => {
 
   it('is deterministic: the same frame always hashes the same', () => {
     expect(draw(new ClipRanges(320)).hash()).toBe(draw(new ClipRanges(320)).hash());
+  });
+});
+
+describe('drawTextureBrowser: one wall texture, its size and its patches', () => {
+  // A 4×3 texture of two patches, and a 512×2 one too wide for the screen.
+  const wad = Wad.fromBuffer(
+    buildWad([
+      { name: 'PNAMES', data: pnamesLump(['LEFT', 'RIGHT_1', 'WIDE']) },
+      {
+        name: 'TEXTURE1',
+        data: textureLump([
+          { name: 'AASHITTY', width: 2, height: 2, patches: [{ originx: 0, originy: 0, patch: 0 }] },
+          {
+            name: 'TWO_UP',
+            width: 4,
+            height: 3,
+            patches: [
+              { originx: 0, originy: 0, patch: 0 },
+              { originx: 2, originy: 1, patch: 1 },
+            ],
+          },
+          { name: 'HUGE', width: 512, height: 2, patches: [{ originx: 0, originy: 0, patch: 2 }] },
+          { name: 'ODD', width: 6, height: 2, patches: [{ originx: 0, originy: 0, patch: 0 }] },
+        ]),
+      },
+      { name: 'LEFT', data: solidPatchLump(2, 3, 10) },
+      { name: 'RIGHT_1', data: solidPatchLump(2, 2, 20) },
+      {
+        name: 'WIDE',
+        data: patchLump({
+          width: 512,
+          height: 2,
+          columns: Array.from({ length: 512 }, (_, x) => [{ topdelta: 0, pixels: [x & 0xff, 0xff - (x & 0xff)] }]),
+        }),
+      },
+    ]),
+  );
+  const textures = loadTextures(wad);
+  const { top, background } = TEXTURE_BROWSER;
+
+  it('describes the texture: number, name, size, patch count, then the patch names', () => {
+    expect(describeTexture(textures, 1)).toEqual([
+      'TEXTURE 1 OF 4: TWO_UP',
+      '4X3  2 PATCHES',
+      'LEFT  RIGHT_1',
+    ]);
+  });
+
+  it('says when a texture is shown shrunk, and when it wraps before its full width', () => {
+    expect(describeTexture(textures, 2)[1]).toBe('512X2  1 PATCH  SHOWN AT 1/2');
+    expect(describeTexture(textures, 3)[1]).toBe('6X2  1 PATCH  WRAPS AT 4');
+  });
+
+  it('draws the composite at its true size, centred, with the background all round it', () => {
+    const fb = new Framebuffer();
+    drawTextureBrowser(fb, textures, 1);
+    const left = (fb.width - 4) / 2;
+    const block = Array.from({ length: 5 }, (_, row) =>
+      Array.from({ length: 6 }, (_, col) => fb.getPixel(left - 1 + col, top - 1 + row)),
+    );
+    const _ = background;
+    expect(block).toEqual([
+      [_, _, _, _, _, _],
+      [_, 10, 10, 0, 0, _], // RIGHT_1 starts a row down: uncovered composite pixels are 0
+      [_, 10, 10, 20, 20, _],
+      [_, 10, 10, 20, 20, _],
+      [_, _, _, _, _, _],
+    ]);
+  });
+
+  it('shrinks a texture wider than the screen by a power of 2: every other column and row', () => {
+    const fb = new Framebuffer();
+    drawTextureBrowser(fb, textures, 2);
+    // 512 → 256 columns, centred: screen x = 32 + n shows texture column 2n, row 0.
+    expect(fb.getPixel(32, top)).toBe(0);
+    expect(fb.getPixel(33, top)).toBe(2);
+    expect(fb.getPixel(32 + 200, top)).toBe(400 & 0xff);
+    expect(fb.getPixel(31, top)).toBe(background);
+    expect(fb.getPixel(32 + 256, top)).toBe(background);
+    expect(fb.getPixel(33, top + 1)).toBe(background); // 2 rows → 1
+  });
+
+  it('draws the description below, in the debug font', () => {
+    const fb = new Framebuffer();
+    drawTextureBrowser(fb, textures, 1);
+    const expected = new Framebuffer();
+    expected.clear(background);
+    describeTexture(textures, 1).forEach((line, i) =>
+      drawDebugText(expected, TEXTURE_BROWSER.textX, TEXTURE_BROWSER.textY + i * TEXTURE_BROWSER.lineHeight, line, WHITE),
+    );
+    const rowsFromText = (f: Framebuffer) => f.pixels.subarray(TEXTURE_BROWSER.textY * f.width);
+    expect(fnv1a(rowsFromText(fb))).toBe(fnv1a(rowsFromText(expected)));
   });
 });

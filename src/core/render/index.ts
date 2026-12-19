@@ -14,7 +14,8 @@
  * subsector), 17 (the front-to-back walk and bbox culling), 18 (the
  * projection tables and the per-frame view), 19 (segs to screen columns, and
  * the frame loop), 20 (occlusion: the solid-seg clip list, and its debug
- * overlay), 21 (wall heights in perspective) and 22–31.
+ * overlay), 21 (wall heights in perspective), 22 (two-sided lines), 23
+ * (patches and composite textures, and the texture browser) and 24–31.
  */
 
 export {
@@ -32,14 +33,17 @@ export {
 export {
   CLIP_OVERLAY,
   COLORMAP_GRID,
+  describeTexture,
   drawClipOverlay,
   drawColormapGrid,
   drawPaletteSwatch,
   drawProjection,
+  drawTextureBrowser,
   PALETTE_SWATCH,
   PALETTE_SWATCH_HASH,
   PROJECTION_RAMP,
   STATUS_BAR_COLOR,
+  TEXTURE_BROWSER,
 } from './debugViews';
 export { BOTTOM, clipFline, drawFline, type FLine, type FPoint, LEFT, outcode, RIGHT, TOP } from './drawLine';
 export { Framebuffer, fnv1a, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
@@ -63,7 +67,18 @@ export { type FrameOptions, type FrameStats, Renderer, wallColor } from './Rende
 export { type ClipRange, ClipRanges, type DrawColumns } from './clipRanges';
 export { addLine, classifyLine, type ColumnSpan, type LineKind } from './segs';
 export { drawDebugText, GLYPHS, textWidth } from './debugText';
+export { decodePatch, drawPatch, type Patch, type Post } from './patch';
 export { drawTestPattern, TEST_PATTERN_HASH } from './testPattern';
+export {
+  loadPnames,
+  loadTextures,
+  type MapPatch,
+  type MapTexture,
+  parseTextureLump,
+  type Texture,
+  Textures,
+  widthMaskOf,
+} from './textures';
 export {
   ColumnClips,
   type DrawWallColumn,

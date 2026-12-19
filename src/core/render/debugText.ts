@@ -50,6 +50,7 @@ export const GLYPHS: Readonly<Record<string, string>> = {
   ':': '000010000010000',
   '.': '000000000000010',
   '-': '000000111000000',
+  _: '000000000000111',
 };
 
 /** How many pixels wide `text` is when drawn (no trailing gap). */

@@ -305,7 +305,7 @@ Every lesson below uses these fields:
 ### Lesson 23: Patches & composite textures
 - **Goal:** Build any wall texture from its patches and view it in a texture browser.
 - **Concepts:** Patch format: column-major "posts" (`topdelta`, `length`, pixels) with transparency gaps; why column-major (the renderer draws columns); PNAMES (patch name list); TEXTURE1/TEXTURE2 (`maptexture_t` with patch placements); compositing into a column cache; texture name → number.
-- **You'll build:** `src/core/render/patch.ts` (`decodePatch`, `drawPatch(fb, x, y)`), `src/core/render/textures.ts` (`loadTextures`, `getTextureColumn(tex, col)` with power-of-2 width wrapping) and a texture browser debug view.
+- **You'll build:** `src/core/render/patch.ts` (`decodePatch`, `drawPatch(fb, x, y, patch)`), `src/core/render/textures.ts` (`loadTextures` → `Textures`, with `getTextureColumn(tex, col)` and power-of-2 width wrapping) and a texture browser debug view.
 - **Tests:** Synthetic patch with gaps decodes exactly; multi-patch composite correctness; real WAD: texture count and known texture dimensions.
 - **Observable outcome:** 📸 A texture browser pages through every wall texture in freedoom2.wad; screenshot of a multi-patch texture.
 - **Done when:** The texture browser can page through every wall texture in freedoom2.wad.

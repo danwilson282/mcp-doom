@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 23
+**Current lesson:** 24
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -32,7 +32,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 20 | Occlusion with solid segs | done | lesson/20-occlusion-with-solid-segs | 2026-12-19 | skipped |
 | 21 | Wall heights & perspective | done | lesson/21-wall-heights-perspective | 2026-12-19 | skipped |
 | 22 | Two-sided lines: portals, uppers & lowers | done | lesson/22-two-sided-lines | 2026-12-19 | skipped |
-| 23 | Patches & composite textures | todo | | | |
+| 23 | Patches & composite textures | done | lesson/23-patches-composite-textures | 2026-12-19 | skipped |
 | 24 | Textured walls | todo | | | |
 | 25 | Lighting | todo | | | |
 | 26 | Visplanes | todo | | | |
@@ -112,3 +112,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 21: quiz skipped; take it later with `/quiz 21`.
 - 2026-12-19 · Lesson 22: two-sided segs draw uppers and lowers (`walls.ts`: `ColumnClips` = `ceilingclip`/`floorclip`, two-sided `storeWallRange`/`renderSegLoop`); `segs.ts#classifyLine` sorts segs into solid (incl. closed doors), pass and skip (empty lines). Missing upper/lower textures (`-`) draw nothing and the sky hack (`F_SKY1` both sides) is in, as in vanilla. `FrameStats` gains `uppers`/`lowers`; `columns` now counts columns solid segs claimed. MAP01 start: 56 subsectors (L20: 94; one closed door hides 38). The debug hook gains `setPlayer(x, y, angle)`. `perspective.spec` no longer re-saves Lesson 21's screenshots; `occlusion.spec` expects 56.
 - 2026-12-19 · Lesson 22: quiz skipped; take it later with `/quiz 22`.
+- 2026-12-19 · Lesson 23: `loadTextures` returns a `Textures` object (`checkNumForName`/`numForName`, `composite`, `getTextureColumn`); composites are built on first use, like vanilla, but every column is composited (vanilla's `R_GenerateLookup` single-patch shortcut is left for Lesson 31, where it affects masked mid-textures). Uncovered composite pixels are 0. V gains a `textures` view (`?view=textures`, `?texture=NAME`; ← → one texture, ↑ ↓ ten); the debug hook gains `texture()`/`setTexture(n)`; `debugText` gains `_`; `palette.spec`'s V-cycle includes `textures`. Test helper `test/helpers/patchBuilder.ts` writes patch, PNAMES and TEXTURE lumps.
+- 2026-12-19 · Lesson 23: quiz skipped; take it later with `/quiz 23`.
