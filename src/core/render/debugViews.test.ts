@@ -17,7 +17,8 @@ import {
   WHITE,
 } from './debugViews';
 import { ClipRanges } from './clipRanges';
-import { CLIP_OVERLAY, describeTexture, drawClipOverlay, drawTextureBrowser, TEXTURE_BROWSER } from './debugViews';
+import { CLIP_OVERLAY, describeTexture, drawClipOverlay, drawPlaneOverlay, drawTextureBrowser, PLANE_OVERLAY, planeColor, TEXTURE_BROWSER } from './debugViews';
+import { MAXVISPLANES } from './planes';
 import { drawDebugText } from './debugText';
 import { fnv1a, Framebuffer } from './Framebuffer';
 import { loadTextures } from './textures';
@@ -167,7 +168,7 @@ describe('drawProjection: where map vertices land on the screen', () => {
 
 describe('drawClipOverlay: the occlusion counter and the open columns', () => {
   const viewheight = 168;
-  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 200, uppers: 50, lowers: 20, full: false };
+  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 200, uppers: 50, lowers: 20, full: false, visplanes: 20 };
   const totals = { subsectors: 698, segs: 2233 };
 
   function draw(solidsegs: ClipRanges): Framebuffer {
@@ -205,6 +206,49 @@ describe('drawClipOverlay: the occlusion counter and the open columns', () => {
 
   it('is deterministic: the same frame always hashes the same', () => {
     expect(draw(new ClipRanges(320)).hash()).toBe(draw(new ClipRanges(320)).hash());
+  });
+});
+
+describe('drawPlaneOverlay: the visplane count against the vanilla limit', () => {
+  const viewheight = 168;
+  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 320, uppers: 50, lowers: 20, full: true, visplanes: 44 };
+  function draw(visplanes: number): Framebuffer {
+    const fb = new Framebuffer();
+    fb.clear(1);
+    drawPlaneOverlay(fb, viewheight, { ...stats, visplanes });
+    return fb;
+  }
+
+  it('draws only in the status-bar rows', () => {
+    const fb = draw(44);
+    for (let y = 0; y < viewheight; y++) for (let x = 0; x < 320; x++) expect(fb.getPixel(x, y)).toBe(1);
+  });
+
+  it('the gauge has a slot per plane, in that plane\'s colour, and empty slots up to the limit', () => {
+    const fb = draw(44);
+    const { gaugeX, gaugeY, slotWidth, empty, limit } = PLANE_OVERLAY;
+    const slot = (n: number) => fb.getPixel(gaugeX + n * slotWidth, gaugeY);
+    for (let n = 0; n < 44; n++) expect([n, slot(n)]).toEqual([n, planeColor(n)]);
+    for (let n = 44; n < MAXVISPLANES; n++) expect([n, slot(n)]).toEqual([n, empty]);
+    // A tick marks where vanilla runs out.
+    expect(fb.getPixel(gaugeX + MAXVISPLANES * slotWidth, gaugeY)).toBe(limit);
+  });
+
+  it('past 128 the extra slots run on beyond the tick, in the overflow colour, and the text changes', () => {
+    const { gaugeX, gaugeY, slotWidth, overflow } = PLANE_OVERLAY;
+    const fb = draw(MAXVISPLANES + 5);
+    for (let n = MAXVISPLANES; n < MAXVISPLANES + 5; n++) {
+      expect(fb.getPixel(gaugeX + (n + 1) * slotWidth, gaugeY)).toBe(overflow);
+    }
+    const textRows = (f: Framebuffer) => f.pixels.subarray(viewheight * 320, PLANE_OVERLAY.gaugeY * 320);
+    expect(textRows(fb)).not.toEqual(textRows(draw(MAXVISPLANES)));
+  });
+
+  it('writes the count in the text colour', () => {
+    const fb = draw(44);
+    let text = 0;
+    for (let y = viewheight; y < PLANE_OVERLAY.gaugeY; y++) for (let x = 0; x < 320; x++) if (fb.getPixel(x, y) === PLANE_OVERLAY.text) text++;
+    expect(text).toBeGreaterThan(50);
   });
 });
 

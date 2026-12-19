@@ -9,6 +9,7 @@ import type { ClipRanges } from './clipRanges';
 import { drawDebugText, GLYPH_WIDTH } from './debugText';
 import { type Framebuffer, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
 import { COLORMAP_COUNT, type Colormaps, NUMCOLORMAPS } from './palette';
+import { MAXVISPLANES, PLANE_EMPTY, type Visplanes } from './planes';
 import type { FrameStats } from './Renderer';
 import type { Textures } from './textures';
 import { pointToX, type ViewSetup, type ViewTables } from './view';
@@ -267,4 +268,77 @@ export function drawTextureBrowser(fb: Framebuffer, textures: Textures, tex: num
   }
 
   describeTexture(textures, tex).forEach((line, i) => drawDebugText(fb, textX, textY + i * lineHeight, line, WHITE));
+}
+
+/**
+ * The first entry of eight 16-colour ramps in PLAYPAL (light to dark), in an
+ * order that puts different hues next to each other: red, green, blue,
+ * orange, grey, tan, pink, brown.
+ */
+const PLANE_RAMPS: readonly number[] = [176, 112, 192, 208, 80, 128, 16, 64];
+
+/**
+ * Visplane `n`'s debug colour: one of 16, a hue per plane and, for the next
+ * eight, a darker shade of it. Walls without textures use shades 2–8 of
+ * these ramps; planes use 0 and 10, so they never match a wall.
+ */
+export function planeColor(n: number): number {
+  return PLANE_RAMPS[n % PLANE_RAMPS.length]! + ((n >> 3) & 1 ? 10 : 0);
+}
+
+/**
+ * Fills every visplane's rows with its debug colour: where Lesson 27 will
+ * draw the floor and ceiling textures. Columns `minx..maxx` with `top[x]`
+ * set, rows `top[x]..bottom[x]`.
+ */
+export function drawVisplanes(fb: Framebuffer, visplanes: Visplanes): void {
+  visplanes.planes().forEach((plane, n) => {
+    const color = planeColor(n);
+    for (let x = plane.minx; x <= plane.maxx; x++) {
+      const top = plane.top[x]!;
+      if (top === PLANE_EMPTY) continue;
+      fb.fillRect(x, top, 1, plane.bottom[x]! - top + 1, color);
+    }
+  });
+}
+
+/**
+ * The visplane overlay's layout, in the status-bar rows: two lines of text,
+ * then a gauge with one slot per visplane up to vanilla's 128, a tick at the
+ * limit, and any overflow beyond it.
+ */
+export const PLANE_OVERLAY = {
+  line1Y: 170,
+  line2Y: 177,
+  gaugeX: 2,
+  gaugeY: 186,
+  gaugeHeight: 8,
+  slotWidth: 2,
+  text: WHITE,
+  /** A slot no plane is using. */
+  empty: 0,
+  /** The tick at slot 128: where vanilla's array ends. */
+  limit: WHITE,
+  /** Slots past the limit: planes vanilla had no room for. */
+  overflow: 176,
+} as const;
+
+/**
+ * Our debug view of the visplanes, over the status-bar rows: how many the
+ * frame used, and a gauge of them against vanilla's limit, each slot in its
+ * plane's fill colour (drawVisplanes). Past 128 vanilla quits with
+ * "R_FindPlane: no more visplanes".
+ */
+export function drawPlaneOverlay(fb: Framebuffer, viewheight: number, stats: FrameStats): void {
+  const o = PLANE_OVERLAY;
+  const n = stats.visplanes;
+  fb.fillRect(0, viewheight, fb.width, fb.height - viewheight, STATUS_BAR_COLOR);
+  drawDebugText(fb, 2, o.line1Y, `VISPLANES ${n}/${MAXVISPLANES}  FLOORS AND CEILINGS IN VIEW`, o.text);
+  const verdict = n > MAXVISPLANES ? 'OVERFLOW: VANILLA WOULD CRASH HERE' : `${MAXVISPLANES - n} TO SPARE BEFORE THE VANILLA LIMIT`;
+  drawDebugText(fb, 2, o.line2Y, verdict, o.text);
+
+  const slot = (i: number, color: number) => fb.fillRect(o.gaugeX + i * o.slotWidth, o.gaugeY, o.slotWidth, o.gaugeHeight, color);
+  for (let i = 0; i < MAXVISPLANES; i++) slot(i, i < n ? planeColor(i) : o.empty);
+  slot(MAXVISPLANES, o.limit);
+  for (let i = MAXVISPLANES; i < n; i++) slot(i + 1, o.overflow); // fillRect clips at the screen's edge
 }

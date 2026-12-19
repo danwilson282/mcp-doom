@@ -10,6 +10,7 @@ import { Wad } from '../wad/Wad';
 import { pointInSubsector } from './bsp';
 import { Framebuffer } from './Framebuffer';
 import { loadColormap, loadPlaypal } from './palette';
+import { MAXVISPLANES } from './planes';
 import { Renderer } from './Renderer';
 import { loadTextures } from './textures';
 import { setupFrame } from './view';
@@ -27,7 +28,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
     const start = spawnPlayer(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
     const stats = renderer.renderFrame(level, view, new Framebuffer());
-    expect(stats).toEqual({ subsectors: 56, segs: 205, walls: 25, passes: 61, columns: 320, uppers: 501, lowers: 138, full: true });
+    expect(stats).toEqual({ subsectors: 56, segs: 205, walls: 25, passes: 61, columns: 320, uppers: 501, lowers: 138, full: true, visplanes: 44 });
   });
 
   it('on every map, from the start at 8 facings: the screen fills, with no column painted twice', () => {
@@ -114,6 +115,37 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
       expect(bright).toBeGreaterThan(0.65);
       expect(dark).toBeLessThan(0.35);
       expect(bright).toBeGreaterThan(2 * dark);
+    });
+  });
+  describe('visplanes (Lesson 26)', () => {
+    it('on every map, from the start at 8 facings: walls and planes cover every pixel, within vanilla\'s 128', () => {
+      // Without textures neither wall nor plane colours are ever 0, so any
+      // black pixel left is a gap. The busiest of these views uses 74.
+      for (const map of listMaps(wad)) {
+        const level = loadLevel(wad, map);
+        const start = spawnPlayer(level);
+        const viewz = pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT;
+        for (let turn = 0; turn < 8; turn++) {
+          const fb = new Framebuffer();
+          const { visplanes } = renderer.renderFrame(level, setupFrame({ ...start, angle: (turn * ANG45) >>> 0 }, viewz), fb, { visplanes: true });
+          const gaps = fb.pixels.subarray(0, 320 * renderer.tables.viewheight).filter((c) => c === 0).length;
+          expect([map, turn, gaps, visplanes <= MAXVISPLANES]).toEqual([map, turn, 0, true]);
+        }
+      }
+    });
+
+    it('MAP01 start: 44 planes; the debug fill changes only the black, and is pinned by hash', () => {
+      const level = loadLevel(wad, 'MAP01');
+      const start = spawnPlayer(level);
+      const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
+      const plain = new Framebuffer();
+      renderer.renderFrame(level, view, plain);
+      const filled = new Framebuffer();
+      expect(renderer.renderFrame(level, view, filled, { visplanes: true }).visplanes).toBe(44);
+      for (let i = 0; i < 320 * renderer.tables.viewheight; i++) {
+        if (plain.pixels[i] !== 0) expect(filled.pixels[i]).toBe(plain.pixels[i]);
+      }
+      expect(filled.hash()).toBe(3738436757); // untextured; docs/lessons/img/26-visplanes-start.png is textured
     });
   });
 });
