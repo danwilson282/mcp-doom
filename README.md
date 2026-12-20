@@ -1,5 +1,7 @@
 # MCP-Doom
 
+![MCP-Doom: AI agents incoming](MCP-Doom.png)
+
 **A WAD-format game engine, built from first principles in TypeScript, as a course. The end goal is an engine that AI agents can play and be benchmarked on over MCP.**
 
 MCP-Doom is a source-port-style engine that is compatible with the classic 1993 id Software engine. It loads maps and assets from WAD files that you provide. I want to flip the classic "...but can it run Doom" into "...but can it play Doom"
