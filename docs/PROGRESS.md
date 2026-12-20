@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 29
+**Current lesson:** 30
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -38,7 +38,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 26 | Visplanes | done | lesson/26-visplanes | 2026-12-19 | skipped |
 | 27 | Drawing flats with spans | done | lesson/27-drawing-flats-with-spans | 2026-12-19 | skipped |
 | 28 | The sky | done | lesson/28-the-sky | 2026-12-19 | skipped |
-| 29 | Sprite lumps, frames & rotations | todo | | | |
+| 29 | Sprite lumps, frames & rotations | done | lesson/29-sprite-lumps-frames-rotations | 2026-12-20 | skipped |
 | 30 | Projecting things into vissprites | todo | | | |
 | 31 | Clipping sprites & masked mid-textures | todo | | | |
 | 32 | Blockmap collision | todo | | | |
@@ -124,3 +124,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 27: quiz skipped; take it later with `/quiz 27`.
 - 2026-12-19 · Lesson 28: the sky (`core/render/sky.ts`: `SKYFLATNAME` moved here from `planes.ts`, `ANGLETOSKYSHIFT`, `SKYTEXTUREMID`, `skyColumn`, `skyTextureName`/`skyTextureNum` = `G_DoLoadLevel`'s choice, read from the map name). `planes.ts#drawSky` = the sky branch of `R_DrawPlanes`; `drawPlanes` takes an optional `Sky` and nullable flats. `renderer.skytexture` (default −1: no sky, so earlier hashes are unchanged) is set by the shell's `loadMap`; a missing sky texture draws none (vanilla quits). The MAP01 start faces no sky, so the lesson's spot is a courtyard at (840, −840). The older 3D e2e specs set MAP01's sky on their Node-side renderer. Found: with real wall textures, MAP02 shows one 0 pixel where the 16-row `STEP5` is read one row past its bottom (Lesson 24's tutti-frutti stand-in), not a sky gap.
 - 2026-12-19 · Lesson 28: quiz skipped; take it later with `/quiz 28`.
+- 2026-12-20 · Lesson 29: sprites are indexed (`core/render/sprites.ts`: `parseSpriteLumpName`, `initSprites(wad, names)` = `R_InitSprites`, `getSpriteFrame`, `pickRotation`, `FF_FRAMEMASK`). `sprnames` (138 names, verbatim from info.c) lives in `core/sim/info.ts`, where Lesson 36's `states`/`mobjinfo` will join it; the renderer takes the names as a parameter rather than importing sim. Sprite lump widths/offsets (`R_InitSpriteLumps`) are left for Lesson 30, their first reader. A broken set throws vanilla's I_Errors; a listed sprite with no lumps has 0 frames. V gains a `sprites` view (`?view=sprites&sprite=TROO&frame=A`; ← → sprite, ↑ ↓ frame); the debug hook gains `sprite()`/`setSprite(n, frame)`; `palette.spec`'s V cycle includes it. freedoom2: 1350 lumps, 628 frames, 147 rotating.
+- 2026-12-20 · Lesson 29: quiz skipped; take it later with `/quiz 29`.

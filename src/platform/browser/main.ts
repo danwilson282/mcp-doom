@@ -9,6 +9,7 @@ import {
   drawColormapGrid,
   drawPaletteSwatch,
   drawProjection,
+  drawSpriteBrowser,
   drawTextureBrowser,
   STATUS_BAR_COLOR,
 } from '../../core/render/debugViews';
@@ -17,10 +18,11 @@ import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { type FrameStats, Renderer } from '../../core/render/Renderer';
 import { skyTextureNum } from '../../core/render/sky';
+import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { type Player, VIEWHEIGHT } from '../../core/sim';
+import { type Player, sprnames, VIEWHEIGHT } from '../../core/sim';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
   type AutomapControls,
@@ -121,6 +123,33 @@ function textureKeyDown(code: string): boolean {
   return true;
 }
 
+// --- The sprites (R_InitSprites), and which frame the sprite browser shows (Lesson 29) ---
+let sprites: Sprites | null = null;
+let spriteNum = 0;
+let spriteFrame = 0;
+
+/** Wraps n into 0..count-1 both ways (0 if count is 0). */
+const wrap = (n: number, count: number): number => (count === 0 ? 0 : ((n % count) + count) % count);
+
+function setSprite(n: number, frame: number): void {
+  if (!sprites) return;
+  spriteNum = wrap(n, sprites.defs.length);
+  spriteFrame = wrap(frame, sprites.defs[spriteNum]!.frames.length);
+  render();
+}
+
+/**
+ * The sprite browser's keys: ← → one sprite (back to frame A), ↑ ↓ one
+ * frame. Returns true if the key was one of them (so the player doesn't walk).
+ */
+function spriteKeyDown(code: string): boolean {
+  if (view !== 'sprites' || !sprites) return false;
+  if (code === 'ArrowLeft' || code === 'ArrowRight') setSprite(spriteNum + (code === 'ArrowLeft' ? -1 : 1), 0);
+  else if (code === 'ArrowUp' || code === 'ArrowDown') setSprite(spriteNum, spriteFrame + (code === 'ArrowUp' ? -1 : 1));
+  else return false;
+  return true;
+}
+
 /** This frame's viewpoint (R_SetupFrame): the player, eyes VIEWHEIGHT above the floor they stand on. */
 function viewFrom(lvl: Level, player: Player): ViewSetup {
   return setupFrame(player, pointInSubsector(lvl, player.x, player.y).sector.floorheight + VIEWHEIGHT);
@@ -147,6 +176,8 @@ function render(): void {
   else if (view === '3d') fb.clear(0); // no map loaded
   else if (view === 'textures' && textures) drawTextureBrowser(fb, textures, textureNum);
   else if (view === 'textures') fb.clear(0); // no TEXTURE1 to show
+  else if (view === 'sprites' && sprites) drawSpriteBrowser(fb, sprites, spriteNum, spriteFrame);
+  else if (view === 'sprites') fb.clear(0); // no S_START..S_END to show
   else if (view === 'automap') fb.clear(0); // no map loaded
   else if (view === 'palette') drawPaletteSwatch(fb);
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
@@ -290,6 +321,23 @@ function loadWallTextures(parsed: Wad): string {
   }
 }
 
+/**
+ * Indexes the sprites if the WAD has S_START..S_END (a PWAD often doesn't),
+ * and opens the browser on `?sprite=NAME&frame=LETTER` if they name one.
+ */
+function loadSprites(parsed: Wad): string {
+  try {
+    sprites = initSprites(parsed, sprnames);
+    const frame = (params.get('frame') ?? 'A').toUpperCase().charCodeAt(0) - 'A'.charCodeAt(0);
+    spriteNum = Math.max(0, sprnames.indexOf((params.get('sprite') ?? '').toUpperCase()));
+    spriteFrame = frame >= 0 && frame < sprites.defs[spriteNum]!.frames.length ? frame : 0;
+    return '';
+  } catch (err) {
+    sprites = null;
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 /** Picks up the floor and ceiling flats if the WAD has F_START..F_END (a PWAD often doesn't). */
 function loadFloorFlats(parsed: Wad): string {
   try {
@@ -308,7 +356,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadSprites(parsed);
     level = null;
     automap = null;
     mapName = null;
@@ -443,12 +491,18 @@ function automapKeyDown(code: string): boolean {
 
 // Game keys are recorded as held, for the next tic's TicCmd; the automap
 // gets first pick, then (in the 3D view) the debug keys C - = L, then (in
-// the texture browser) the arrows. V cycles
+// the texture and sprite browsers) the arrows. V cycles
 // the views; [ and ] step through the 14 palettes (the screen-flash
 // effects); P pauses.
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
-  if (automapKeyDown(e.code) || occlusionKeyDown(e.code) || textureKeyDown(e.code) || input.keyDown(e.code)) {
+  if (
+    automapKeyDown(e.code) ||
+    occlusionKeyDown(e.code) ||
+    textureKeyDown(e.code) ||
+    spriteKeyDown(e.code) ||
+    input.keyDown(e.code)
+  ) {
     e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
   } else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
   else if (e.key === ']') setPalette(paletteNum + 1);
@@ -519,4 +573,10 @@ installDebugHook({
   texture: () =>
     textures ? { index: textureNum, name: textures.textures[textureNum]!.name, count: textures.textures.length } : null,
   setTexture,
+  sprite: () => {
+    if (!sprites) return null;
+    const def = sprites.defs[spriteNum]!;
+    return { index: spriteNum, name: def.name, frame: spriteFrame, numframes: def.frames.length, count: sprites.defs.length };
+  },
+  setSprite,
 });

@@ -1,5 +1,5 @@
 // Diagnostic pictures of the colour lumps, the projection tables, the
-// renderer's occlusion and the wall textures, drawn as indices like
+// renderer's occlusion, the wall textures and the sprites, drawn as indices like
 // everything else in core. The original had no such views
 // (id looked at the lumps in their own tools); they're how we check the
 // tables by eye.
@@ -10,7 +10,9 @@ import { drawDebugText, GLYPH_WIDTH } from './debugText';
 import { type Framebuffer, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
 import { COLORMAP_COUNT, type Colormaps, NUMCOLORMAPS } from './palette';
 import { MAXVISPLANES, PLANE_EMPTY, type Visplanes } from './planes';
+import type { Patch } from './patch';
 import type { FrameStats } from './Renderer';
+import { frameLetter, type SpriteFrame, type Sprites } from './sprites';
 import type { Textures } from './textures';
 import { pointToX, type ViewSetup, type ViewTables } from './view';
 
@@ -268,6 +270,122 @@ export function drawTextureBrowser(fb: Framebuffer, textures: Textures, tex: num
   }
 
   describeTexture(textures, tex).forEach((line, i) => drawDebugText(fb, textX, textY + i * lineHeight, line, WHITE));
+}
+
+/** A rectangle on the screen. */
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const SPRITE_GRID = { top: 18, columns: 4, cellWidth: 80, cellHeight: 91, margin: 2, label: 9 } as const;
+
+/**
+ * The sprite browser's layout: two lines of description at the top, then a
+ * rotating frame's 8 pictures in a 4 × 2 grid (rotation 1 top left, 8 bottom
+ * right), or a rotation-0 frame's one picture in a single big box. Each
+ * picture stands on the bottom of its box with its lump's name below.
+ */
+export const SPRITE_BROWSER = {
+  textX: 2,
+  textY: 2,
+  lineHeight: 7,
+  background: STATUS_BAR_COLOR,
+  single: {
+    x: SPRITE_GRID.margin,
+    y: SPRITE_GRID.top,
+    width: SCREENWIDTH - 2 * SPRITE_GRID.margin,
+    height: SCREENHEIGHT - SPRITE_GRID.top - SPRITE_GRID.label,
+  },
+} as const;
+
+/** The box rotation index `r` (0–7, rotation r + 1) is drawn in. */
+export function spriteBox(r: number): Box {
+  const { top, columns, cellWidth, cellHeight, margin, label } = SPRITE_GRID;
+  return {
+    x: (r % columns) * cellWidth + margin,
+    y: top + Math.floor(r / columns) * cellHeight,
+    width: cellWidth - 2 * margin,
+    height: cellHeight - label,
+  };
+}
+
+/** The whole-number shrink (1, 2, 3, ...) that fits every picture of a frame in its box. */
+function spriteScale(sprites: Sprites, frame: SpriteFrame): number {
+  const box = frame.rotate ? spriteBox(0) : SPRITE_BROWSER.single;
+  let scale = 1;
+  for (const lump of frame.lump) {
+    const { width, height } = sprites.patch(lump);
+    scale = Math.max(scale, Math.ceil(width / box.width), Math.ceil(height / box.height));
+  }
+  return scale;
+}
+
+/**
+ * What the sprite browser says about frame `frame` of sprite `sprite`: which
+ * sprite and frame it is, then whether it rotates, which of its rotations are
+ * mirrored copies, and how much it was shrunk.
+ */
+export function describeSprite(sprites: Sprites, sprite: number, frame: number): string[] {
+  const def = sprites.defs[sprite]!;
+  const title = `SPRITE ${sprite} OF ${sprites.defs.length}: ${def.name}`;
+  const f = def.frames[frame];
+  if (!f) return [title, 'NO FRAMES IN THIS WAD'];
+  const mirrored = f.flip.flatMap((flip, r) => (flip ? [r + 1] : []));
+  const scale = spriteScale(sprites, f);
+  const facts = [
+    f.rotate ? '8 ROTATIONS' : 'ROTATION 0: THE SAME FROM EVERY SIDE',
+    ...(f.rotate && mirrored.length > 0 ? [`MIRRORED: ${mirrored.join(' ')}`] : []),
+    ...(!f.rotate && f.flip[0] ? ['MIRRORED'] : []),
+    ...(scale > 1 ? [`SHOWN AT 1/${scale}`] : []),
+  ];
+  return [`${title}  FRAME ${frameLetter(frame)} OF ${def.frames.length}`, facts.join('  ')];
+}
+
+/**
+ * Draws a picture shrunk by `scale`, mirrored if `flip`, standing on the
+ * bottom of `box` and centred across it. Only the posts are drawn, so the
+ * gaps show what's underneath, as they will in the 3D view.
+ */
+function drawPatchInBox(fb: Framebuffer, patch: Patch, flip: boolean, box: Box, scale: number): void {
+  const w = Math.ceil(patch.width / scale);
+  const h = Math.ceil(patch.height / scale);
+  const left = box.x + Math.floor((box.width - w) / 2);
+  const top = box.y + box.height - h;
+  for (let dx = 0; dx < w; dx++) {
+    const column = dx * scale;
+    // Mirroring is just reading the columns from the other end.
+    for (const { topdelta, pixels } of patch.columns[flip ? patch.width - 1 - column : column]!) {
+      for (let i = 0; i < pixels.length; i++) {
+        const row = topdelta + i;
+        if (row % scale === 0) fb.setPixel(left + dx, top + row / scale, pixels[i]!);
+      }
+    }
+  }
+}
+
+/**
+ * Our sprite browser: frame `frame` of sprite `sprite` (numbers from the
+ * list `initSprites` was given), from all 8 directions with the mirrored
+ * ones flipped, or once if it's the same from every side.
+ */
+export function drawSpriteBrowser(fb: Framebuffer, sprites: Sprites, sprite: number, frame: number): void {
+  const { textX, textY, lineHeight, background, single } = SPRITE_BROWSER;
+  fb.clear(background);
+  describeSprite(sprites, sprite, frame).forEach((line, i) => drawDebugText(fb, textX, textY + i * lineHeight, line, WHITE));
+
+  const f = sprites.defs[sprite]!.frames[frame];
+  if (!f) return;
+  const scale = spriteScale(sprites, f);
+  const pictures = f.rotate ? 8 : 1;
+  for (let r = 0; r < pictures; r++) {
+    const box = f.rotate ? spriteBox(r) : single;
+    drawPatchInBox(fb, sprites.patch(f.lump[r]!), f.flip[r]!, box, scale);
+    const label = `${f.rotate ? r + 1 : 0} ${sprites.lumpName(f.lump[r]!)}${f.flip[r] ? ' FLIP' : ''}`;
+    drawDebugText(fb, box.x, box.y + box.height + 2, label, WHITE);
+  }
 }
 
 /**

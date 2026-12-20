@@ -18,9 +18,10 @@ export interface WadSummary {
 /**
  * What the shell draws: Lesson 13's automap, Lesson 11's test pattern, one
  * of Lesson 12's colour-lump views, Lesson 18's projection markers, the
- * 3D view (Lesson 19 on), or Lesson 23's texture browser.
+ * 3D view (Lesson 19 on), Lesson 23's texture browser, or Lesson 29's
+ * sprite browser.
  */
-export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap', 'projection', '3d', 'textures'] as const;
+export const VIEWS = ['automap', 'test-pattern', 'palette', 'colormap', 'projection', '3d', 'textures', 'sprites'] as const;
 export type View = (typeof VIEWS)[number];
 
 /** The current view, and which of PLAYPAL's 14 palettes the screen is shown through. */
@@ -87,6 +88,19 @@ export interface McpDoomDebugHook {
   texture(): TextureShown | null;
   /** Show texture n in the browser (wrapping, like ← →), and redraw. */
   setTexture(n: number): void;
+  /** The sprite and frame the sprite browser shows, or null if the WAD has no sprites. */
+  sprite(): SpriteShown | null;
+  /** Show frame `frame` of sprite n in the browser (both wrapping, like ← → and ↑ ↓), and redraw. */
+  setSprite(n: number, frame: number): void;
+}
+
+/** The sprite browser's place: frame `frame` of `numframes`, of sprite number `index` of `count`. */
+export interface SpriteShown {
+  index: number;
+  name: string;
+  frame: number;
+  numframes: number;
+  count: number;
 }
 
 /** The texture browser's place: texture number `index` of `count`. */
