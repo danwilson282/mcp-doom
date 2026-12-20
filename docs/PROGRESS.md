@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 31
+**Current lesson:** 32
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -40,7 +40,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 28 | The sky | done | lesson/28-the-sky | 2026-12-19 | skipped |
 | 29 | Sprite lumps, frames & rotations | done | lesson/29-sprite-lumps-frames-rotations | 2026-12-20 | skipped |
 | 30 | Projecting things into vissprites | done | lesson/30-projecting-things-into-vissprites | 2026-12-20 | skipped |
-| 31 | Clipping sprites & masked mid-textures | todo | | | |
+| 31 | Clipping sprites & masked mid-textures | done | lesson/31-clipping-sprites-masked-mid-textures | 2026-12-20 | skipped |
 | 32 | Blockmap collision | todo | | | |
 | 33 | Wall sliding | todo | | | |
 | 34 | Heights: steps, drops, gravity & view bob | todo | | | |
@@ -128,3 +128,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-20 · Lesson 29: quiz skipped; take it later with `/quiz 29`.
 - 2026-12-20 · Lesson 30: things are drawn (`core/render/sprites.ts`: `Sprites.spritewidth`/`spriteoffset`/`spritetopoffset` = `R_InitSpriteLumps`, `projectSprite` = `R_ProjectSprite`, `VisSprites` (cap `MAXVISSPRITES` 128, drops the rest), `addSprites` = `R_AddSprites`, `sortVisSprites`, `drawVisSprite`/`drawMaskedColumn`, no wall clipping yet). `renderFrame(level, view, fb, options, things)` takes `ThingLists` (sector → things); `renderer.sprites` null or things null draws none, so earlier hashes are unchanged. `FrameStats` gains `vissprites`. TEMPORARY `core/sim/mapThingSprites.ts` (`SPAWN_SPRITES`, generated from info.c; `spawnStaticThings`): every map thing at every skill as its spawn frame, newest first per sector, angle snapped to 45°; Lessons 35–36 replace it. Not built: `MF_SHADOW` fuzz (spectres, partial invisibility; no lesson covers it yet), translation, `fixedcolormap`. The older 3D e2e specs render with things; `flats`/`sky`/`visplanes` specs no longer re-save Lessons 26–28's screenshots. Test file `sprites.vissprites.test.ts`. MAP01 start: 17 vissprites; MAP30 start turned 45° projects 130.
 - 2026-12-20 · Lesson 30: quiz skipped; take it later with `/quiz 30`.
+- 2026-12-20 · Lesson 31: sprites are clipped and middle textures are see-through. `core/render/drawsegs.ts` (`DrawSeg` = `drawseg_t`, `DrawSegs` with vanilla's `openings` pool indexed by screen x, `beginDrawSeg`/`finishDrawSeg` = the silhouette parts of `R_StoreWallRange`, `MAXDRAWSEGS` 256 drops further walls as vanilla does); `core/render/masked.ts` (`MaskedPass`: `drawSprite` = `R_DrawSprite`, `renderMaskedSegRange` = `R_RenderMaskedSegRange`, `drawMasked` = `R_DrawMasked`; `pointOnSegSide`). `storeWallRange` takes optional `drawsegs`; `WallSeg` gains `v2`, `WallRange` gains `maskedtexture`. `Textures#getMaskedColumn` is `R_GenerateLookup`'s one-patch shortcut (a two-patch column draws the composite solid instead of vanilla's medusa garbage). `Post.source` includes the trailing pad byte, which vanilla's masked drawer can read; `patchBuilder` writes pads as WAD tools do. `FrameStats` gains `drawsegs`/`maskedsegs`. MAP01 start: 13 of 17 things hidden. `things.spec` no longer re-saves Lesson 30's screenshots; new `e2e/masked.spec.ts`.
+- 2026-12-20 · Lesson 31: quiz skipped; take it later with `/quiz 31`.

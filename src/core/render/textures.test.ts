@@ -252,3 +252,44 @@ describe('getTextureColumn: a column of a composited texture (R_GenerateComposit
     expect([...t.getTextureColumn(t.numForName('HIGH'), 0)]).toEqual([5, 6, 1, 1]);
   });
 });
+
+describe('getMaskedColumn: a see-through column, as posts (R_GenerateLookup, R_GetColumn for masked walls)', () => {
+  // MIDGRATE is GRATE alone, placed 2 rows down: a one-patch texture, as
+  // every railing and grate in the IWADs is.
+  const t = loadTextures(
+    texturesWad([{ name: 'MIDGRATE', width: 2, height: 8, patches: [{ originx: 0, originy: 2, patch: 1 }] }]),
+  );
+  const grate = t.numForName('MIDGRATE');
+  const posts = (tex: number, col: number) => t.getMaskedColumn(tex, col).map((p) => [p.topdelta, [...p.pixels]]);
+
+  it("a column one patch covers is that patch's own column: its posts, gaps and all", () => {
+    expect(posts(grate, 0)).toEqual([
+      [0, [2, 2]],
+      [4, [2, 2]],
+    ]);
+    expect(posts(grate, 1)).toEqual([[0, [3, 3, 3, 3, 3, 3]]]);
+  });
+
+  it("VANILLA QUIRK: the patch's originy is ignored: the posts start at row 0, not 2", () => {
+    // The composite has GRATE 2 rows down; the masked column is the raw patch.
+    expect([...t.getTextureColumn(grate, 0)]).toEqual([0, 0, 2, 2, 0, 0, 2, 2]);
+    expect(t.getMaskedColumn(grate, 0)[0]!.topdelta).toBe(0);
+  });
+
+  it('wraps with widthmask, like getTextureColumn', () => {
+    expect(posts(grate, 2 + 1)).toEqual(posts(grate, 1));
+    expect(posts(grate, -2)).toEqual(posts(grate, 0));
+  });
+
+  it("a column two patches overlap: the composite as one solid post (vanilla's medusa garbage, our stand-in)", () => {
+    // COMBO column 3: WALL and GRATE. Vanilla would read the composite's
+    // bytes as post headers; we draw the composite column, unbroken.
+    const combo = t.numForName('COMBO');
+    expect(posts(combo, 3)).toEqual([[0, [1, 2, 2, 1, 0, 2]]]);
+    expect(posts(combo, 0)).toEqual([[0, [1, 1, 1, 1]]]); // WALL alone: its own post
+  });
+
+  it('a column no patch covers has no posts: nothing is drawn there', () => {
+    expect(t.getMaskedColumn(t.numForName('COMBO'), 5)).toEqual([]);
+  });
+});

@@ -15,6 +15,7 @@ import { MAXVISPLANES, PLANE_EMPTY } from './planes';
 import { SKYFLATNAME, skyColumn, SKYTEXTUREMID, skyTextureNum } from './sky';
 import { Renderer } from './Renderer';
 import { loadTextures } from './textures';
+import { MAXDRAWSEGS, MAXSHORT } from './drawsegs';
 import { initSprites, MAXVISSPRITES } from './sprites';
 import { setupFrame } from './view';
 import { sprnames } from '../sim/info';
@@ -33,7 +34,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
     const start = spawnPlayer(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
     const stats = renderer.renderFrame(level, view, new Framebuffer());
-    expect(stats).toEqual({ subsectors: 56, segs: 205, walls: 25, passes: 61, columns: 320, uppers: 501, lowers: 138, full: true, visplanes: 44, vissprites: 0 });
+    expect(stats).toEqual({ subsectors: 56, segs: 205, walls: 25, passes: 61, columns: 320, uppers: 501, lowers: 138, full: true, visplanes: 44, vissprites: 0, drawsegs: 86, maskedsegs: 0 });
   });
 
   it('on every map, from the start at 8 facings: the screen fills, with no column painted twice', () => {
@@ -320,7 +321,7 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
   const renderer = new Renderer(undefined, textures, colormaps, loadFlats(wad));
   renderer.sprites = initSprites(wad, sprnames);
 
-  it('MAP01 start: the things in the sectors the walk reaches are projected, and drawn over the scene', () => {
+  it('MAP01 start: 17 things projected; the walls in front hide 13 of them completely, the other 4 show', () => {
     const level = loadLevel(wad, 'MAP01');
     const things = spawnStaticThings(level);
     const start = spawnPlayer(level);
@@ -330,28 +331,68 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
     const fb = new Framebuffer();
     const stats = renderer.renderFrame(level, view, fb, {}, things);
     expect(stats.vissprites).toBe(17);
-    // Each one changed some pixel in its columns.
+    // Lesson 30 drew all 17 over the scene. Most are soldiers and bonuses in
+    // rooms the walk reached through an opening, behind the wall beside it.
+    let shown = 0;
     for (const vis of renderer.vissprites.list) {
       let changed = 0;
       for (let x = vis.x1; x <= vis.x2; x++) for (let y = 0; y < 168; y++) if (fb.getPixel(x, y) !== without.getPixel(x, y)) changed++;
-      expect([vis.patch, changed > 0]).toEqual([vis.patch, true]);
+      if (changed) shown++;
     }
+    expect(shown).toBe(4);
   });
 
-  it('on every map, from the start at 8 facings: every thing in view projects and draws without an error', () => {
+  it('on every map, from the start at 8 facings: things and masked walls draw without an error, each masked column once', () => {
     let most = 0;
+    let mostDrawsegs = 0;
+    let masked = 0;
     for (const map of listMaps(wad)) {
+      renderer.skytexture = skyTextureNum(textures, map);
       const level = loadLevel(wad, map);
       const things = spawnStaticThings(level);
       const s = spawnPlayer(level);
       const z = pointInSubsector(level, s.x, s.y).sector.floorheight + VIEWHEIGHT;
       for (let turn = 0; turn < 8; turn++) {
-        const { vissprites } = renderer.renderFrame(level, setupFrame({ ...s, angle: (turn * ANG45) >>> 0 }, z), new Framebuffer(), {}, things);
-        most = Math.max(most, vissprites);
+        const stats = renderer.renderFrame(level, setupFrame({ ...s, angle: (turn * ANG45) >>> 0 }, z), new Framebuffer(), {}, things);
+        most = Math.max(most, stats.vissprites);
+        mostDrawsegs = Math.max(mostDrawsegs, stats.drawsegs);
+        masked += stats.maskedsegs;
+        // Every masked column was drawn by the end of the pass, behind a sprite or in the final sweep.
+        for (const ds of renderer.drawsegs.list) {
+          if (ds.maskedtexturecol) for (let x = ds.x1; x <= ds.x2; x++) expect(ds.maskedtexturecol[x]).toBe(MAXSHORT);
+        }
       }
     }
     // MAP30's start, turned 45°, projects 130: the cap drops 2. (Every skill's
     // things are in the lists until Lesson 35 filters them.)
     expect(most).toBe(MAXVISSPRITES);
+    // No start view comes near vanilla's 256 drawsegs (the busiest uses
+    // 164), and 87 masked drawsegs are seen across the 256 views.
+    expect(mostDrawsegs).toBe(164);
+    expect(mostDrawsegs).toBeLessThan(MAXDRAWSEGS);
+    expect(masked).toBe(87);
+  });
+
+  /** MAP01 from (x, y) map units facing `angle`, with its things and sky. */
+  function map01(x: number, y: number, angle: number) {
+    const level = loadLevel(wad, 'MAP01');
+    renderer.skytexture = skyTextureNum(textures, 'MAP01');
+    const player = { x: x * FRACUNIT, y: y * FRACUNIT, angle };
+    const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
+    const fb = new Framebuffer();
+    const stats = renderer.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    return { fb, stats };
+  }
+
+  it('MAP01 by the barrels (780, 60): the soldier behind the pillar is gone, those behind the barrier cut at the waist; pinned', () => {
+    const { fb, stats } = map01(780, 60, 0);
+    expect([stats.vissprites, stats.drawsegs]).toEqual([29, 113]);
+    expect(fb.hash()).toBe(3543659972); // docs/lessons/img/31-sprites-barrels.png
+  });
+
+  it('MAP01 facing the railing (1088, 800, north): 3 see-through drawsegs, drawn among the sprites; pinned', () => {
+    const { fb, stats } = map01(1088, 800, ANG90);
+    expect([stats.vissprites, stats.maskedsegs]).toEqual([31, 3]);
+    expect(fb.hash()).toBe(587582939); // docs/lessons/img/31-masked-railing.png
   });
 });

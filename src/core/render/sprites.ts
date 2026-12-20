@@ -469,7 +469,7 @@ export function sortVisSprites(list: readonly VisSprite[]): VisSprite[] {
  * drawn with `drawColumn`, the gaps between posts left alone. Our
  * `R_DrawMaskedColumn` (r_things.c). `sprtopscreen` is the picture's top
  * row (fixed). Only rows strictly between `ceilingclip` and `floorclip` are
- * drawn: for now the edges of the view; nearer walls from Lesson 31.
+ * drawn: what the walls in front leave of this column.
  */
 export function drawMaskedColumn(
   fb: Framebuffer,
@@ -493,7 +493,9 @@ export function drawMaskedColumn(
     if (dc.yl <= ceilingclip) dc.yl = ceilingclip + 1;
     if (dc.yl <= dc.yh) {
       // The post's pixels, and the eye-level texture row measured from them.
-      dc.source = post.pixels;
+      // VANILLA QUIRK: rounding can reach one row past the post, and vanilla
+      // reads the lump's pad byte there; `source` includes it.
+      dc.source = post.source ?? post.pixels;
       dc.texturemid = (basetexturemid - (post.topdelta << FRACBITS)) | 0;
       drawColumn(fb, dc);
     }
@@ -503,9 +505,10 @@ export function drawMaskedColumn(
 
 /**
  * Draws a vissprite over whatever is on screen, column by column, through
- * `colormap`. Our `R_DrawVisSprite` (r_things.c), without Lesson 31's
- * clipping: every column may use the whole view, so sprites still show
- * through walls in front of them.
+ * `colormap`. Our `R_DrawVisSprite` (r_things.c). Each column x draws only
+ * strictly between `mceilingclip[x]` and `mfloorclip[x]` (vanilla's
+ * globals of those names): the rows the walls in front leave open, from
+ * `drawSprite`. Without them, the whole view.
  */
 export function drawVisSprite(
   fb: Framebuffer,
@@ -513,6 +516,8 @@ export function drawVisSprite(
   sprites: Sprites,
   vis: VisSprite,
   colormap: Uint8Array,
+  mfloorclip?: Int16Array,
+  mceilingclip?: Int16Array,
 ): void {
   const patch = sprites.patch(vis.patch);
   const dc: ColumnDraw = {
@@ -534,8 +539,8 @@ export function drawVisSprite(
     const texturecolumn = frac >> FRACBITS;
     const posts = patch.columns[texturecolumn];
     if (!posts) throw new Error(`R_DrawSpriteRange: bad texturecolumn ${texturecolumn}`);
-    // Vanilla's screenheightarray and negonearray: the view's bottom and top.
-    drawMaskedColumn(fb, dc, posts, sprtopscreen, spryscale, tables.viewheight, -1);
+    // Unclipped: vanilla's screenheightarray and negonearray, the view's bottom and top.
+    drawMaskedColumn(fb, dc, posts, sprtopscreen, spryscale, mfloorclip?.[dc.x] ?? tables.viewheight, mceilingclip?.[dc.x] ?? -1);
   }
 }
 
