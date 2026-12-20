@@ -297,7 +297,7 @@ describe('drawAutomap (AM_Drawer)', () => {
 describe('the player arrow (AM_drawPlayers)', () => {
   const level = twoRoomLevel();
   /** A player at the start, (64, 64), facing `angle`, on a view centred there. */
-  const player = (angle: number): Player => ({ x: toFixed(64), y: toFixed(64), angle, momx: 0, momy: 0 });
+  const player = (angle: number): Player => ({ x: toFixed(64), y: toFixed(64), radius: PLAYERRADIUS, angle, momx: 0, momy: 0 });
 
   it('is vanilla’s seven-line arrow, R = 8/7 of the player radius long each way', () => {
     const R = Math.trunc((8 * PLAYERRADIUS) / 7);
@@ -343,7 +343,7 @@ describe('the player arrow (AM_drawPlayers)', () => {
 
 describe('follow mode (AM_doFollowPlayer)', () => {
   const level = twoRoomLevel();
-  const at = (x: number, y: number): Player => ({ x, y, angle: 0, momx: 0, momy: 0 });
+  const at = (x: number, y: number): Player => ({ x, y, radius: PLAYERRADIUS, angle: 0, momx: 0, momy: 0 });
 
   it('is on by default, and centres the window on the player snapped to whole pixels', () => {
     const view = createAutomapView(level, W, H);
@@ -381,7 +381,7 @@ describe('follow mode (AM_doFollowPlayer)', () => {
 
 describe('automapTicker (AM_Ticker)', () => {
   const level = twoRoomLevel();
-  const p: Player = { x: toFixed(64), y: toFixed(64), angle: 0, momx: 0, momy: 0 };
+  const p: Player = { x: toFixed(64), y: toFixed(64), radius: PLAYERRADIUS, angle: 0, momx: 0, momy: 0 };
 
   it('zooms once per tic while a zoom key is held', () => {
     const view = createAutomapView(level, W, H);
@@ -407,7 +407,7 @@ describe('automapTicker (AM_Ticker)', () => {
 });
 
 describe('the subsector highlight (B, a debug view; not in vanilla)', () => {
-  const at = (x: number, y: number): Player => ({ x: toFixed(x), y: toFixed(y), angle: 0, momx: 0, momy: 0 });
+  const at = (x: number, y: number): Player => ({ x: toFixed(x), y: toFixed(y), radius: PLAYERRADIUS, angle: 0, momx: 0, momy: 0 });
   /** The colour drawn at a map point (whole units). */
   const colourAt = (fb: Framebuffer, view: AutomapView, x: number, y: number): number =>
     fb.getPixel(cxmtof(view, toFixed(x)), cymtof(view, toFixed(y)));
@@ -464,7 +464,7 @@ describe('the subsector highlight (B, a debug view; not in vanilla)', () => {
 });
 
 describe('the visit-order heatmap (O, a debug view; not in vanilla)', () => {
-  const at = (x: number, y: number, angle: number): Player => ({ x: toFixed(x), y: toFixed(y), angle, momx: 0, momy: 0 });
+  const at = (x: number, y: number, angle: number): Player => ({ x: toFixed(x), y: toFixed(y), radius: PLAYERRADIUS, angle, momx: 0, momy: 0 });
   const colourAt = (fb: Framebuffer, view: AutomapView, x: number, y: number): number =>
     fb.getPixel(cxmtof(view, toFixed(x)), cymtof(view, toFixed(y)));
   const whites = (fb: Framebuffer): number => fb.pixels.filter((c) => c === WHITE).length;

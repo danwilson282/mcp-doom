@@ -30,7 +30,7 @@ export class Game {
   /** Runs one tic with this input (`G_Ticker` → `P_Ticker`). */
   tick(cmd: TicCmd): void {
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
-    if (this.player) playerThink(this.player, this.cmd);
+    if (this.level && this.player) playerThink(this.level, this.player, this.cmd);
     this.gametic++;
   }
 }

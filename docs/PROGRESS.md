@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 32
+**Current lesson:** 33
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -41,7 +41,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 29 | Sprite lumps, frames & rotations | done | lesson/29-sprite-lumps-frames-rotations | 2026-12-20 | skipped |
 | 30 | Projecting things into vissprites | done | lesson/30-projecting-things-into-vissprites | 2026-12-20 | skipped |
 | 31 | Clipping sprites & masked mid-textures | done | lesson/31-clipping-sprites-masked-mid-textures | 2026-12-20 | skipped |
-| 32 | Blockmap collision | todo | | | |
+| 32 | Blockmap collision | done | lesson/32-blockmap-collision | 2026-12-20 | skipped |
 | 33 | Wall sliding | todo | | | |
 | 34 | Heights: steps, drops, gravity & view bob | todo | | | |
 | 35 | Thinkers & mobjs | todo | | | |
@@ -130,3 +130,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-20 · Lesson 30: quiz skipped; take it later with `/quiz 30`.
 - 2026-12-20 · Lesson 31: sprites are clipped and middle textures are see-through. `core/render/drawsegs.ts` (`DrawSeg` = `drawseg_t`, `DrawSegs` with vanilla's `openings` pool indexed by screen x, `beginDrawSeg`/`finishDrawSeg` = the silhouette parts of `R_StoreWallRange`, `MAXDRAWSEGS` 256 drops further walls as vanilla does); `core/render/masked.ts` (`MaskedPass`: `drawSprite` = `R_DrawSprite`, `renderMaskedSegRange` = `R_RenderMaskedSegRange`, `drawMasked` = `R_DrawMasked`; `pointOnSegSide`). `storeWallRange` takes optional `drawsegs`; `WallSeg` gains `v2`, `WallRange` gains `maskedtexture`. `Textures#getMaskedColumn` is `R_GenerateLookup`'s one-patch shortcut (a two-patch column draws the composite solid instead of vanilla's medusa garbage). `Post.source` includes the trailing pad byte, which vanilla's masked drawer can read; `patchBuilder` writes pads as WAD tools do. `FrameStats` gains `drawsegs`/`maskedsegs`. MAP01 start: 13 of 17 things hidden. `things.spec` no longer re-saves Lesson 30's screenshots; new `e2e/masked.spec.ts`.
 - 2026-12-20 · Lesson 31: quiz skipped; take it later with `/quiz 31`.
+- 2026-12-20 · Lesson 32: blockmap collision (`core/sim/map.ts`: `pointOnLineSide`, `boxOnLineSide`, `lineOpening` (null for one-sided), `checkPosition` = `P_CheckPosition` + `PIT_CheckLine` returning `PositionCheck` `{floorz, ceilingz, dropoffz}` or null, `tryMove`, `Mover`; `core/sim/blockIter.ts`: `blockLinesIterator`). `Line.validcount` stamps and a per-level `Level.validcount` counter. The player gains `radius`; `xyMovement`/`playerThink` take the level, and a blocked step zeroes momentum (vanilla's blocked-monster branch, standing in for `P_SlideMove` until Lesson 33). Height rules (too-low openings, 24-unit steps, dropoffs) stay in Lesson 34, so closed doors are still walk-through. Things vs things, `spechit`, missiles and `ML_BLOCKMONSTERS` aren't built. Player momentum tests run on an `OPEN_FIELD` fixture (blockmap moved off the map). `Game.test`'s determinism pin changed (it used to end outside the map). `player.spec` no longer re-saves Lesson 15's screenshot; new `e2e/collision.spec.ts`. MAP01: walking north from the start stops at y = 15.88, 0.12 short of line 60.
+- 2026-12-20 · Lesson 32: quiz skipped; take it later with `/quiz 32`.

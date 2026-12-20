@@ -22,7 +22,7 @@ export {
 export { canPossiblySee, loadReject, type Reject } from './loadReject';
 export { isSubsector, loadNodes, loadSegs, loadSubsectors, NF_SUBSECTOR, subsectorNum } from './loadBsp';
 export { loadThings, MTF_AMBUSH, MTF_EASY, MTF_HARD, MTF_NORMAL, MTF_NOTSINGLE } from './loadThings';
-export { loadGeometry, loadLineDefs, loadSectors, loadSideDefs, loadVertexes } from './loadGeometry';
+export { lineBox, loadGeometry, loadLineDefs, loadSectors, loadSideDefs, loadVertexes, slopeType } from './loadGeometry';
 export {
   ML_BLOCKING,
   ML_BLOCKMONSTERS,

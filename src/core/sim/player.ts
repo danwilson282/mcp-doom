@@ -3,13 +3,15 @@
 // p_mobj.c (P_SpawnPlayer, P_XYMovement).
 //
 // Vanilla splits this state between `player_t` and the player's map object
-// (`mobj_t`: x, y, angle, momx, momy). We have no mobjs yet, so for now the
-// player holds the mobj fields itself; they move into a real mobj in Lesson 35.
+// (`mobj_t`: x, y, radius, angle, momx, momy). We have no mobjs yet, so for
+// now the player holds the mobj fields itself; they move into a real mobj in
+// Lesson 35.
 import type { TicCmd } from '../game/ticcmd';
 import type { Level } from '../map/Level';
 import { ANG45, ANG90, angleAdd, toFineIndex } from '../math/angle';
 import { FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
+import { type Mover, tryMove } from './map';
 
 /** The player's radius (p_local.h): 16 map units. */
 export const PLAYERRADIUS = 16 * FRACUNIT;
@@ -18,9 +20,11 @@ export const PLAYERRADIUS = 16 * FRACUNIT;
 export const VIEWHEIGHT = 41 * FRACUNIT;
 
 /** The player's position and movement. Map values are 16.16 fixed; `angle` is BAM. */
-export interface Player {
+export interface Player extends Mover {
   x: number;
   y: number;
+  /** Half the width of the player's square body: PLAYERRADIUS. */
+  radius: number;
   /** Facing: 0 east, ANG90 north. */
   angle: number;
   /** Momentum: how far the player will move next tic, in fixed map units. */
@@ -38,6 +42,7 @@ export function spawnPlayer(level: Level): Player {
   return {
     x: start.x << FRACBITS,
     y: start.y << FRACBITS,
+    radius: PLAYERRADIUS,
     // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`: C's integer division
     // snaps every facing down to a multiple of 45°, so a start at 89° faces 45°.
     angle: Math.imul(ANG45, Math.trunc(start.angle / 45)) >>> 0,
@@ -83,12 +88,15 @@ export function movePlayer(player: Player, cmd: TicCmd): void {
 }
 
 /**
- * Moves the player by their momentum, then applies friction. Our
- * `P_XYMovement` (p_mobj.c), without the collision: where vanilla calls
- * `P_TryMove` (and slides along walls if it fails), we just go there.
- * Collision arrives in Lessons 32–33.
+ * Moves the player by their momentum, unless a wall is in the way, then
+ * applies friction. Our `P_XYMovement` (p_mobj.c).
+ *
+ * Each step goes through `tryMove`. When it's blocked, vanilla slides the
+ * player along the wall (`P_SlideMove`, Lesson 33); until then we do what
+ * vanilla does for a blocked monster: zero the momentum, so the player
+ * stops dead.
  */
-export function xyMovement(player: Player, cmd: TicCmd): void {
+export function xyMovement(level: Level, player: Player, cmd: TicCmd): void {
   if (!player.momx && !player.momy) return;
 
   player.momx = clamp(player.momx, MAXMOVE);
@@ -97,18 +105,29 @@ export function xyMovement(player: Player, cmd: TicCmd): void {
   let xmove = player.momx;
   let ymove = player.momy;
   do {
+    // Big moves go in two halves, so a step is never wider than the body
+    // and can't hop over a thin wall.
     // VANILLA QUIRK: only positive moves are tested, and the first half uses
     // C's `/ 2` (rounds toward zero) while the second uses `>> 1` (rounds
     // down). An odd positive move over MAXMOVE/2 comes up 1/65536 short.
+    let ptryx: number;
+    let ptryy: number;
     if (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2) {
-      player.x = (player.x + ((xmove / 2) | 0)) | 0;
-      player.y = (player.y + ((ymove / 2) | 0)) | 0;
+      ptryx = (player.x + ((xmove / 2) | 0)) | 0;
+      ptryy = (player.y + ((ymove / 2) | 0)) | 0;
       xmove >>= 1;
       ymove >>= 1;
     } else {
-      player.x = (player.x + xmove) | 0;
-      player.y = (player.y + ymove) | 0;
+      ptryx = (player.x + xmove) | 0;
+      ptryy = (player.y + ymove) | 0;
       xmove = ymove = 0;
+    }
+
+    if (!tryMove(level, player, ptryx, ptryy)) {
+      // Lesson 33 slides here. Vanilla's loop carries on with the second half
+      // (from where the thing stands), so we do too.
+      player.momx = 0;
+      player.momy = 0;
     }
   } while (xmove || ymove);
 
@@ -138,7 +157,7 @@ const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -m
  * `P_XYMovement`). With no thinker list yet (Lesson 35) we call both here,
  * in the same order.
  */
-export function playerThink(player: Player, cmd: TicCmd): void {
+export function playerThink(level: Level, player: Player, cmd: TicCmd): void {
   movePlayer(player, cmd);
-  xyMovement(player, cmd);
+  xyMovement(level, player, cmd);
 }

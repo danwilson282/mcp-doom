@@ -86,6 +86,12 @@ export interface Line {
   frontsector: Sector;
   /** The sector on the back (left) side, or null for a one-sided line. */
   backsector: Sector | null;
+  /**
+   * The `Level#validcount` of the last collision check that tested this
+   * line, so a line listed in several blocks is tested once. Mutable scratch
+   * space for the sim, like vanilla's `line_t.validcount`. Starts at 0.
+   */
+  validcount: number;
 }
 
 /**

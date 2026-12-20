@@ -23,6 +23,12 @@ export interface Level extends MapGeometry {
   blockmap: Blockmap;
   /** Which sector pairs can never see each other. */
   reject: Reject;
+  /**
+   * Bumped once per collision check; a line whose own `validcount` equals it
+   * has been tested in this check already. Vanilla's `validcount` global
+   * (r_main.c), here one per level. Starts at 0.
+   */
+  validcount: number;
 }
 
 /**
@@ -43,5 +49,5 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const things = loadThings(wad.lumpData(lumps.THINGS));
   const blockmap = loadBlockmap(wad.lumpData(lumps.BLOCKMAP), geometry.lines.length);
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
-  return { ...geometry, segs, subsectors, nodes, things, blockmap, reject };
+  return { ...geometry, segs, subsectors, nodes, things, blockmap, reject, validcount: 0 };
 }
