@@ -14,6 +14,7 @@ import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { blockLinesIterator } from './blockIter';
 import { traceLines } from './lineTrace';
+import { MF_DROPOFF } from './mobjFlags';
 
 /** Which side of a line something is on: 0 front (right of v1 → v2), 1 back. */
 export type LineSide = 0 | 1;
@@ -115,17 +116,36 @@ export function lineOpening(line: Pick<Line, 'sidenum' | 'frontsector' | 'backse
   return { opentop, openbottom, openrange: (opentop - openbottom) | 0, lowfloor };
 }
 
-/** Something that moves and collides: a square `radius` out from (x, y) on each side, all fixed. */
+/**
+ * Something that moves and collides: a square `radius` out from (x, y) on
+ * each side, from its feet at `z` up `height`, all fixed. The slice of
+ * vanilla's `mobj_t` moving needs.
+ */
 export interface Mover {
   x: number;
   y: number;
+  /** Height of its feet above (or below) height 0. */
+  z: number;
   radius: number;
+  height: number;
+  /** The highest floor and lowest ceiling under its box where it stands: what `checkPosition` found there. */
+  floorz: number;
+  ceilingz: number;
+  /** `MF_*` bits (mobjFlags.ts). */
+  flags: number;
 }
+
+/**
+ * The biggest step up a thing can take, and the biggest drop a thing without
+ * MF_DROPOFF will hang over: 24 map units. (Vanilla writes `24*FRACUNIT` in
+ * each place; there's no named constant.)
+ */
+export const MAXSTEP = 24 * FRACUNIT;
 
 /**
  * What a clear position check found: the heights a thing standing there is
  * boxed in by, all fixed. Vanilla's `tmfloorz`, `tmceilingz`, `tmdropoffz`
- * globals. Lesson 34 uses them for steps, low ceilings and ledges.
+ * globals. `tryMove` uses them for steps, low ceilings and ledges.
  */
 export interface PositionCheck {
   /** The highest floor under the box: the sector's, raised by any two-sided line it straddles. */
@@ -213,10 +233,21 @@ function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): bo
 
 /**
  * Moves `thing` to (x, y) if it fits there; returns whether it moved. Our
- * `P_TryMove` (p_map.c), the line part: vanilla then rejects openings that
- * are too low or steps that are too high (Lesson 34), stores the new
- * floor and ceiling on the thing, relinks it into the blockmap's thing lists
- * (Lesson 35) and fires walk-over lines it crossed (Lesson 38).
+ * `P_TryMove` (p_map.c). First the lines must let the box through
+ * (`checkPosition`), then the heights there must suit it:
+ *
+ * - the gap between floor and ceiling is at least the thing's height;
+ * - the ceiling is above its head as it stands now (it can't walk in under
+ *   a ceiling lower than its head: it must drop first);
+ * - the floor is at most 24 units above its feet (a step, not a wall);
+ * - unless it has MF_DROPOFF, its box doesn't hang over a drop of more
+ *   than 24 units.
+ *
+ * Then it moves, taking the new spot's floor and ceiling. Its `z` isn't
+ * touched: stepping up or falling is `zMovement`'s job, later in the tic.
+ * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on),
+ * relinking the thing into the blockmap's thing lists (Lesson 35) and
+ * walk-over lines it crossed (Lesson 38).
  */
 export function tryMove(
   level: Pick<Level, 'blockmap' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>,
@@ -224,7 +255,16 @@ export function tryMove(
   x: number,
   y: number,
 ): boolean {
-  if (!checkPosition(level, thing.radius, x, y)) return false;
+  const tm = checkPosition(level, thing.radius, x, y);
+  if (!tm) return false;
+
+  if (tm.ceilingz - tm.floorz < thing.height) return false; // doesn't fit
+  if (tm.ceilingz - thing.z < thing.height) return false; // must lower itself to fit
+  if (tm.floorz - thing.z > MAXSTEP) return false; // too big a step up
+  if (!(thing.flags & MF_DROPOFF) && tm.floorz - tm.dropoffz > MAXSTEP) return false; // don't stand over a dropoff
+
+  thing.floorz = tm.floorz;
+  thing.ceilingz = tm.ceilingz;
   thing.x = x;
   thing.y = y;
   return true;
@@ -313,13 +353,21 @@ export function slideMove(
   let bestslideline: Line | null = null;
   const slideTraverse = (line: Line, frac: number): boolean => {
     if (line.flags & ML_TWOSIDED) {
-      // Lesson 34: a two-sided line blocks here if its opening is too low
-      // for the thing, too high above it, or a step up of over 24 units.
-      // Without heights none does.
+      // A two-sided line blocks the slide only if the thing can't get
+      // through its opening. (VANILLA QUIRK: ML_BLOCKING isn't checked.)
+      // (A two-sided flag with no back side has no opening: vanilla's
+      // openrange is 0 then, so it blocks.)
+      const opening = lineOpening(line);
+      const blocks =
+        !opening ||
+        opening.openrange < thing.height || // doesn't fit
+        opening.opentop - thing.z < thing.height || // too high for its head
+        opening.openbottom - thing.z > MAXSTEP; // too big a step up
+      if (!blocks) return true;
+    } else if (pointOnLineSide(thing.x, thing.y, line)) {
+      // A one-sided wall. Don't hit the back side.
       return true;
     }
-    // A one-sided wall. Don't hit the back side.
-    if (pointOnLineSide(thing.x, thing.y, line)) return true;
     if (frac < bestslidefrac) {
       bestslidefrac = frac;
       bestslideline = line;

@@ -9,6 +9,7 @@ import type { BBox } from '../math/bbox';
 import { FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { approxDistance, boxOnLineSide, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, tryMove } from './map';
+import { MF_DROPOFF } from './mobjFlags';
 
 /** The parts of a line the side tests read, from (x1, y1) to (x2, y2) in map units. */
 function line(x1: number, y1: number, x2: number, y2: number): Pick<Line, 'v1' | 'v2' | 'dx' | 'dy' | 'slopetype' | 'bbox'> {
@@ -128,14 +129,31 @@ describe('lineOpening (P_LineOpening)', () => {
 
 // TWO_ROOM_MAP: two 128×128 rooms side by side, walls all round (lines 0–5),
 // and an open two-sided line up the middle at x = 128 (line 6). The west
-// room's floor is 0, the east room's 24; both ceilings are 128.
-function twoRooms(middleFlags = ML_TWOSIDED): Level {
+// room's floor is 0, the east room's 24; both ceilings are 128. `east`
+// changes the east room's floor and ceiling.
+function twoRooms(middleFlags = ML_TWOSIDED, east = { floor: 24, ceiling: 128 }): Level {
   const linedefs = TWO_ROOM_MAP.linedefs.map((l, i) => (i === 6 ? { ...l, flags: middleFlags } : l));
-  return loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, linedefs }))), 'MAP01');
+  const sectors = [TWO_ROOM_MAP.sectors[0], east];
+  return loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, linedefs, sectors }))), 'MAP01');
 }
 
 const RADIUS = toFixed(16);
-const at = (x: number, y: number) => ({ x: toFixed(x), y: toFixed(y), radius: RADIUS });
+const HEIGHT = toFixed(56);
+/**
+ * A player-sized thing (radius 16, height 56) at (x, y) map units, feet at
+ * `z`, standing on the floor there (`floorz` = z) under the 128 ceiling.
+ * It has MF_DROPOFF, as the player does.
+ */
+const at = (x: number, y: number, z = 0, flags = MF_DROPOFF) => ({
+  x: toFixed(x),
+  y: toFixed(y),
+  z: toFixed(z),
+  radius: RADIUS,
+  height: HEIGHT,
+  floorz: toFixed(z),
+  ceilingz: toFixed(128),
+  flags,
+});
 
 describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
   const clear = (level: Level, x: number, y: number) => checkPosition(level, RADIUS, toFixed(x), toFixed(y));
@@ -198,6 +216,56 @@ describe('tryMove (P_TryMove)', () => {
     const thing = at(64, 64);
     expect(tryMove(twoRooms(ML_TWOSIDED | ML_BLOCKING), thing, toFixed(192), toFixed(64))).toBe(true);
     expect(thing.x).toBe(192 * FRACUNIT);
+  });
+});
+
+describe('tryMove height rules (P_TryMove)', () => {
+  /** From the west room's floor (z 0), step to (x, 64): did it move? */
+  const stepEast = (level: Level, x: number, thing = at(100, 64)) => tryMove(level, thing, toFixed(x), toFixed(64));
+
+  it('climbs a step of 24 units but not of 25', () => {
+    expect(stepEast(twoRooms(), 150)).toBe(true);
+    expect(stepEast(twoRooms(ML_TWOSIDED, { floor: 25, ceiling: 128 }), 150)).toBe(false);
+    // Straddling the line counts too: the box's floor is the higher one.
+    expect(stepEast(twoRooms(ML_TWOSIDED, { floor: 25, ceiling: 128 }), 120)).toBe(false);
+  });
+
+  it('measures the step from the thing’s feet, not from the floor it left', () => {
+    // 10 units up (in mid-air, say), a 25-unit floor is only a 15-unit step.
+    expect(stepEast(twoRooms(ML_TWOSIDED, { floor: 25, ceiling: 128 }), 150, at(100, 64, 10))).toBe(true);
+  });
+
+  it('stores the new spot’s floor and ceiling on the thing, but leaves z for zMovement', () => {
+    const thing = at(100, 64);
+    expect(tryMove(twoRooms(ML_TWOSIDED, { floor: 24, ceiling: 100 }), thing, toFixed(150), toFixed(64))).toBe(true);
+    expect([thing.floorz, thing.ceilingz, thing.z]).toEqual([toFixed(24), toFixed(100), 0]);
+  });
+
+  it('won’t squeeze into a gap shorter than the thing (56 units for the player)', () => {
+    expect(stepEast(twoRooms(ML_TWOSIDED, { floor: 24, ceiling: 24 + 55 }), 150)).toBe(false);
+    expect(stepEast(twoRooms(ML_TWOSIDED, { floor: 24, ceiling: 24 + 56 }), 150)).toBe(true);
+  });
+
+  it('won’t walk in under a ceiling its head is above', () => {
+    // Standing on the east room's 24 floor, heading west under a 64 ceiling:
+    // the gap (0 to 64) is tall enough, but from z = 24 the head would be at
+    // 80. It has to drop first (vanilla: "mobj must lower itself to fit").
+    const level = loadLevel(
+      Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, sectors: [{ floor: 0, ceiling: 64 }, TWO_ROOM_MAP.sectors[1]] }))),
+      'MAP01',
+    );
+    expect(tryMove(level, at(160, 64, 24), toFixed(100), toFixed(64))).toBe(false);
+    expect(tryMove(level, at(160, 64, 8), toFixed(100), toFixed(64))).toBe(true);
+  });
+
+  it('won’t let a thing without MF_DROPOFF hang its box over a drop of more than 24 (monsters stay off ledges)', () => {
+    // From the east room's 32 floor, straddling the line: half the box is over a 32-unit drop.
+    const ledge = twoRooms(ML_TWOSIDED, { floor: 32, ceiling: 128 });
+    expect(tryMove(ledge, at(160, 64, 32, 0), toFixed(130), toFixed(64))).toBe(false);
+    expect(tryMove(ledge, at(160, 64, 32, MF_DROPOFF), toFixed(130), toFixed(64))).toBe(true); // the player
+    // 24 is allowed: the same drop as a step.
+    const step = twoRooms(ML_TWOSIDED, { floor: 24, ceiling: 128 });
+    expect(tryMove(step, at(160, 64, 24, 0), toFixed(130), toFixed(64))).toBe(true);
   });
 });
 
@@ -300,11 +368,34 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
 
   it('VANILLA QUIRK: an impassable two-sided line is invisible to the traces, so it stairsteps instead', () => {
     // The middle railing (ML_BLOCKING) stops the move, but the traces only
-    // look for one-sided lines (and, from Lesson 34, openings too low or too
-    // high), so no wall is found. Stairstep: try the y part of the move
+    // look for one-sided lines and openings the thing can't get through
+    // (the 24-unit step here is fine), so no wall is found. Stairstep: try the y part of the move
     // alone (it fits), keeping the momentum as it was.
     const thing = moving(100, 64, 20, 10);
     slideMove(twoRooms(ML_TWOSIDED | ML_BLOCKING), thing);
+    expect(units(thing)).toEqual([100, 74, 20, 10]);
+  });
+
+  it.each([
+    ['a step up of over 24', { floor: 25, ceiling: 128 }],
+    ['an opening too short for the thing', { floor: 24, ceiling: 24 + 55 }],
+  ])('slides along a two-sided line it can’t get through: %s', (_why, east) => {
+    // East-north-east at (20, 10) from the west room, the box's right edge 12
+    // short of x = 128: up to it at 0.6 − 1/32 of the move, then the
+    // remaining 0.4, (8, 4), loses its x.
+    const thing = moving(100, 64, 20, 10);
+    slideMove(twoRooms(ML_TWOSIDED, east), thing);
+    const [x, y, momx, momy] = units(thing);
+    expect(x).toBeCloseTo(100 + 11.375, 3);
+    expect(y).toBeCloseTo(64 + 5.6875 + 4, 3);
+    expect([momx, momy]).toEqual([0, expect.closeTo(4, 3)]);
+  });
+
+  it('doesn’t slide on a two-sided line it can step over: it stairsteps', () => {
+    // The same move with the usual 24 step: no trace stops at the line, so
+    // nothing is found: try y alone (fits), momentum untouched.
+    const thing = moving(100, 64, 20, 10);
+    slideMove(twoRooms(), thing);
     expect(units(thing)).toEqual([100, 74, 20, 10]);
   });
 

@@ -13,6 +13,9 @@ import { BOTTOM, clipFline, drawFline, type FLine, LEFT, RIGHT, TOP } from '../r
 import type { Framebuffer } from '../render/Framebuffer';
 import { type Player, PLAYERRADIUS } from '../sim/player';
 
+/** What the automap reads from the player: where they are and which way they face. */
+export type MapPlayer = Pick<Player, 'x' | 'y' | 'angle'>;
+
 // Colours: the first index of a ramp in the IWAD palette (Lesson 12's swatch:
 // 16 shades per row). am_map.c names the ramps, then what each is used for.
 const REDS = 256 - 5 * 16;
@@ -251,7 +254,7 @@ function activateNewScale(view: AutomapView): void {
  * (`FTOM(MTOF(x))`), so the walls don't shimmer by a pixel as the player
  * moves by fractions of a unit.
  */
-export function followPlayer(view: AutomapView, player: Player): void {
+export function followPlayer(view: AutomapView, player: MapPlayer): void {
   if (view.oldLocX === player.x && view.oldLocY === player.y) return;
   view.x = (ftom(view, mtof(view, player.x)) - half(view.w)) | 0;
   view.y = (ftom(view, mtof(view, player.y)) - half(view.h)) | 0;
@@ -288,7 +291,7 @@ export interface AutomapControls {
 export const NO_CONTROLS: Readonly<AutomapControls> = { zoomMul: FRACUNIT, panX: 0, panY: 0 };
 
 /** One tic of automap: follow, then zoom and pan by what's held. Our `AM_Ticker`. */
-export function automapTicker(view: AutomapView, player: Player | null, controls: AutomapControls): void {
+export function automapTicker(view: AutomapView, player: MapPlayer | null, controls: AutomapControls): void {
   if (view.followPlayer && player) followPlayer(view, player);
   if (controls.zoomMul !== FRACUNIT) zoomAutomap(view, controls.zoomMul);
   if (controls.panX || controls.panY) {
@@ -386,7 +389,7 @@ export function drawAutomap(
   fb: Framebuffer,
   level: Level,
   view: AutomapView,
-  player: Player | null = null,
+  player: MapPlayer | null = null,
   reveal = true,
 ): void {
   fb.fillRect(0, 0, view.fw, view.fh, BACKGROUND); // AM_clearFB
@@ -418,7 +421,7 @@ export function drawAutomap(
  * Only pixels inside the sector's bounding box are asked: a sector is
  * usually a small part of the map, and each question costs a tree walk.
  */
-function drawSubsectorHighlight(fb: Framebuffer, level: Level, view: AutomapView, player: Player): void {
+function drawSubsectorHighlight(fb: Framebuffer, level: Level, view: AutomapView, player: MapPlayer): void {
   const here = pointInSubsector(level, player.x, player.y);
   const box = sectorBox(level, here.sector);
   // The box in frame pixels, clamped to the frame. y flips: north is up.
@@ -447,7 +450,7 @@ function drawSubsectorHighlight(fb: Framebuffer, level: Level, view: AutomapView
  * Like the B view, each pixel asks `pointInSubsector`, so the picture is the
  * tree's own answer. Here that's the whole frame, not one sector's box.
  */
-function drawVisitOrder(fb: Framebuffer, level: Level, view: AutomapView, player: Player): void {
+function drawVisitOrder(fb: Framebuffer, level: Level, view: AutomapView, player: MapPlayer): void {
   const rank = new Map(level.subsectors.map((s) => [s, -1]));
   let visited = 0;
   renderBspNode(level, player, (i) => rank.set(level.subsectors[i]!, visited++));

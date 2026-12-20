@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { MF_DROPOFF } from '../sim/mobjFlags';
 import { Game, TICRATE } from './Game';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
@@ -58,7 +59,19 @@ describe('Game with a level', () => {
     const game = new Game();
     expect(game.player).toBeNull();
     game.loadLevel(twoRooms());
-    expect(game.player).toEqual({ x: toFixed(64), y: toFixed(64), radius: toFixed(16), angle: ANG90, momx: 0, momy: 0 });
+    expect(game.player).toMatchObject({ x: toFixed(64), y: toFixed(64), z: 0, radius: toFixed(16), angle: ANG90, momx: 0, momy: 0 });
+  });
+
+  it('counts leveltime from 0 for each level: it drives the view bob', () => {
+    const game = new Game();
+    game.tick(emptyTicCmd()); // no level: gametic counts, leveltime doesn't
+    game.loadLevel(twoRooms());
+    expect(game.leveltime).toBe(0);
+    game.tick(emptyTicCmd());
+    game.tick(emptyTicCmd());
+    expect([game.gametic, game.leveltime]).toEqual([3, 2]);
+    game.loadLevel(twoRooms());
+    expect(game.leveltime).toBe(0);
   });
 
   it('moves the player each tic', () => {
@@ -82,10 +95,29 @@ describe('Game with a level', () => {
     // (Lesson 32: before collision this ended at x ≈ -534, through the west wall.
     // Now the player stops against the walls, inside the west room.
     // Lesson 33: stopping dead left it at (16.8, 18.9); sliding carries it into
-    // the room’s south-west corner, under 0.03 units off each wall.)
+    // the room’s south-west corner, under 0.03 units off each wall.
+    // Lesson 34: the same x and y: the run never leaves the west room's flat
+    // floor. Now with feet, eyes and box heights too.)
     expect(a.gametic).toBe(175);
     expect(a.player!.angle).toBe(0xdc400000); // 90° + (5 × 320 + 30 × 1280) << 16
-    expect(a.player).toEqual({ x: 1050345, y: 1050339, radius: toFixed(16), angle: 0xdc400000, momx: 0, momy: 0 });
+    expect(a.player).toEqual({
+      x: 1050345,
+      y: 1050339,
+      z: 0,
+      radius: toFixed(16),
+      height: toFixed(56),
+      angle: 0xdc400000,
+      momx: 0,
+      momy: 0,
+      momz: 0,
+      floorz: 0,
+      ceilingz: toFixed(128),
+      flags: MF_DROPOFF,
+      viewz: toFixed(41),
+      viewheight: toFixed(41),
+      deltaviewheight: 0,
+      bob: 0,
+    });
     expect(a.player!.x).toBeGreaterThanOrEqual(toFixed(16)); // the box stays inside x = 0
   });
 });

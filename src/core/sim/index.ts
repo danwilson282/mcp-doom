@@ -7,7 +7,8 @@
  * lifts, lights). Advances exactly one tic per call, driven only by ticcmds.
  *
  * Built in: Lessons 15, 29 (`sprnames`), 30 (a temporary stand-in that
- * spawns map things as still pictures), 32 (collision) and 33–47.
+ * spawns map things as still pictures), 32 (collision), 33 (sliding), 34
+ * (heights) and 35–47.
  */
 
 export { blockLinesIterator } from './blockIter';
@@ -18,18 +19,25 @@ export {
   type LineOpening,
   lineOpening,
   type LineSide,
+  MAXSTEP,
   type Mover,
   pointOnLineSide,
   type PositionCheck,
   tryMove,
 } from './map';
 export { SPAWN_SPRITES, type SpawnSprite, spawnStaticThings } from './mapThingSprites';
+export { MF_DROPOFF } from './mobjFlags';
+export { GRAVITY, type ViewHeight, zMovement, type ZMover } from './mobjMove';
 
 export {
+  calcHeight,
   FRICTION,
+  MAXBOB,
   MAXMOVE,
   movePlayer,
+  placePlayer,
   type Player,
+  PLAYERHEIGHT,
   PLAYERRADIUS,
   playerThink,
   spawnPlayer,

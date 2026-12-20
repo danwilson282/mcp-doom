@@ -167,8 +167,9 @@ export interface ViewSetup {
 
 /**
  * This frame's viewpoint, from the player. Our `R_SetupFrame` (r_main.c),
- * the viewpoint part. `viewz` is passed in: the player has no height until
- * Lesson 34 (vanilla reads `player->viewz`, the eyes 41 units above the floor).
+ * the viewpoint part. `viewz` is passed in: the player's eyes, `viewz`,
+ * which `calcHeight` (P_CalcHeight) places each tic. Vanilla reads
+ * `player->viewz` here.
  */
 export function setupFrame(viewer: Viewer, viewz: number): ViewSetup {
   const fine = viewer.angle >>> ANGLETOFINESHIFT;

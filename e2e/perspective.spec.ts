@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Game, type GameKeys, noKeys, TicCmdBuilder } from '../src/core/game';
 import { loadLevel } from '../src/core/map/Level';
-import { pointInSubsector } from '../src/core/render/bsp';
 import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
 import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
@@ -12,7 +11,6 @@ import { skyTextureNum } from '../src/core/render/sky';
 import { loadColormap } from '../src/core/render/palette';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
-import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
 import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
@@ -73,7 +71,7 @@ test.describe('wall heights in perspective on MAP01', () => {
       for (let i = 0; i < step.tics; i++) game.tick(builder.build(keys));
     }
     const player = game.player!;
-    const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
+    const view = setupFrame(player, player.viewz);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
     renderer.renderFrame(level, view, fb, {}, spawnStaticThings(level));

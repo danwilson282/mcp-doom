@@ -120,7 +120,9 @@ test.describe('the subsector highlight on MAP01', () => {
     expect(where).toEqual(expected.where);
     expect(where).not.toEqual(simulate([]).where); // it really moved
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/16-subsector-walked.png', style: HIDE_OVERLAYS });
+    // Lesson 16's screenshot (docs/lessons/img/16-subsector-walked.png) shows
+    // this walk before heights: from Lesson 34 the player falls down a step on
+    // the way and ends somewhere else, so it's no longer re-saved.
   });
 
   test('B again turns the highlight off', async ({ page }) => {

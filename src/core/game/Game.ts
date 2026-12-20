@@ -20,17 +20,23 @@ export class Game {
   level: Level | null = null;
   /** Player 1, spawned when a level loads. */
   player: Player | null = null;
+  /** Tics run in this level (`leveltime`): restarts at 0 for each level. The view bob's clock. */
+  leveltime = 0;
 
   /** Starts a level: our `G_DoLoadLevel` → `P_SetupLevel`, which spawns the player from THINGS. */
   loadLevel(level: Level): void {
     this.level = level;
     this.player = spawnPlayer(level);
+    this.leveltime = 0;
   }
 
   /** Runs one tic with this input (`G_Ticker` → `P_Ticker`). */
   tick(cmd: TicCmd): void {
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
-    if (this.level && this.player) playerThink(this.level, this.player, this.cmd);
+    if (this.level && this.player) {
+      playerThink(this.level, this.player, this.cmd, this.leveltime);
+      this.leveltime++; // P_Ticker, after the thinkers
+    }
     this.gametic++;
   }
 }
