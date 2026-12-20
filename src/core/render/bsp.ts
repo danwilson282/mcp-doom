@@ -22,7 +22,7 @@ export const BACK = 1;
  * to the right, looking along dx, dy) or BACK (1, to the left). All values
  * fixed. Our `R_PointOnSide` (r_main.c).
  */
-export function pointOnSide(x: number, y: number, node: Node): 0 | 1 {
+export function pointOnSide(x: number, y: number, node: Pick<Node, 'x' | 'y' | 'dx' | 'dy'>): 0 | 1 {
   // Fast paths: most partitions are vertical or horizontal (walls usually
   // are), and then one comparison answers it, no multiply.
   // VANILLA QUIRK: a point exactly on the line counts as west of a vertical

@@ -14,6 +14,12 @@ export interface Post {
   readonly topdelta: number;
   /** Palette indices, top to bottom: a view into the lump, not a copy. */
   readonly pixels: Uint8Array<ArrayBuffer>;
+  /**
+   * The pixels and the pad byte after them: what vanilla's masked drawer
+   * really reads, straight out of the lump. Rounding can take a column one
+   * row past a post's end, onto the pad. Absent for posts not from a lump.
+   */
+  readonly source?: Uint8Array<ArrayBuffer>;
 }
 
 /** A decoded picture (`patch_t`, r_defs.h). */
@@ -74,8 +80,8 @@ function readColumn(r: BinaryReader, lump: Uint8Array<ArrayBuffer>, ofs: number)
     r.u8(); // pad: a spare byte the original's drawers never read
     const start = r.offset;
     r.seek(start + length); // throws if the pixels run past the end
-    r.u8(); // pad after the pixels
-    posts.push({ topdelta, pixels: lump.subarray(start, start + length) });
+    r.u8(); // pad after the pixels (WAD tools repeat the last pixel): see Post.source
+    posts.push({ topdelta, pixels: lump.subarray(start, start + length), source: lump.subarray(start, start + length + 1) });
   }
   return posts;
 }

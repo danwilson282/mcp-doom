@@ -651,6 +651,32 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
     }
   });
 
+  it('Lesson 31: through the window, a thing is drawn whole; under a low lintel, only the rows below it', () => {
+    // FARR on the east floor (24), 216 ahead: scale 0.74, rows 79–96.
+    const things = (lvl: typeof level) => new Map([[lvl.sectors[1]!, [at(224, 64, FARR, 24)]]]);
+    const rowsOf = (fb: Framebuffer) => columnRuns(fb, 160, 168).filter(([c]) => c === 100);
+    expect(rowsOf(frame(things(level)).fb)).toEqual([[100, 79, 96]]);
+    // The east ceiling at 36, below the eye, and an upper texture on our
+    // side: the lintel hangs down to row 90 at the window, and the
+    // drawseg's top silhouette hides everything of the thing above that.
+    const lintel = {
+      ...TWO_ROOM_MAP,
+      sidedefs: [...TWO_ROOM_MAP.sidedefs.slice(0, 7), { sector: 0, top: 'STARTAN3', bottom: 'STEP1' }],
+      sectors: [TWO_ROOM_MAP.sectors[0]!, { floor: 24, ceiling: 36 }],
+    };
+    const low = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', lintel))), 'MAP01');
+    const fb = new Framebuffer();
+    const stats = renderer.renderFrame(low, view, fb, {}, things(low));
+    expect(stats.vissprites).toBe(1);
+    expect(rowsOf(fb)).toEqual([[100, 91, 96]]);
+    // VANILLA QUIRK: without the upper texture there's no lintel: the
+    // window stays open up to our ceiling and the thing shows whole.
+    const missing = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...lintel, sidedefs: TWO_ROOM_MAP.sidedefs }))), 'MAP01');
+    const seeThrough = new Framebuffer();
+    renderer.renderFrame(missing, view, seeThrough, {}, things(missing));
+    expect(rowsOf(seeThrough)).toEqual([[100, 79, 96]]);
+  });
+
   it('with no sprites or no things the frame is unchanged', () => {
     const plain = new Framebuffer();
     new Renderer().renderFrame(level, view, plain);

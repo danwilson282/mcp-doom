@@ -9,6 +9,7 @@ import { type Line, ML_DONTPEGBOTTOM, ML_DONTPEGTOP, type Sector, type Side, typ
 import { ANG90, ANG180, ANGLETOFINESHIFT, FINEANGLES } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { finesine, finetangent, SLOPERANGE, tantoangle } from '../math/tables';
+import { beginDrawSeg, type DrawSegs, finishDrawSeg } from './drawsegs';
 import type { SegPlanes } from './planes';
 import { SKYFLATNAME } from './sky';
 import type { ViewSetup, ViewTables } from './view';
@@ -141,6 +142,13 @@ export interface WallRange extends SegDistance {
   toptexture: number;
   bottomtexture: number;
   /**
+   * A two-sided seg's middle texture (railings, grates), 0 for none. Not
+   * drawn here: the wall pass saves its columns in the drawseg, and the
+   * masked pass draws it after the sprites behind it. Vanilla's
+   * `maskedtexture` flag, with the number from `sidedef->midtexture`.
+   */
+  maskedtexture: number;
+  /**
    * The texture column (fixed) where the wall's line meets the
    * perpendicular from the viewer, plus the seg's and sidedef's offsets.
    * `rw_offset`: each column subtracts tan(its angle off the normal) ×
@@ -243,6 +251,7 @@ export class ColumnClips {
 /** What storeWallRange needs to know about a seg. */
 export interface WallSeg {
   v1: Vertex;
+  v2: Vertex;
   angle: number;
   /** How far along its linedef the seg starts, fixed. */
   offset: number;
@@ -258,8 +267,8 @@ export interface WallSeg {
  * (r_segs.c): distance, scale at both ends, the steps, the edges of the
  * wall and, for a two-sided seg, of its upper and lower pieces, where its
  * textures go, and (given `planes`) the floor and ceiling rows it leaves
- * open. Returns the setup, as vanilla stores it in a drawseg (for sprites,
- * Lesson 31).
+ * open. Given `drawsegs`, leaves a drawseg there for the masked pass
+ * (sprite clipping and see-through middle textures). Returns the setup.
  */
 export function storeWallRange(
   tables: Pick<ViewTables, 'projection' | 'xtoviewangle' | 'centeryfrac'>,
@@ -272,6 +281,7 @@ export function storeWallRange(
   clips: ColumnClips,
   drawColumn: DrawWallColumn,
   planes?: SegPlanes,
+  drawsegs?: DrawSegs,
 ): WallRange {
   const dist = segDistance(view, seg, rwAngle1);
 
@@ -296,6 +306,7 @@ export function storeWallRange(
   let midtexture = 0;
   let toptexture = 0;
   let bottomtexture = 0;
+  let maskedtexture = 0;
   let markceiling: boolean;
   let markfloor: boolean;
   // Vanilla turns names into numbers when the level loads, and quits on an
@@ -365,6 +376,8 @@ export function storeWallRange(
     }
     toptexturemid = (toptexturemid + rowoffset) | 0;
     bottomtexturemid = (bottomtexturemid + rowoffset) | 0;
+    // A middle texture on a two-sided line has holes in it: drawn later.
+    maskedtexture = texnum(seg.sidedef.midtexture);
   }
 
   // A floor at or above the eye is seen from underneath, a ceiling at or
@@ -380,7 +393,7 @@ export function storeWallRange(
   // foot, and it's on one side or the other.
   let offset = 0;
   let centerangle = 0;
-  if (midtexture || toptexture || bottomtexture) {
+  if (midtexture || toptexture || bottomtexture || maskedtexture) {
     let offsetangle = (dist.normalangle - rwAngle1) >>> 0;
     if (offsetangle > ANG180) offsetangle = -offsetangle >>> 0;
     if (offsetangle > ANG90) offsetangle = ANG90;
@@ -413,6 +426,7 @@ export function storeWallRange(
     midtexture,
     toptexture,
     bottomtexture,
+    maskedtexture,
     offset,
     centerangle,
     midtexturemid,
@@ -432,7 +446,9 @@ export function storeWallRange(
     if (markceiling && planes.ceilingplane) planes.ceilingplane = planes.visplanes.checkPlane(planes.ceilingplane, start, stop);
     if (markfloor && planes.floorplane) planes.floorplane = planes.visplanes.checkPlane(planes.floorplane, start, stop);
   }
-  renderSegLoop(tables, range, clips, drawColumn, planes);
+  const ds = drawsegs ? beginDrawSeg(drawsegs, seg, view.viewz, range) : null;
+  renderSegLoop(tables, range, clips, drawColumn, planes, ds?.maskedtexturecol ?? undefined);
+  if (ds) finishDrawSeg(drawsegs!, ds, clips);
   return range;
 }
 
@@ -441,7 +457,8 @@ export function storeWallRange(
  * the column's window, mark the ceiling above and the floor below into
  * their visplanes, find the texture column and how fast to step down it,
  * draw the pieces, narrow (or shut) the window, step. Our `R_RenderSegLoop`
- * (r_segs.c).
+ * (r_segs.c). A two-sided seg's middle texture isn't drawn: its texture
+ * column goes into `maskedtexturecol` for the masked pass.
  */
 export function renderSegLoop(
   tables: Pick<ViewTables, 'xtoviewangle'>,
@@ -449,13 +466,14 @@ export function renderSegLoop(
   clips: ColumnClips,
   drawColumn: DrawWallColumn,
   planes?: SegPlanes,
+  maskedtexturecol?: Int16Array,
 ): void {
   const { ceilingclip, floorclip, viewheight } = clips;
   const ceilingplane = wall.markceiling ? (planes?.ceilingplane ?? null) : null;
   const floorplane = wall.markfloor ? (planes?.floorplane ?? null) : null;
   let { topfrac, bottomfrac, pixhigh, pixlow } = wall;
   let scale = wall.scale1;
-  const segtextured = wall.midtexture || wall.toptexture || wall.bottomtexture;
+  const segtextured = wall.midtexture || wall.toptexture || wall.bottomtexture || wall.maskedtexture;
   const tex: WallColumnTexture = { texture: 0, texturecolumn: 0, iscale: 0, texturemid: 0, scale: 0 };
   for (let x = wall.start; x <= wall.stop; x++) {
     // The first row whose centre is at or below the top edge (round up),
@@ -546,6 +564,8 @@ export function renderSegLoop(
       } else if (wall.markfloor) {
         floorclip[x] = yh + 1;
       }
+      // VANILLA QUIRK: stored as a short, so a column past 32767 wraps.
+      if (maskedtexturecol) maskedtexturecol[x] = tex.texturecolumn;
     }
     scale = (scale + wall.scalestep) | 0;
     topfrac = (topfrac + wall.topstep) | 0;

@@ -142,6 +142,20 @@ export { drawDebugText, GLYPHS, textWidth } from './debugText';
 export { decodePatch, drawPatch, type Patch, type Post } from './patch';
 export { drawTestPattern, TEST_PATTERN_HASH } from './testPattern';
 export {
+  beginDrawSeg,
+  type DrawSeg,
+  DrawSegs,
+  finishDrawSeg,
+  MAXDRAWSEGS,
+  MAXOPENINGS,
+  MAXSHORT,
+  SIL_BOTH,
+  SIL_BOTTOM,
+  SIL_NONE,
+  SIL_TOP,
+} from './drawsegs';
+export { type MaskedFrame, MaskedPass, pointOnSegSide } from './masked';
+export {
   loadPnames,
   loadTextures,
   type MapPatch,

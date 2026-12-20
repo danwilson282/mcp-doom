@@ -3,7 +3,7 @@
 import { FRACBITS } from '../math/fixed';
 import { BinaryReader } from '../wad/BinaryReader';
 import type { Wad } from '../wad/Wad';
-import { decodePatch, type Patch } from './patch';
+import { decodePatch, type Patch, type Post } from './patch';
 
 /** One patch placed in a texture (`mappatch_t`, r_data.c): its top-left corner, and its number in PNAMES. */
 export interface MapPatch {
@@ -109,6 +109,8 @@ export interface Texture extends MapTexture {
 export class Textures {
   /** Composited textures, column-major (`width × height` bytes), built on first use. */
   private readonly composites = new Map<number, Uint8Array<ArrayBuffer>>();
+  /** Each texture's columns as posts, for masked walls: built on first use. */
+  private readonly maskedColumns = new Map<number, (readonly Post[])[]>();
   /** Decoded patches by lump number, shared between the textures that use them. */
   private readonly patches = new Map<number, Patch>();
   /** Upper-cased name → number. The renderer looks names up for every seg it draws. */
@@ -183,6 +185,56 @@ export class Textures {
     });
     this.composites.set(tex, block);
     return block;
+  }
+
+  /**
+   * Column `col` of texture `tex` as posts, with its gaps: what a masked
+   * middle texture (a railing, a grate) is drawn from. Wraps like
+   * `getTextureColumn`.
+   *
+   * Vanilla's `R_GenerateLookup` (r_data.c) points a column one patch
+   * covers straight at that patch's column in the lump, posts and all, and
+   * `R_GetColumn` hands it out; the masked drawer reads the post headers
+   * from there. Only columns two or more patches overlap are composited.
+   */
+  getMaskedColumn(tex: number, col: number): readonly Post[] {
+    const texture = this.textures[tex]!;
+    let columns = this.maskedColumns.get(tex);
+    if (!columns) {
+      columns = this.generateLookup(tex);
+      this.maskedColumns.set(tex, columns);
+    }
+    return columns[col & texture.widthmask]!;
+  }
+
+  /** Every column of `tex` as posts: the one-patch shortcut of `R_GenerateLookup`. */
+  private generateLookup(tex: number): (readonly Post[])[] {
+    const texture = this.textures[tex]!;
+    // Which patch covers each column, and how many do.
+    const count = new Array<number>(texture.width).fill(0);
+    const only = new Array<number>(texture.width).fill(-1);
+    texture.patches.forEach(({ originx }, i) => {
+      const width = this.patch(texture.patchLumps[i]!).width;
+      for (let x = Math.max(originx, 0); x < Math.min(originx + width, texture.width); x++) {
+        count[x]!++;
+        only[x] = i;
+      }
+    });
+    return count.map((n, x) => {
+      // VANILLA QUIRK: R_GenerateLookup prints "column without a patch" and
+      // gives up on the texture; nothing sensible is drawn there. We draw nothing.
+      if (n === 0) return [];
+      if (n === 1) {
+        // VANILLA QUIRK: the patch's own column, so its originy is ignored:
+        // a masked texture's patch always hangs from the texture's top.
+        const i = only[x]!;
+        return this.patch(texture.patchLumps[i]!).columns[x - texture.patches[i]!.originx]!;
+      }
+      // VANILLA QUIRK: here vanilla reads the composite's bytes as if they
+      // were post headers (the "medusa effect": garbage, or a crash). Our
+      // stand-in draws the composite column as one solid post.
+      return [{ topdelta: 0, pixels: this.getTextureColumn(tex, x) }];
+    });
   }
 
   private patch(lump: number): Patch {

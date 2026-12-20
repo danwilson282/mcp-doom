@@ -32,8 +32,10 @@ export function patchLump({ width, height, leftoffset = 0, topoffset = 0, column
   for (let x = 0; x < width; x++) {
     columnofs.push(headerSize + body.length);
     for (const { topdelta, pixels } of columns[x] ?? []) {
-      body.u8(topdelta).u8(pixels.length).u8(0); // the pad byte before the pixels
-      body.bytes(Uint8Array.from(pixels)).u8(0); // and after them
+      // The pad bytes repeat the first and last pixel, as the WAD tools
+      // write them: rounding in the masked drawer can read the last one.
+      body.u8(topdelta).u8(pixels.length).u8(pixels[0] ?? 0); // the pad byte before the pixels
+      body.bytes(Uint8Array.from(pixels)).u8(pixels.at(-1) ?? 0); // and after them
     }
     body.u8(0xff); // end of column
   }

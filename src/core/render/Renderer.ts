@@ -10,21 +10,25 @@
 // ceiling, as visplanes (Lesson 26), which are then drawn with their flats,
 // row by row (Lesson 27), or filled with debug colours on request. Sky
 // ceilings show the level's sky texture, by view angle (Lesson 28). Things
-// are projected as the walk reaches their sectors, and drawn last, far to
-// near, over everything (Lesson 30); hiding them behind walls is Lesson 31.
+// are projected as the walk reaches their sectors (Lesson 30), and drawn
+// last, far to near, each clipped to the walls in front of it, with the
+// see-through middle textures of two-sided lines drawn in among them
+// (Lesson 31).
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
 import { ClipRanges } from './clipRanges';
 import type { Flats } from './flats';
 import { drawVisplanes } from './debugViews';
+import { DrawSegs } from './drawsegs';
 import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
 import type { Framebuffer } from './Framebuffer';
 import { columnColormap, initLightTables, type LightTables, wallLights } from './lighting';
+import { MaskedPass } from './masked';
 import type { Colormaps } from './palette';
 import { drawPlanes, PlaneMapper, type SegPlanes, type Sky, Visplanes } from './planes';
 import { SKYFLATNAME } from './sky';
-import { addSprites, drawVisSprite, sortVisSprites, type SpriteFrameContext, type Sprites, type ThingLists, VisSprites } from './sprites';
+import { addSprites, type SpriteFrameContext, type Sprites, type ThingLists, VisSprites } from './sprites';
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
 import type { Textures } from './textures';
@@ -68,6 +72,10 @@ export interface FrameStats {
   visplanes: number;
   /** Things drawn: at most `MAXVISSPRITES` (128); vanilla drops the rest. */
   vissprites: number;
+  /** Pieces of wall drawn, as drawsegs: at most `MAXDRAWSEGS` (256); vanilla drops further walls. */
+  drawsegs: number;
+  /** Drawsegs with a see-through middle texture. */
+  maskedsegs: number;
 }
 
 /** Debug options for one frame. */
@@ -102,6 +110,10 @@ export class Renderer {
   readonly planeMapper: PlaneMapper;
   /** This frame's things to draw. Vanilla's `vissprites`. */
   readonly vissprites = new VisSprites();
+  /** The walls this frame drew, for the masked pass. Vanilla's `drawsegs`. */
+  readonly drawsegs: DrawSegs;
+  /** Sprites and see-through middle textures, last. Vanilla's `R_DrawMasked`. */
+  readonly masked: MaskedPass;
 
   /**
    * Things' pictures (`initSprites`); null draws no things. Set it again
@@ -145,6 +157,8 @@ export class Renderer {
     this.clips = new ColumnClips(tables.viewwidth, tables.viewheight);
     this.visplanes = new Visplanes(tables.viewwidth);
     this.planeMapper = new PlaneMapper(tables, this.lights);
+    this.drawsegs = new DrawSegs(tables.viewwidth, tables.viewheight);
+    this.masked = new MaskedPass(tables.viewwidth);
     this.dc = {
       x: 0,
       yl: 0,
@@ -194,6 +208,8 @@ export class Renderer {
       full: false,
       visplanes: 0,
       vissprites: 0,
+      drawsegs: 0,
+      maskedsegs: 0,
     };
 
     // Vanilla doesn't clear: walls, floors, ceilings and the sky cover every
@@ -204,6 +220,7 @@ export class Renderer {
     this.visplanes.clear();
     this.planeMapper.startFrame(view); // R_ClearPlanes' basexscale, baseyscale
     this.vissprites.clear(); // R_ClearSprites
+    this.drawsegs.clear(); // R_ClearDrawSegs
     const { sprites } = this;
     const spriteFrame: SpriteFrameContext | null =
       sprites && things ? { tables: this.tables, view, sprites, lights: this.lights, extralight } : null;
@@ -248,6 +265,9 @@ export class Renderer {
           // Each open gap is one R_StoreWallRange call, as in vanilla.
           const store = (start: number, stop: number) => {
             open = true;
+            // VANILLA QUIRK: out of drawsegs, R_StoreWallRange returns at
+            // once. The columns still count as solid: a gap nothing fills.
+            if (this.drawsegs.full) return;
             storeWallRange(this.tables, view, seg, span.angle1, start, stop, textures ?? UNTEXTURED, this.clips, (x, yl, yh, part, tex) => {
               if (textures) {
                 // R_RenderSegLoop's hand-off to colfunc: dc_source is
@@ -266,7 +286,7 @@ export class Renderer {
               }
               if (part === 'top') stats.uppers++;
               else if (part === 'bottom') stats.lowers++;
-            }, planes);
+            }, planes, this.drawsegs);
           };
           if (kind === 'solid') {
             // A wall or a shut door: draw into the open gaps, then they're
@@ -295,13 +315,16 @@ export class Renderer {
       this.planeMapper.colormaps = colormaps;
       drawPlanes(fb, this.visplanes, this.planeMapper, this.flats, view, extralight, sky);
     }
-    // R_DrawMasked: the things, far to near, each over what's behind it.
+    // R_DrawMasked: the things, far to near, each clipped to the walls in
+    // front of it, and the see-through middle textures among them.
     stats.vissprites = this.vissprites.list.length;
-    if (sprites) {
-      for (const vis of sortVisSprites(this.vissprites.list)) {
-        drawVisSprite(fb, this.tables, sprites, vis, colormaps ? colormaps[vis.colormap]! : IDENTITY_COLORMAP);
-      }
-    }
+    stats.drawsegs = this.drawsegs.list.length;
+    stats.maskedsegs = this.drawsegs.list.filter((ds) => ds.maskedtexturecol).length;
+    this.masked.drawMasked(
+      { fb, tables: this.tables, view, drawsegs: this.drawsegs, textures, colormaps, lights: this.lights, extralight },
+      sprites,
+      this.vissprites.list,
+    );
     return stats;
   }
 }

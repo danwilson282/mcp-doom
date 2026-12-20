@@ -182,7 +182,7 @@ describe('drawProjection: where map vertices land on the screen', () => {
 
 describe('drawClipOverlay: the occlusion counter and the open columns', () => {
   const viewheight = 168;
-  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 200, uppers: 50, lowers: 20, full: false, visplanes: 20, vissprites: 0 };
+  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 200, uppers: 50, lowers: 20, full: false, visplanes: 20, vissprites: 0, drawsegs: 0, maskedsegs: 0 };
   const totals = { subsectors: 698, segs: 2233 };
 
   function draw(solidsegs: ClipRanges): Framebuffer {
@@ -225,7 +225,7 @@ describe('drawClipOverlay: the occlusion counter and the open columns', () => {
 
 describe('drawPlaneOverlay: the visplane count against the vanilla limit', () => {
   const viewheight = 168;
-  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 320, uppers: 50, lowers: 20, full: true, visplanes: 44, vissprites: 0 };
+  const stats = { subsectors: 12, segs: 40, walls: 9, passes: 3, columns: 320, uppers: 50, lowers: 20, full: true, visplanes: 44, vissprites: 0, drawsegs: 0, maskedsegs: 0 };
   function draw(visplanes: number): Framebuffer {
     const fb = new Framebuffer();
     fb.clear(1);

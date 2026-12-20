@@ -22,9 +22,6 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
-
 /** Where the player stands (whole map units) and faces (BAM), and how many things the frame draws. */
 interface Spot {
   name: string;
@@ -37,7 +34,7 @@ const SPOTS: Spot[] = [
   { name: 'room', at: { x: 560, y: 80, angle: 0 }, vissprites: 55 },
   // Two barrels standing on the floor ahead, an imp on the left.
   { name: 'barrels', at: { x: 780, y: 60, angle: 0 }, vissprites: 29 },
-  // The start: soldiers in the next room show through the wall (Lesson 31 hides them).
+  // The start: soldiers in the next room (from Lesson 31, hidden by the wall in front).
   { name: 'start', at: { x: -192, y: -192, angle: 0 }, vissprites: 17 },
 ];
 
@@ -79,7 +76,6 @@ test.describe('things on MAP01', () => {
       expect(expected.vissprites).toBe(spot.vissprites);
       expect(await page.evaluate(() => window.__mcpDoom!.frameStats()?.vissprites)).toBe(spot.vissprites);
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
-      await page.locator('canvas').screenshot({ path: `docs/lessons/img/30-things-${spot.name}.png`, style: HIDE_OVERLAYS });
     });
   }
 });
