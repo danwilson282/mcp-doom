@@ -14,6 +14,9 @@ import { skyTextureNum } from '../src/core/render/sky';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
+import { initSprites } from '../src/core/render/sprites';
+import { sprnames } from '../src/core/sim/info';
+import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -53,6 +56,8 @@ test.describe('lit walls on MAP01', () => {
   );
   // The shell's sky for MAP01 (Lesson 28).
   if (renderer.textures) renderer.skytexture = skyTextureNum(renderer.textures, 'MAP01');
+  // The shell's things (Lesson 30).
+  if (renderer && wad) renderer.sprites = initSprites(wad, sprnames);
 
   /** The same view in Node, lit or full bright: the frame the shell must show. */
   function simulate(spot: Spot, lit = true): number {
@@ -63,7 +68,8 @@ test.describe('lit walls on MAP01', () => {
     fb.clear(STATUS_BAR_COLOR);
     const r = new Renderer(renderer.tables, renderer.textures, lit ? renderer.colormaps : null, renderer.flats);
     r.skytexture = renderer.skytexture;
-    r.renderFrame(level, view, fb);
+    r.sprites = renderer.sprites;
+    r.renderFrame(level, view, fb, {}, spawnStaticThings(level));
     return fb.hash();
   }
 

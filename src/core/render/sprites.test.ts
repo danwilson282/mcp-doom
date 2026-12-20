@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { patchLump, solidPatchLump } from '../../../test/helpers/patchBuilder';
 import { buildWad, type LumpSpec } from '../../../test/helpers/wadBuilder';
 import { ANG45, ANG90, ANG180 } from '../math/angle';
+import { FRACUNIT } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { FF_FRAMEMASK, getSpriteFrame, initSprites, parseSpriteLumpName, pickRotation } from './sprites';
 
@@ -92,6 +93,17 @@ describe('initSprites: every sprite lump installed into its frames (R_InitSprite
     const patch = initSprites(wad, ['BAR1']).patch(0);
     expect(patch).toMatchObject({ width: 2, height: 3, leftoffset: 1, topoffset: 3 });
     expect(patch.columns[1]![0]!.pixels).toEqual(Uint8Array.from([7, 8]));
+  });
+
+  it("knows every sprite lump's width and offsets up front, in fixed point (R_InitSpriteLumps)", () => {
+    const wad = spriteWad([
+      { name: 'BAR1A0', data: patchLump({ width: 23, height: 32, leftoffset: 11, topoffset: 30, columns: [] }) },
+      { name: 'BAR1B0', data: patchLump({ width: 4, height: 5, leftoffset: -2, topoffset: 7, columns: [] }) },
+    ]);
+    const s = initSprites(wad, ['BAR1']);
+    expect([...s.spritewidth]).toEqual([23 * FRACUNIT, 4 * FRACUNIT]);
+    expect([...s.spriteoffset]).toEqual([11 * FRACUNIT, -2 * FRACUNIT]);
+    expect([...s.spritetopoffset]).toEqual([30 * FRACUNIT, 7 * FRACUNIT]);
   });
 
   it('a sprite with no lumps has no frames (a Doom 1 IWAD lacks the Doom 2 monsters)', () => {

@@ -14,14 +14,15 @@ import { skyTextureNum } from '../src/core/render/sky';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
+import { initSprites } from '../src/core/render/sprites';
+import { sprnames } from '../src/core/sim/info';
+import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
 
 /** Where the player stands (whole map units) and faces (BAM). */
 interface Spot {
@@ -52,6 +53,8 @@ test.describe('visplanes on MAP01', () => {
   );
   // The shell's sky for MAP01 (Lesson 28).
   if (renderer.textures) renderer.skytexture = skyTextureNum(renderer.textures, 'MAP01');
+  // The shell's things (Lesson 30).
+  if (renderer && wad) renderer.sprites = initSprites(wad, sprnames);
 
   /** The same view in Node, planes filled and the overlay drawn: the frame the shell must show. */
   function simulate(spot: Spot) {
@@ -60,7 +63,7 @@ test.describe('visplanes on MAP01', () => {
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    const stats = renderer.renderFrame(level, view, fb, { visplanes: true });
+    const stats = renderer.renderFrame(level, view, fb, { visplanes: true }, spawnStaticThings(level));
     drawPlaneOverlay(fb, renderer.tables.viewheight, stats);
     return { hash: fb.hash(), stats };
   }
@@ -81,7 +84,6 @@ test.describe('visplanes on MAP01', () => {
       expect(stats.visplanes).toBe(spot.visplanes);
       expect(await page.evaluate(() => window.__mcpDoom!.frameStats()?.visplanes)).toBe(spot.visplanes);
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(hash);
-      await page.locator('canvas').screenshot({ path: `docs/lessons/img/26-visplanes-${spot.name}.png`, style: HIDE_OVERLAYS });
     });
   }
 

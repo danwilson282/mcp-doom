@@ -7,7 +7,7 @@ import { buildWad } from '../../../test/helpers/wadBuilder';
 import { loadLevel } from '../map/Level';
 import { ANG180 } from '../math/angle';
 import { ANG90 } from '../math/angle';
-import { toFixed } from '../math/fixed';
+import { FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { planeColor } from './debugViews';
 import { Framebuffer } from './Framebuffer';
@@ -15,7 +15,15 @@ import { Renderer, wallColor } from './Renderer';
 import { FLATSIZE, loadFlats } from './flats';
 import { loadTextures } from './textures';
 import { skyColumn } from './sky';
+import { initSprites, type SpriteThing, type ThingLists } from './sprites';
 import { setupFrame } from './view';
+
+/** A w × h patch spec in one colour: one post per column. */
+const solidPatch = (width: number, height: number, color: number) => ({
+  width,
+  height,
+  columns: Array.from({ length: width }, () => [{ topdelta: 0, pixels: Array<number>(height).fill(color) }]),
+});
 
 const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
 
@@ -581,5 +589,75 @@ describe('Renderer sky: F_SKY1 ceilings drawn from the sky texture, by view angl
     const colormaps = Array.from({ length: 34 }, (_, n) => new Uint8Array(256).fill(100 + n));
     const colours = new Set(drawn(frame(32, 64, 0, (r) => (r.colormaps = colormaps))).values());
     expect([...colours]).toEqual([100]);
+  });
+});
+
+describe('sprites: things in the frame, after the walls and floors (R_AddSprites, R_DrawMasked)', () => {
+  const F = FRACUNIT;
+  /** 'NEAR' and 'FARR': 4 × 24 solid pictures in colours 200 and 100, standing on their bottom middle. */
+  const sprites = initSprites(
+    Wad.fromBuffer(
+      buildWad([
+        { name: 'S_START' },
+        { name: 'NEARA0', data: patchLump({ ...solidPatch(4, 24, 200), leftoffset: 2, topoffset: 24 }) },
+        { name: 'FARRA0', data: patchLump({ ...solidPatch(4, 24, 100), leftoffset: 2, topoffset: 24 }) },
+        { name: 'S_END' },
+      ]),
+    ),
+    ['NEAR', 'FARR'],
+  );
+  const NEAR = 0;
+  const FARR = 1;
+  const at = (x: number, y: number, sprite: number, z = 0): SpriteThing => ({ x: x * F, y: y * F, z: z * F, angle: 0, sprite, frame: 0 });
+  /** In the west room, eyes 41 up, looking east through the window into the east room. */
+  const view = setupFrame({ x: toFixed(8), y: toFixed(64), angle: 0 }, toFixed(41));
+  const renderer = new Renderer();
+  renderer.sprites = sprites;
+  const west = level.sectors[0]!;
+  const east = level.sectors[1]!;
+  const frame = (things: ThingLists | null, options = {}) => {
+    const fb = new Framebuffer();
+    const stats = renderer.renderFrame(level, view, fb, options, things);
+    return { fb, stats };
+  };
+
+  it('a thing ahead is drawn standing on its floor, centred, at its scale', () => {
+    // 96 ahead: scale 1.667. The top is 17 below the eye, the feet 41.
+    const { fb, stats } = frame(new Map([[west, [at(104, 64, NEAR)]]]));
+    expect(stats.vissprites).toBe(1);
+    expect(columnRuns(fb, 160, 168).find(([c]) => c === 200)).toEqual([200, 113, 152]);
+    const row = Array.from({ length: 320 }, (_, x) => fb.getPixel(x, 130));
+    expect([row.indexOf(200), row.lastIndexOf(200)]).toEqual([156, 162]); // 4 × 1.667 ≈ 7 columns
+  });
+
+  it("each sector's things are found when the walk reaches it, and only then", () => {
+    const things = new Map([
+      [west, [at(104, 64, NEAR)]],
+      [east, [at(224, 64, FARR, 24)]],
+    ]);
+    expect(frame(things).stats.vissprites).toBe(2);
+    expect(frame(things, { maxSubsectors: 1 }).stats.vissprites).toBe(1); // the walk stops in the west room
+  });
+
+  it('nearer things are drawn over farther ones, whatever order they were found in', () => {
+    // Both in the west room, the far one listed first and then the near one, and the other way round.
+    for (const list of [
+      [at(120, 64, FARR), at(104, 64, NEAR)],
+      [at(104, 64, NEAR), at(120, 64, FARR)],
+    ]) {
+      const { fb } = frame(new Map([[west, list]]));
+      expect(fb.getPixel(160, 130)).toBe(200);
+      expect(fb.getPixel(160, 110)).toBe(100); // the far one is taller on screen than the near one here
+    }
+  });
+
+  it('with no sprites or no things the frame is unchanged', () => {
+    const plain = new Framebuffer();
+    new Renderer().renderFrame(level, view, plain);
+    expect(frame(null).fb.hash()).toBe(plain.hash());
+    expect(frame(new Map()).stats.vissprites).toBe(0);
+    const noSprites = new Framebuffer();
+    new Renderer().renderFrame(level, view, noSprites, {}, new Map([[west, [at(104, 64, NEAR)]]]));
+    expect(noSprites.hash()).toBe(plain.hash());
   });
 });

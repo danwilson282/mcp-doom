@@ -9,7 +9,9 @@
 // 25). The walls also record which rows of each column are floor and
 // ceiling, as visplanes (Lesson 26), which are then drawn with their flats,
 // row by row (Lesson 27), or filled with debug colours on request. Sky
-// ceilings show the level's sky texture, by view angle (Lesson 28).
+// ceilings show the level's sky texture, by view angle (Lesson 28). Things
+// are projected as the walk reaches their sectors, and drawn last, far to
+// near, over everything (Lesson 30); hiding them behind walls is Lesson 31.
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
@@ -22,6 +24,7 @@ import { columnColormap, initLightTables, type LightTables, wallLights } from '.
 import type { Colormaps } from './palette';
 import { drawPlanes, PlaneMapper, type SegPlanes, type Sky, Visplanes } from './planes';
 import { SKYFLATNAME } from './sky';
+import { addSprites, drawVisSprite, sortVisSprites, type SpriteFrameContext, type Sprites, type ThingLists, VisSprites } from './sprites';
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
 import type { Textures } from './textures';
@@ -63,6 +66,8 @@ export interface FrameStats {
   full: boolean;
   /** Visplanes the frame used. Over `MAXVISPLANES` (128), vanilla would have crashed. */
   visplanes: number;
+  /** Things drawn: at most `MAXVISSPRITES` (128); vanilla drops the rest. */
+  vissprites: number;
 }
 
 /** Debug options for one frame. */
@@ -95,6 +100,14 @@ export class Renderer {
   readonly visplanes: Visplanes;
   /** Works out each floor and ceiling span. Vanilla's `R_MapPlane` and its globals. */
   readonly planeMapper: PlaneMapper;
+  /** This frame's things to draw. Vanilla's `vissprites`. */
+  readonly vissprites = new VisSprites();
+
+  /**
+   * Things' pictures (`initSprites`); null draws no things. Set it again
+   * when a new WAD is loaded.
+   */
+  sprites: Sprites | null = null;
 
   /** Sector → its index in the level, for wallColor. Rebuilt when the level changes. */
   private sectorNums = new Map<Sector, number>();
@@ -157,12 +170,16 @@ export class Renderer {
    * Draws the level as seen from `view` into the top `viewheight` rows of
    * `fb`, and leaves the rest (the status bar's) alone. Our
    * `R_RenderPlayerView` (r_main.c).
+   *
+   * `things` is each sector's things (vanilla's `sector->thinglist`),
+   * drawn with `sprites`; null, or no sprites, draws none.
    */
   renderFrame(
     level: Pick<Level, 'nodes' | 'subsectors' | 'segs' | 'sectors'>,
     view: ViewSetup,
     fb: Framebuffer,
     options: FrameOptions = {},
+    things: ThingLists | null = null,
   ): FrameStats {
     const { viewwidth, viewheight } = this.tables;
     const { maxSubsectors = Infinity, extralight = 0, visplanes = false } = options;
@@ -176,6 +193,7 @@ export class Renderer {
       lowers: 0,
       full: false,
       visplanes: 0,
+      vissprites: 0,
     };
 
     // Vanilla doesn't clear: walls, floors, ceilings and the sky cover every
@@ -185,6 +203,10 @@ export class Renderer {
     this.clips.clear(); // R_ClearPlanes
     this.visplanes.clear();
     this.planeMapper.startFrame(view); // R_ClearPlanes' basexscale, baseyscale
+    this.vissprites.clear(); // R_ClearSprites
+    const { sprites } = this;
+    const spriteFrame: SpriteFrameContext | null =
+      sprites && things ? { tables: this.tables, view, sprites, lights: this.lights, extralight } : null;
     // The subsector's floor and ceiling, which its walls mark into.
     const planes: SegPlanes = { visplanes: this.visplanes, floorplane: null, ceilingplane: null };
 
@@ -207,6 +229,8 @@ export class Renderer {
           sector.ceilingheight > view.viewz || sector.ceilingpic === SKYFLATNAME
             ? this.visplanes.findPlane(sector.ceilingheight, sector.ceilingpic, sector.lightlevel)
             : null;
+        // R_AddSprites: the sector's things, the first time the walk gets here.
+        if (spriteFrame) addSprites(this.vissprites, spriteFrame, sector, things!.get(sector) ?? []);
         for (let i = sub.firstline; i < sub.firstline + sub.numlines; i++) {
           stats.segs++;
           const seg = level.segs[i]!;
@@ -270,6 +294,13 @@ export class Renderer {
       const sky: Sky | null = textures && this.skytexture >= 0 ? { textures, texture: this.skytexture } : null;
       this.planeMapper.colormaps = colormaps;
       drawPlanes(fb, this.visplanes, this.planeMapper, this.flats, view, extralight, sky);
+    }
+    // R_DrawMasked: the things, far to near, each over what's behind it.
+    stats.vissprites = this.vissprites.list.length;
+    if (sprites) {
+      for (const vis of sortVisSprites(this.vissprites.list)) {
+        drawVisSprite(fb, this.tables, sprites, vis, colormaps ? colormaps[vis.colormap]! : IDENTITY_COLORMAP);
+      }
     }
     return stats;
   }
