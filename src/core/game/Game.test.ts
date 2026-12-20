@@ -80,10 +80,12 @@ describe('Game with a level', () => {
     expect(b.player).toEqual(a.player);
     // Pinned: if this changes, movement maths changed, and every recorded demo would desync.
     // (Lesson 32: before collision this ended at x ≈ -534, through the west wall.
-    // Now the player stops against the walls, inside the west room.)
+    // Now the player stops against the walls, inside the west room.
+    // Lesson 33: stopping dead left it at (16.8, 18.9); sliding carries it into
+    // the room’s south-west corner, under 0.03 units off each wall.)
     expect(a.gametic).toBe(175);
     expect(a.player!.angle).toBe(0xdc400000); // 90° + (5 × 320 + 30 × 1280) << 16
-    expect(a.player).toEqual({ x: 1101531, y: 1240048, radius: toFixed(16), angle: 0xdc400000, momx: 0, momy: 0 });
+    expect(a.player).toEqual({ x: 1050345, y: 1050339, radius: toFixed(16), angle: 0xdc400000, momx: 0, momy: 0 });
     expect(a.player!.x).toBeGreaterThanOrEqual(toFixed(16)); // the box stays inside x = 0
   });
 });

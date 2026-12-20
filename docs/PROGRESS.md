@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 33
+**Current lesson:** 34
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -42,7 +42,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 30 | Projecting things into vissprites | done | lesson/30-projecting-things-into-vissprites | 2026-12-20 | skipped |
 | 31 | Clipping sprites & masked mid-textures | done | lesson/31-clipping-sprites-masked-mid-textures | 2026-12-20 | skipped |
 | 32 | Blockmap collision | done | lesson/32-blockmap-collision | 2026-12-20 | skipped |
-| 33 | Wall sliding | todo | | | |
+| 33 | Wall sliding | done | lesson/33-wall-sliding | 2026-12-20 | skipped |
 | 34 | Heights: steps, drops, gravity & view bob | todo | | | |
 | 35 | Thinkers & mobjs | todo | | | |
 | 36 | The state machine: states & mobjinfo | todo | | | |
@@ -132,3 +132,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-20 · Lesson 31: quiz skipped; take it later with `/quiz 31`.
 - 2026-12-20 · Lesson 32: blockmap collision (`core/sim/map.ts`: `pointOnLineSide`, `boxOnLineSide`, `lineOpening` (null for one-sided), `checkPosition` = `P_CheckPosition` + `PIT_CheckLine` returning `PositionCheck` `{floorz, ceilingz, dropoffz}` or null, `tryMove`, `Mover`; `core/sim/blockIter.ts`: `blockLinesIterator`). `Line.validcount` stamps and a per-level `Level.validcount` counter. The player gains `radius`; `xyMovement`/`playerThink` take the level, and a blocked step zeroes momentum (vanilla's blocked-monster branch, standing in for `P_SlideMove` until Lesson 33). Height rules (too-low openings, 24-unit steps, dropoffs) stay in Lesson 34, so closed doors are still walk-through. Things vs things, `spechit`, missiles and `ML_BLOCKMONSTERS` aren't built. Player momentum tests run on an `OPEN_FIELD` fixture (blockmap moved off the map). `Game.test`'s determinism pin changed (it used to end outside the map). `player.spec` no longer re-saves Lesson 15's screenshot; new `e2e/collision.spec.ts`. MAP01: walking north from the start stops at y = 15.88, 0.12 short of line 60.
 - 2026-12-20 · Lesson 32: quiz skipped; take it later with `/quiz 32`.
+- 2026-12-20 · Lesson 33: wall sliding (`core/sim/map.ts`: `slideMove` = `P_SlideMove` + `PTR_SlideTraverse`, `hitSlideLine` = `P_HitSlideLine`, `approxDistance` = `P_AproxDistance`, `SlideMover`). TEMPORARY `core/sim/lineTrace.ts` (`traceLines` = `P_PathTraverse` with lines only, no early-out; `pointOnDivlineSide`, `interceptVector`) is a faithful copy of vanilla's block walk and intercept test, so Lesson 41's `pathTraverse` can replace it with no change in behaviour. `xyMovement` slides a blocked player (monsters will stop dead, Lesson 35). `PTR_SlideTraverse`'s height checks wait for Lesson 34, so two-sided lines never stop a trace; `ML_BLOCKING` lines are invisible to traces as in vanilla (→ stairstep). `Game.test`'s determinism pin changed (now ends in the west room's SW corner). `collision.spec` no longer re-saves Lesson 32's screenshots; new `e2e/slide.spec.ts`. MAP01 at 67.5° from the start: meets the wall at tic 37, slides 56 units east into the corner by tic 65.
+- 2026-12-20 · Lesson 33: quiz skipped; take it later with `/quiz 33`.

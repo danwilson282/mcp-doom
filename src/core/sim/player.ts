@@ -11,7 +11,7 @@ import type { Level } from '../map/Level';
 import { ANG45, ANG90, angleAdd, toFineIndex } from '../math/angle';
 import { FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
-import { type Mover, tryMove } from './map';
+import { slideMove, type SlideMover, tryMove } from './map';
 
 /** The player's radius (p_local.h): 16 map units. */
 export const PLAYERRADIUS = 16 * FRACUNIT;
@@ -20,7 +20,7 @@ export const PLAYERRADIUS = 16 * FRACUNIT;
 export const VIEWHEIGHT = 41 * FRACUNIT;
 
 /** The player's position and movement. Map values are 16.16 fixed; `angle` is BAM. */
-export interface Player extends Mover {
+export interface Player extends SlideMover {
   x: number;
   y: number;
   /** Half the width of the player's square body: PLAYERRADIUS. */
@@ -91,10 +91,10 @@ export function movePlayer(player: Player, cmd: TicCmd): void {
  * Moves the player by their momentum, unless a wall is in the way, then
  * applies friction. Our `P_XYMovement` (p_mobj.c).
  *
- * Each step goes through `tryMove`. When it's blocked, vanilla slides the
- * player along the wall (`P_SlideMove`, Lesson 33); until then we do what
- * vanilla does for a blocked monster: zero the momentum, so the player
- * stops dead.
+ * Each step goes through `tryMove`. When it's blocked, the player slides
+ * along the wall (`slideMove`), which may change their momentum to run
+ * along it. (A blocked monster stops dead instead: vanilla zeroes its
+ * momentum. That arrives with monsters in Lesson 35.)
  */
 export function xyMovement(level: Level, player: Player, cmd: TicCmd): void {
   if (!player.momx && !player.momy) return;
@@ -124,10 +124,11 @@ export function xyMovement(level: Level, player: Player, cmd: TicCmd): void {
     }
 
     if (!tryMove(level, player, ptryx, ptryy)) {
-      // Lesson 33 slides here. Vanilla's loop carries on with the second half
-      // (from where the thing stands), so we do too.
-      player.momx = 0;
-      player.momy = 0;
+      // VANILLA QUIRK: the slide works from the full momentum, even when it
+      // was only the second half that was blocked. And the loop then carries
+      // on with any half still to go, in the old direction, from wherever the
+      // slide left the player.
+      slideMove(level, player);
     }
   } while (xmove || ymove);
 

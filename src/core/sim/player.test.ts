@@ -234,34 +234,58 @@ describe('xyMovement (P_XYMovement) into walls', () => {
     momx: toFixed(momx),
   });
 
-  it('stops dead at a wall: no move this tic, and no momentum left', () => {
+  it('runs straight into a wall: right up to it, then no momentum left', () => {
     // Gliding west at 10 units a tic towards the wall at x = 0. Friction slows it
-    // to ~9.1 then ~8.2; the third step would put the box's left edge past x = 0.
+    // to ~9.1 then ~8.2; the third step would put the box's left edge past x = 0,
+    // so it slides instead: up to just short of the wall, nothing left along it.
     const p = moving(40, 64, -10);
     const xs: number[] = [];
     for (let tic = 0; tic < 4; tic++) {
       xyMovement(twoRooms(), p, emptyTicCmd());
-      xs.push(p.x / FRACUNIT);
+      xs.push(Math.round((p.x / FRACUNIT) * 100) / 100);
     }
-    expect(xs.map((x) => Math.round(x * 100) / 100)).toEqual([30, 20.94, 20.94, 20.94]);
+    expect(xs).toEqual([30, 20.94, 16.26, 16.26]);
     expect([p.momx, p.momy]).toEqual([0, 0]);
   });
 
-  it('keeps the first half of a split move when only the second half is blocked', () => {
+  it('runs diagonally into a wall and slides along it', () => {
+    // Facing north-east, running, from 30 units below the north wall (y = 128).
+    const level = twoRooms();
+    const p: Player = { ...still(ANG45), x: toFixed(40), y: toFixed(82) };
+    const path: [number, number][] = [];
+    for (let tic = 0; tic < 12; tic++) {
+      playerThink(level, p, cmd({ forwardmove: 50 }));
+      path.push([p.x / FRACUNIT, p.y / FRACUNIT]);
+    }
+    // It reaches the wall on tic 8 and stays against it (centre at most 112)…
+    expect(Math.max(...path.map(([, y]) => y))).toBeLessThanOrEqual(112);
+    expect(path[7]![1]).toBeGreaterThan(111);
+    expect(p.momy).toBe(0); // each tic's slide drops the push into the wall
+    // …but keeps going east every tic instead of sticking, speeding up as the
+    // east half of each tic's thrust survives: ~15 units in the next 4 tics.
+    for (let i = 1; i < path.length; i++) expect(path[i]![0]).toBeGreaterThan(path[i - 1]![0]);
+    expect(path.at(-1)![0] - path[7]![0]).toBeGreaterThan(14);
+  });
+
+  it('VANILLA QUIRK: a blocked half-step slides with the full momentum, not the half', () => {
     // 20 units east goes in two 10-unit halves towards the wall at x = 256:
-    // 226 → 236 fits (box edge 252), 236 → 246 doesn't (262).
+    // 226 → 236 fits, 236 → 246 doesn't. The slide traces the whole 20 (the
+    // wall is 0.2 of it away), so it moves 0.16875 · 20 = 3.375 to 239.375,
+    // not 0.36875 · 10 = 3.6875 as tracing the blocked half would.
     const p = moving(226, 64, 20);
     xyMovement(twoRooms(), p, emptyTicCmd());
-    expect(p.x).toBe(toFixed(236));
+    expect(p.x / FRACUNIT).toBeCloseTo(239.375, 3);
     expect(p.momx).toBe(0);
   });
 
-  it('VANILLA QUIRK: a big negative move is not split, so it is blocked whole', () => {
+  it('VANILLA QUIRK: a big negative move is not split, but the slide still takes it up to the wall', () => {
     // The mirror image, 20 units west towards x = 0: `xmove > MAXMOVE/2` is
-    // false for -20, so it's one step, 30 → 10, blocked: no move at all.
+    // false for -20, so it's one step, 30 → 10, blocked whole. In Lesson 32
+    // that meant no move at all; the slide now takes it up to the wall, the
+    // same 0.625 short as the eastward run above.
     const p = moving(30, 64, -20);
     xyMovement(twoRooms(), p, emptyTicCmd());
-    expect(p.x).toBe(toFixed(30));
+    expect(p.x / FRACUNIT).toBeCloseTo(16.625, 3);
     expect(p.momx).toBe(0);
   });
 
