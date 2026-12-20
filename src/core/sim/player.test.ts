@@ -25,12 +25,33 @@ function levelWith(things: MapThingSpec[]): Level {
   return loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, things }))), 'MAP01');
 }
 
+/** The two-room fixture as it is: walls at x = 0, x = 256, y = 0 and y = 128. */
+const twoRooms = (): Level => levelWith(TWO_ROOM_MAP.things);
+
+/**
+ * Nowhere near a wall: the two-room map with its one-block blockmap moved
+ * far off, so every point these tests reach is off the grid and has no
+ * lines nearby. For testing momentum and friction on their own.
+ */
+const OPEN_FIELD = loadLevel(
+  Wad.fromBuffer(
+    buildWad(
+      mapLumps('MAP01', {
+        ...TWO_ROOM_MAP,
+        blockmap: { originx: 30000, originy: 30000, columns: 1, rows: 1, blocks: [[]] },
+      }),
+    ),
+  ),
+  'MAP01',
+);
+
 describe('spawnPlayer (P_SpawnPlayer)', () => {
   it('stands on the player 1 start, in fixed point, not moving', () => {
     const p = spawnPlayer(levelWith([{ x: 64, y: -32, angle: 90, type: 1 }]));
     expect([p.x, p.y]).toEqual([toFixed(64), toFixed(-32)]);
     expect([p.momx, p.momy]).toEqual([0, 0]);
     expect(p.angle).toBe(ANG90);
+    expect(p.radius).toBe(PLAYERRADIUS);
   });
 
   it('uses the type-1 thing, not other players’ starts or monsters', () => {
@@ -63,7 +84,7 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
 });
 
 /** A player at the origin, standing still, facing `angle`. */
-const still = (angle = 0): Player => ({ x: 0, y: 0, angle, momx: 0, momy: 0 });
+const still = (angle = 0): Player => ({ x: 0, y: 0, radius: PLAYERRADIUS, angle, momx: 0, momy: 0 });
 const cmd = (fields: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...fields });
 
 describe('thrust (P_Thrust)', () => {
@@ -134,7 +155,7 @@ describe('movePlayer (P_MovePlayer)', () => {
   });
 });
 
-describe('xyMovement (P_XYMovement, without collision)', () => {
+describe('xyMovement (P_XYMovement) in the open', () => {
   it('keeps vanilla’s constants', () => {
     expect(FRICTION).toBe(0xe800); // 59392 / 65536 = 0.90625
     expect(STOPSPEED).toBe(0x1000); // 1/16 of a unit per tic
@@ -143,14 +164,14 @@ describe('xyMovement (P_XYMovement, without collision)', () => {
 
   it('moves by the momentum, then applies friction to it', () => {
     const p = { ...still(), momx: 51200, momy: -51200 };
-    xyMovement(p, emptyTicCmd());
+    xyMovement(OPEN_FIELD, p, emptyTicCmd());
     expect([p.x, p.y]).toEqual([51200, -51200]);
     expect([p.momx, p.momy]).toEqual([46400, -46400]); // × 0.90625 exactly
   });
 
   it('caps momentum at MAXMOVE on each axis before moving', () => {
     const p = { ...still(), momx: 40 * FRACUNIT, momy: -40 * FRACUNIT };
-    xyMovement(p, emptyTicCmd());
+    xyMovement(OPEN_FIELD, p, emptyTicCmd());
     expect([p.x, p.y]).toEqual([MAXMOVE, -MAXMOVE]);
   });
 
@@ -160,28 +181,28 @@ describe('xyMovement (P_XYMovement, without collision)', () => {
     // down, so the player ends 1/65536 short. (Vanilla splits big moves so
     // collision can't skip through thin walls; the halving is what matters to demos.)
     const p = { ...still(), momx: 20 * FRACUNIT + 1 };
-    xyMovement(p, emptyTicCmd());
+    xyMovement(OPEN_FIELD, p, emptyTicCmd());
     expect(p.x).toBe(20 * FRACUNIT);
     // Odd and negative: the halves round in opposite directions and add up exactly.
     const q = { ...still(), momx: -(20 * FRACUNIT + 1), momy: 20 * FRACUNIT };
-    xyMovement(q, emptyTicCmd());
+    xyMovement(OPEN_FIELD, q, emptyTicCmd());
     expect([q.x, q.y]).toEqual([-(20 * FRACUNIT + 1), 20 * FRACUNIT]);
     // Under MAXMOVE/2 it's one step, odd or not.
     const r = { ...still(), momx: 10 * FRACUNIT + 1 };
-    xyMovement(r, emptyTicCmd());
+    xyMovement(OPEN_FIELD, r, emptyTicCmd());
     expect(r.x).toBe(10 * FRACUNIT + 1);
   });
 
   it('stops dead below STOPSPEED when no move keys are held', () => {
     const p = { ...still(), momx: STOPSPEED - 1, momy: -(STOPSPEED - 1) };
-    xyMovement(p, emptyTicCmd());
+    xyMovement(OPEN_FIELD, p, emptyTicCmd());
     expect([p.momx, p.momy]).toEqual([0, 0]);
     expect([p.x, p.y]).toEqual([STOPSPEED - 1, -(STOPSPEED - 1)]); // it still made this tic's move
   });
 
   it('keeps applying friction below STOPSPEED while a move key is held', () => {
     const p = { ...still(), momx: STOPSPEED - 1 };
-    xyMovement(p, cmd({ forwardmove: 25 }));
+    xyMovement(OPEN_FIELD, p, cmd({ forwardmove: 25 }));
     expect(p.momx).toBe(FixedMul(STOPSPEED - 1, FRICTION));
   });
 
@@ -189,7 +210,7 @@ describe('xyMovement (P_XYMovement, without collision)', () => {
     const p = { ...still(), momx: 16 * FRACUNIT };
     let tics = 0;
     while (p.momx !== 0) {
-      xyMovement(p, emptyTicCmd());
+      xyMovement(OPEN_FIELD, p, emptyTicCmd());
       tics++;
     }
     expect(tics).toBe(planned(16 * FRACUNIT));
@@ -199,8 +220,70 @@ describe('xyMovement (P_XYMovement, without collision)', () => {
 
   it('does nothing when standing still', () => {
     const p = still(ANG45);
-    xyMovement(p, emptyTicCmd());
+    xyMovement(OPEN_FIELD, p, emptyTicCmd());
     expect(p).toEqual(still(ANG45));
+  });
+});
+
+describe('xyMovement (P_XYMovement) into walls', () => {
+  /** A player in the two-room map at (x, y) map units, moving `momx` units per tic. */
+  const moving = (x: number, y: number, momx: number): Player => ({
+    ...still(),
+    x: toFixed(x),
+    y: toFixed(y),
+    momx: toFixed(momx),
+  });
+
+  it('stops dead at a wall: no move this tic, and no momentum left', () => {
+    // Gliding west at 10 units a tic towards the wall at x = 0. Friction slows it
+    // to ~9.1 then ~8.2; the third step would put the box's left edge past x = 0.
+    const p = moving(40, 64, -10);
+    const xs: number[] = [];
+    for (let tic = 0; tic < 4; tic++) {
+      xyMovement(twoRooms(), p, emptyTicCmd());
+      xs.push(p.x / FRACUNIT);
+    }
+    expect(xs.map((x) => Math.round(x * 100) / 100)).toEqual([30, 20.94, 20.94, 20.94]);
+    expect([p.momx, p.momy]).toEqual([0, 0]);
+  });
+
+  it('keeps the first half of a split move when only the second half is blocked', () => {
+    // 20 units east goes in two 10-unit halves towards the wall at x = 256:
+    // 226 → 236 fits (box edge 252), 236 → 246 doesn't (262).
+    const p = moving(226, 64, 20);
+    xyMovement(twoRooms(), p, emptyTicCmd());
+    expect(p.x).toBe(toFixed(236));
+    expect(p.momx).toBe(0);
+  });
+
+  it('VANILLA QUIRK: a big negative move is not split, so it is blocked whole', () => {
+    // The mirror image, 20 units west towards x = 0: `xmove > MAXMOVE/2` is
+    // false for -20, so it's one step, 30 → 10, blocked: no move at all.
+    const p = moving(30, 64, -20);
+    xyMovement(twoRooms(), p, emptyTicCmd());
+    expect(p.x).toBe(toFixed(30));
+    expect(p.momx).toBe(0);
+  });
+
+  it('walks through an open two-sided line', () => {
+    // The middle line at x = 128 is open (no ML_BLOCKING): west room to east room.
+    const p = moving(100, 64, 12);
+    for (let tic = 0; tic < 6; tic++) xyMovement(twoRooms(), p, emptyTicCmd());
+    expect(p.x).toBeGreaterThan(toFixed(150));
+    expect(p.momx).toBeGreaterThan(0);
+  });
+
+  it('holding forward into a wall keeps you pressed against it, never through it', () => {
+    const level = twoRooms();
+    const p: Player = { ...still(ANG90), x: toFixed(64), y: toFixed(64) }; // facing north
+    const ys: number[] = [];
+    for (let tic = 0; tic < 35; tic++) {
+      playerThink(level, p, cmd({ forwardmove: 50 }));
+      ys.push(p.y);
+    }
+    // The north wall is at y = 128, so the centre can never pass 112.
+    expect(Math.max(...ys)).toBeLessThanOrEqual(toFixed(112));
+    expect(ys.at(-1)! / FRACUNIT).toBeGreaterThan(100); // but it got close
   });
 });
 
@@ -221,7 +304,7 @@ describe('playerThink (P_PlayerThink + the player’s mobj thinker)', () => {
     let x = 0;
     let step = 0;
     for (let i = 0; i < 140; i++) {
-      playerThink(p, c);
+      playerThink(OPEN_FIELD, p, c);
       step = p.x - x;
       x = p.x;
     }
@@ -236,7 +319,7 @@ describe('playerThink (P_PlayerThink + the player’s mobj thinker)', () => {
 
   it('turns, thrusts and moves in the same tic', () => {
     const p = still();
-    playerThink(p, cmd({ angleturn: ANG90 >>> 16, forwardmove: 25 }));
+    playerThink(OPEN_FIELD, p, cmd({ angleturn: ANG90 >>> 16, forwardmove: 25 }));
     expect(p.angle).toBe(ANG90);
     expect([p.x, p.y]).toEqual([-20, 51199]); // moved by this tic's thrust
     expect([p.momx, p.momy]).toEqual([FixedMul(-20, FRICTION), FixedMul(51199, FRICTION)]);

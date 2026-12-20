@@ -20,9 +20,6 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
-
 /** Opens the shell paused at tic 0, so every tic in a test is one we asked for. */
 async function openPaused(page: Page): Promise<void> {
   await page.goto('/?paused=1');
@@ -113,12 +110,8 @@ test.describe('the player on MAP01', () => {
     expect(player).toEqual(expected.player);
     expect(player!.x).not.toBe(simulate([]).player.x); // it really moved
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
-
-    // At the starting zoom the arrow is ~3 pixels long (as in vanilla): zoom in ×4 for the notes.
-    await page.keyboard.down('Equal');
-    await runTics(page, 70);
-    await page.keyboard.up('Equal');
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/15-player-moved.png', style: HIDE_OVERLAYS });
+    // (Lesson 15's screenshot of this walk is no longer re-saved: from Lesson 32
+    // the walk meets a wall, so the picture would no longer match its notes.)
   });
 
   test('with follow off (F), the arrows pan the map instead of moving the player', async ({ page }) => {

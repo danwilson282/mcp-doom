@@ -58,7 +58,7 @@ describe('Game with a level', () => {
     const game = new Game();
     expect(game.player).toBeNull();
     game.loadLevel(twoRooms());
-    expect(game.player).toEqual({ x: toFixed(64), y: toFixed(64), angle: ANG90, momx: 0, momy: 0 });
+    expect(game.player).toEqual({ x: toFixed(64), y: toFixed(64), radius: toFixed(16), angle: ANG90, momx: 0, momy: 0 });
   });
 
   it('moves the player each tic', () => {
@@ -79,8 +79,11 @@ describe('Game with a level', () => {
     const b = play();
     expect(b.player).toEqual(a.player);
     // Pinned: if this changes, movement maths changed, and every recorded demo would desync.
+    // (Lesson 32: before collision this ended at x ≈ -534, through the west wall.
+    // Now the player stops against the walls, inside the west room.)
     expect(a.gametic).toBe(175);
     expect(a.player!.angle).toBe(0xdc400000); // 90° + (5 × 320 + 30 × 1280) << 16
-    expect(a.player).toEqual({ x: -34980004, y: 1212633, angle: 0xdc400000, momx: 0, momy: 0 });
+    expect(a.player).toEqual({ x: 1101531, y: 1240048, radius: toFixed(16), angle: 0xdc400000, momx: 0, momy: 0 });
+    expect(a.player!.x).toBeGreaterThanOrEqual(toFixed(16)); // the box stays inside x = 0
   });
 });

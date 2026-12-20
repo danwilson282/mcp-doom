@@ -7,10 +7,22 @@
  * lifts, lights). Advances exactly one tic per call, driven only by ticcmds.
  *
  * Built in: Lessons 15, 29 (`sprnames`), 30 (a temporary stand-in that
- * spawns map things as still pictures) and 32–47.
+ * spawns map things as still pictures), 32 (collision) and 33–47.
  */
 
+export { blockLinesIterator } from './blockIter';
 export { NUMSPRITES, sprnames } from './info';
+export {
+  boxOnLineSide,
+  checkPosition,
+  type LineOpening,
+  lineOpening,
+  type LineSide,
+  type Mover,
+  pointOnLineSide,
+  type PositionCheck,
+  tryMove,
+} from './map';
 export { SPAWN_SPRITES, type SpawnSprite, spawnStaticThings } from './mapThingSprites';
 
 export {

@@ -116,19 +116,20 @@ export function loadLineDefs(
       slopetype: slopeType(dx, dy),
       frontsector: front.sector,
       backsector: back?.sector ?? null,
+      validcount: 0,
     };
   });
 }
 
-/** Which way a line runs. The original's sign test goes through FixedDiv. */
-function slopeType(dx: number, dy: number): SlopeType {
+/** Which way a line runs (`slopetype_t`). The original's sign test goes through FixedDiv. */
+export function slopeType(dx: number, dy: number): SlopeType {
   if (dx === 0) return SlopeType.VERTICAL;
   if (dy === 0) return SlopeType.HORIZONTAL;
   return FixedDiv(dy, dx) > 0 ? SlopeType.POSITIVE : SlopeType.NEGATIVE;
 }
 
 /** The smallest box containing both ends of a line. */
-function lineBox(v1: Vertex, v2: Vertex): BBox {
+export function lineBox(v1: Vertex, v2: Vertex): BBox {
   const box: BBox = [0, 0, 0, 0];
   box[BOXLEFT] = Math.min(v1.x, v2.x);
   box[BOXRIGHT] = Math.max(v1.x, v2.x);
