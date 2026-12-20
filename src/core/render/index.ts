@@ -17,7 +17,8 @@
  * overlay), 21 (wall heights in perspective), 22 (two-sided lines), 23
  * (patches and composite textures, and the texture browser), 24 (textured
  * walls), 25 (lighting), 26 (visplanes, and their debug fill), 27 (flats
- * drawn as spans) and 28–31.
+ * drawn as spans), 28 (the sky), 29 (sprite frames and rotations, and the
+ * sprite browser) and 30–31.
  */
 
 export {
@@ -35,12 +36,14 @@ export {
 export {
   CLIP_OVERLAY,
   COLORMAP_GRID,
+  describeSprite,
   describeTexture,
   drawClipOverlay,
   drawColormapGrid,
   drawPaletteSwatch,
   drawPlaneOverlay,
   drawProjection,
+  drawSpriteBrowser,
   drawVisplanes,
   drawTextureBrowser,
   PALETTE_SWATCH,
@@ -48,6 +51,8 @@ export {
   PLANE_OVERLAY,
   planeColor,
   PROJECTION_RAMP,
+  SPRITE_BROWSER,
+  spriteBox,
   STATUS_BAR_COLOR,
   TEXTURE_BROWSER,
 } from './debugViews';
@@ -103,6 +108,20 @@ export {
   type Visplane,
   Visplanes,
 } from './planes';
+export {
+  FF_FRAMEMASK,
+  frameLetter,
+  getSpriteFrame,
+  initSprites,
+  MAXSPRITEFRAMES,
+  parseSpriteLumpName,
+  pickRotation,
+  type SpriteDef,
+  type SpriteFrame,
+  type SpriteInstall,
+  type SpriteLumpName,
+  Sprites,
+} from './sprites';
 export { ANGLETOSKYSHIFT, SKYFLATNAME, skyColumn, SKYTEXTUREMID, skyTextureName, skyTextureNum } from './sky';
 export { addLine, classifyLine, type ColumnSpan, type LineKind } from './segs';
 export { drawDebugText, GLYPHS, textWidth } from './debugText';

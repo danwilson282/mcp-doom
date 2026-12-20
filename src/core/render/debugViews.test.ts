@@ -17,7 +17,21 @@ import {
   WHITE,
 } from './debugViews';
 import { ClipRanges } from './clipRanges';
-import { CLIP_OVERLAY, describeTexture, drawClipOverlay, drawPlaneOverlay, drawTextureBrowser, PLANE_OVERLAY, planeColor, TEXTURE_BROWSER } from './debugViews';
+import {
+  CLIP_OVERLAY,
+  describeSprite,
+  describeTexture,
+  drawClipOverlay,
+  drawPlaneOverlay,
+  drawSpriteBrowser,
+  drawTextureBrowser,
+  PLANE_OVERLAY,
+  planeColor,
+  SPRITE_BROWSER,
+  spriteBox,
+  TEXTURE_BROWSER,
+} from './debugViews';
+import { initSprites } from './sprites';
 import { MAXVISPLANES } from './planes';
 import { drawDebugText } from './debugText';
 import { fnv1a, Framebuffer } from './Framebuffer';
@@ -341,5 +355,96 @@ describe('drawTextureBrowser: one wall texture, its size and its patches', () =>
     );
     const rowsFromText = (f: Framebuffer) => f.pixels.subarray(TEXTURE_BROWSER.textY * f.width);
     expect(fnv1a(rowsFromText(fb))).toBe(fnv1a(rowsFromText(expected)));
+  });
+});
+
+describe('drawSpriteBrowser: one frame of a sprite from every direction', () => {
+  // TROO: frame A rotates (A2A8 is a 2×1 picture, left pixel 7, right 8);
+  // frame B is the same from every side, and has a gap in it. BIG is too wide for a cell.
+  const twoTone = patchLump({ width: 2, height: 1, columns: [[{ topdelta: 0, pixels: [7] }], [{ topdelta: 0, pixels: [8] }]] });
+  const holed = patchLump({ width: 1, height: 3, columns: [[{ topdelta: 0, pixels: [5] }, { topdelta: 2, pixels: [6] }]] });
+  const sprites = initSprites(
+    Wad.fromBuffer(
+      buildWad([
+        { name: 'S_START' },
+        { name: 'TROOA1', data: solidPatchLump(1, 1, 1) },
+        { name: 'TROOA2A8', data: twoTone },
+        { name: 'TROOA3A7', data: solidPatchLump(1, 1, 3) },
+        { name: 'TROOA4A6', data: solidPatchLump(1, 1, 4) },
+        { name: 'TROOA5', data: solidPatchLump(1, 1, 5) },
+        { name: 'TROOB0', data: holed },
+        { name: 'BIG_A0', data: solidPatchLump(400, 10, 9) },
+        { name: 'S_END' },
+      ]),
+    ),
+    ['TROO', 'NONE', 'BIG_'],
+  );
+  const { background } = SPRITE_BROWSER;
+
+  /** Where a w×h picture lands in a box: centred across, standing on the box's bottom. */
+  const placed = (box: { x: number; y: number; width: number; height: number }, w: number, h: number) => ({
+    left: box.x + Math.floor((box.width - w) / 2),
+    top: box.y + box.height - h,
+  });
+
+  it('describes the sprite and frame, and how the frame was drawn', () => {
+    expect(describeSprite(sprites, 0, 0)).toEqual(['SPRITE 0 OF 3: TROO  FRAME A OF 2', '8 ROTATIONS  MIRRORED: 6 7 8']);
+    expect(describeSprite(sprites, 0, 1)).toEqual(['SPRITE 0 OF 3: TROO  FRAME B OF 2', 'ROTATION 0: THE SAME FROM EVERY SIDE']);
+    expect(describeSprite(sprites, 1, 0)).toEqual(['SPRITE 1 OF 3: NONE', 'NO FRAMES IN THIS WAD']);
+    expect(describeSprite(sprites, 2, 0)[1]).toBe('ROTATION 0: THE SAME FROM EVERY SIDE  SHOWN AT 1/2');
+  });
+
+  it('lays the 8 rotations out 4 across and 2 down, 1 to 8', () => {
+    expect([0, 3, 4, 7].map((r) => [spriteBox(r).x, spriteBox(r).y])).toEqual([
+      [2, 18],
+      [242, 18],
+      [2, 109],
+      [242, 109],
+    ]);
+  });
+
+  it('draws each rotation in its box; the mirrored ones flipped left to right', () => {
+    const fb = new Framebuffer();
+    drawSpriteBrowser(fb, sprites, 0, 0);
+    const pixelsOf = (r: number) => {
+      const { left, top } = placed(spriteBox(r), 2, 1);
+      return [fb.getPixel(left, top), fb.getPixel(left + 1, top)];
+    };
+    expect(pixelsOf(1)).toEqual([7, 8]); // rotation 2: as drawn
+    expect(pixelsOf(7)).toEqual([8, 7]); // rotation 8: the same lump, mirrored
+    const one = placed(spriteBox(0), 1, 1);
+    expect(fb.getPixel(one.left, one.top)).toBe(1);
+    expect(fb.getPixel(one.left, one.top - 1)).toBe(background); // nothing above it
+  });
+
+  it("a rotation-0 frame is drawn once, big; the picture's gaps show the background", () => {
+    const fb = new Framebuffer();
+    drawSpriteBrowser(fb, sprites, 0, 1);
+    const { left, top } = placed(SPRITE_BROWSER.single, 1, 3);
+    expect([0, 1, 2].map((y) => fb.getPixel(left, top + y))).toEqual([5, background, 6]);
+    const unused = placed(spriteBox(0), 1, 1); // the grid isn't drawn
+    expect(fb.getPixel(unused.left, unused.top)).toBe(background);
+  });
+
+  it('shrinks a frame too big for its box by a whole number', () => {
+    const fb = new Framebuffer();
+    drawSpriteBrowser(fb, sprites, 2, 0);
+    const { left, top } = placed(SPRITE_BROWSER.single, 200, 5);
+    expect(fb.getPixel(left, top)).toBe(9);
+    expect(fb.getPixel(left + 199, top + 4)).toBe(9);
+    expect(fb.getPixel(left - 1, top)).toBe(background);
+    expect(fb.getPixel(left + 200, top)).toBe(background);
+    expect(fb.getPixel(left, top - 1)).toBe(background);
+  });
+
+  it('a sprite with no frames is just its description', () => {
+    const fb = new Framebuffer();
+    drawSpriteBrowser(fb, sprites, 1, 0);
+    const text = new Framebuffer();
+    text.clear(background);
+    describeSprite(sprites, 1, 0).forEach((line, i) =>
+      drawDebugText(text, SPRITE_BROWSER.textX, SPRITE_BROWSER.textY + i * SPRITE_BROWSER.lineHeight, line, 4),
+    );
+    expect(fb.hash()).toBe(text.hash());
   });
 });
