@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { Game, noKeys, TicCmdBuilder } from '../src/core/game';
 import { loadLevel } from '../src/core/map/Level';
 import { FRACUNIT } from '../src/core/math/fixed';
-import { pointInSubsector } from '../src/core/render/bsp';
 import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
 import { loadFlats } from '../src/core/render/flats';
 import { Framebuffer } from '../src/core/render/Framebuffer';
@@ -14,7 +13,7 @@ import { skyTextureNum } from '../src/core/render/sky';
 import { initSprites } from '../src/core/render/sprites';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
-import { type Player, VIEWHEIGHT } from '../src/core/sim';
+import type { Player } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
 import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
@@ -59,10 +58,10 @@ test.describe('blockmap collision on MAP01', () => {
     return after;
   }
 
-  /** The 3D frame from where `player` stands, as the shell draws it. */
+  /** The 3D frame from `player`'s eyes (`viewz`, bob and all), as the shell draws it. */
   function frameHash(player: Player): number {
     const level = loadLevel(wad!, 'MAP01');
-    const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
+    const view = setupFrame(player, player.viewz);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
     renderer!.renderFrame(level, view, fb, {}, spawnStaticThings(level));

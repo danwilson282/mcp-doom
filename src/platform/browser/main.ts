@@ -23,7 +23,7 @@ import { spawnStaticThings } from '../../core/sim/mapThingSprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { type Player, sprnames, VIEWHEIGHT } from '../../core/sim';
+import { placePlayer, type Player, sprnames } from '../../core/sim';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
   type AutomapControls,
@@ -155,9 +155,9 @@ function spriteKeyDown(code: string): boolean {
   return true;
 }
 
-/** This frame's viewpoint (R_SetupFrame): the player, eyes VIEWHEIGHT above the floor they stand on. */
-function viewFrom(lvl: Level, player: Player): ViewSetup {
-  return setupFrame(player, pointInSubsector(lvl, player.x, player.y).sector.floorheight + VIEWHEIGHT);
+/** This frame's viewpoint (R_SetupFrame): from the player's eyes, `viewz`, which calcHeight set this tic. */
+function viewFrom(player: Player): ViewSetup {
+  return setupFrame(player, player.viewz);
 }
 
 /** Draws the current view into the framebuffer (core's job), then shows it. */
@@ -165,13 +165,13 @@ function render(): void {
   if (view === 'automap' && level && automap) drawAutomap(fb, level, automap, game.player);
   else if (view === 'projection' && level && game.player) {
     const room = pointInSubsector(level, game.player.x, game.player.y).sector;
-    drawProjection(fb, viewTables, viewFrom(level, game.player), level, room);
+    drawProjection(fb, viewTables, viewFrom(game.player), level, room);
   }
   else if (view === 'projection') fb.clear(0); // no map loaded
   else if (view === '3d' && level && game.player) {
     fb.clear(STATUS_BAR_COLOR); // the renderer draws only the view window above it
     const options = { ...(walkLimit === null ? {} : { maxSubsectors: walkLimit }), visplanes: planesOn };
-    frameStats = renderer.renderFrame(level, viewFrom(level, game.player), fb, options, things);
+    frameStats = renderer.renderFrame(level, viewFrom(game.player), fb, options, things);
     // One overlay at a time in the status-bar rows: occlusion wins.
     if (clipOverlay) {
       const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
@@ -565,8 +565,8 @@ installDebugHook({
   runTics: (n) => loop.runTics(n),
   player: () => (game.player ? { ...game.player } : null),
   setPlayer: (x, y, angle) => {
-    if (!game.player) return;
-    Object.assign(game.player, { x: x * FRACUNIT, y: y * FRACUNIT, angle: angle >>> 0, momx: 0, momy: 0 });
+    if (!level || !game.player) return;
+    Object.assign(game.player, placePlayer(level, x * FRACUNIT, y * FRACUNIT, angle >>> 0));
     render();
   },
   subsector: () => {
@@ -582,7 +582,7 @@ installDebugHook({
   },
   columnOf: (x, y) => {
     if (!level || !game.player) return null;
-    return pointToX(viewTables, viewFrom(level, game.player), x * FRACUNIT, y * FRACUNIT);
+    return pointToX(viewTables, viewFrom(game.player), x * FRACUNIT, y * FRACUNIT);
   },
   setClipOverlay,
   setWalkLimit,

@@ -59,11 +59,12 @@ export interface McpDoomDebugHook {
   resume(): void;
   /** Run exactly n tics now, with cmds built from the keys held now. */
   runTics(n: number): void;
-  /** A copy of the player's position, facing and momentum (fixed point, BAM), or null with no level. */
+  /** A copy of the player's position, heights, facing, momentum and eyes (fixed point, BAM), or null with no level. */
   player(): Player | null;
   /**
    * Put the player at (x, y), in whole map units, facing `angle` (BAM), at
-   * rest, and redraw. A debug teleport: no collision, nothing triggered.
+   * rest with their feet on the floor there, and redraw. A debug teleport:
+   * no collision, nothing triggered.
    */
   setPlayer(x: number, y: number, angle: number): void;
   /** Which subsector (BSP leaf) and sector the player is in, by index, or null with no level. */

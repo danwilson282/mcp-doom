@@ -7,16 +7,21 @@ import { ANG45, ANG90, ANG180, ANG270 } from '../math/angle';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { emptyTicCmd, type TicCmd } from '../game/ticcmd';
+import { MF_DROPOFF } from './mobjFlags';
 import {
+  calcHeight,
   FRICTION,
+  MAXBOB,
   MAXMOVE,
   movePlayer,
   type Player,
+  PLAYERHEIGHT,
   PLAYERRADIUS,
   playerThink,
   spawnPlayer,
   STOPSPEED,
   thrust,
+  VIEWHEIGHT,
   xyMovement,
 } from './player';
 
@@ -74,6 +79,16 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
     expect(facing(359)).toBe((7 * ANG45) >>> 0);
   });
 
+  it('stands on the floor of the sector it starts in, eyes VIEWHEIGHT up, with MF_DROPOFF', () => {
+    // The east room of the two-room map: floor 24, ceiling 128.
+    const p = spawnPlayer(levelWith([{ x: 192, y: 64, angle: 0, type: 1 }]));
+    expect([p.z, p.floorz, p.ceilingz]).toEqual([toFixed(24), toFixed(24), toFixed(128)]);
+    expect([p.height, p.momz]).toEqual([PLAYERHEIGHT, 0]);
+    expect([p.viewheight, p.deltaviewheight, p.viewz]).toEqual([VIEWHEIGHT, 0, toFixed(24 + 41)]);
+    expect(p.flags & MF_DROPOFF).toBeTruthy();
+    expect(PLAYERHEIGHT).toBe(toFixed(56));
+  });
+
   it('throws if the map has no player 1 start', () => {
     expect(() => spawnPlayer(levelWith([{ x: 0, y: 0, angle: 0, type: 2 }]))).toThrow(/player 1 start/);
   });
@@ -83,8 +98,25 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
   });
 });
 
-/** A player at the origin, standing still, facing `angle`. */
-const still = (angle = 0): Player => ({ x: 0, y: 0, radius: PLAYERRADIUS, angle, momx: 0, momy: 0 });
+/** A player at the origin, standing still on a 0 floor under a 128 ceiling, facing `angle`. */
+const still = (angle = 0): Player => ({
+  x: 0,
+  y: 0,
+  z: 0,
+  radius: PLAYERRADIUS,
+  height: toFixed(56),
+  angle,
+  momx: 0,
+  momy: 0,
+  momz: 0,
+  floorz: 0,
+  ceilingz: toFixed(128),
+  flags: MF_DROPOFF,
+  viewz: VIEWHEIGHT,
+  viewheight: VIEWHEIGHT,
+  deltaviewheight: 0,
+  bob: 0,
+});
 const cmd = (fields: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...fields });
 
 describe('thrust (P_Thrust)', () => {
@@ -120,6 +152,13 @@ describe('thrust (P_Thrust)', () => {
 });
 
 describe('movePlayer (P_MovePlayer)', () => {
+  it('only thrusts with the feet on the ground: in the air the keys still turn you, but don’t push', () => {
+    const p = { ...still(), z: toFixed(10) }; // 10 units above its floor
+    movePlayer(p, cmd({ forwardmove: 50, sidemove: 40, angleturn: 640 }));
+    expect([p.momx, p.momy]).toEqual([0, 0]);
+    expect(p.angle).toBe(640 << 16);
+  });
+
   it('turns by angleturn << 16, wrapping round as a BAM angle', () => {
     const p = still();
     movePlayer(p, cmd({ angleturn: 640 }));
@@ -223,6 +262,12 @@ describe('xyMovement (P_XYMovement) in the open', () => {
     xyMovement(OPEN_FIELD, p, emptyTicCmd());
     expect(p).toEqual(still(ANG45));
   });
+
+  it('applies no friction in the air: you keep your speed off a ledge', () => {
+    const p = { ...still(), z: toFixed(10), momx: toFixed(8) };
+    xyMovement(OPEN_FIELD, p, emptyTicCmd());
+    expect(p.momx).toBe(toFixed(8));
+  });
 });
 
 describe('xyMovement (P_XYMovement) into walls', () => {
@@ -254,7 +299,7 @@ describe('xyMovement (P_XYMovement) into walls', () => {
     const p: Player = { ...still(ANG45), x: toFixed(40), y: toFixed(82) };
     const path: [number, number][] = [];
     for (let tic = 0; tic < 12; tic++) {
-      playerThink(level, p, cmd({ forwardmove: 50 }));
+      playerThink(level, p, cmd({ forwardmove: 50 }), tic);
       path.push([p.x / FRACUNIT, p.y / FRACUNIT]);
     }
     // It reaches the wall on tic 8 and stays against it (centre at most 112)…
@@ -302,7 +347,7 @@ describe('xyMovement (P_XYMovement) into walls', () => {
     const p: Player = { ...still(ANG90), x: toFixed(64), y: toFixed(64) }; // facing north
     const ys: number[] = [];
     for (let tic = 0; tic < 35; tic++) {
-      playerThink(level, p, cmd({ forwardmove: 50 }));
+      playerThink(level, p, cmd({ forwardmove: 50 }), tic);
       ys.push(p.y);
     }
     // The north wall is at y = 128, so the centre can never pass 112.
@@ -328,7 +373,7 @@ describe('playerThink (P_PlayerThink + the player’s mobj thinker)', () => {
     let x = 0;
     let step = 0;
     for (let i = 0; i < 140; i++) {
-      playerThink(OPEN_FIELD, p, c);
+      playerThink(OPEN_FIELD, p, c, i);
       step = p.x - x;
       x = p.x;
     }
@@ -343,9 +388,144 @@ describe('playerThink (P_PlayerThink + the player’s mobj thinker)', () => {
 
   it('turns, thrusts and moves in the same tic', () => {
     const p = still();
-    playerThink(OPEN_FIELD, p, cmd({ angleturn: ANG90 >>> 16, forwardmove: 25 }));
+    playerThink(OPEN_FIELD, p, cmd({ angleturn: ANG90 >>> 16, forwardmove: 25 }), 0);
     expect(p.angle).toBe(ANG90);
     expect([p.x, p.y]).toEqual([-20, 51199]); // moved by this tic's thrust
     expect([p.momx, p.momy]).toEqual([FixedMul(-20, FRICTION), FixedMul(51199, FRICTION)]);
+  });
+});
+
+describe('calcHeight (P_CalcHeight)', () => {
+  /** Where the eyes are above the feet after calcHeight, in units. */
+  const eyeHeight = (p: Player): number => (p.viewz - p.z) / FRACUNIT;
+
+  it('at rest: the eyes are VIEWHEIGHT (41) above the feet, with no bob', () => {
+    const p = { ...still(), z: toFixed(24), floorz: toFixed(24) };
+    calcHeight(p, 7);
+    expect(p.bob).toBe(0);
+    expect(p.viewz).toBe(toFixed(24 + 41));
+  });
+
+  it('bobs by a quarter of the speed squared, capped at MAXBOB (16 units)', () => {
+    const moving = (momx: number, momy: number): number => {
+      const p = { ...still(), momx: toFixed(momx), momy: toFixed(momy) };
+      calcHeight(p, 0);
+      return p.bob / FRACUNIT;
+    };
+    expect(moving(4, 0)).toBe(4); // 16 / 4
+    expect(moving(3, 4)).toBe(6.25); // 25 / 4: the true speed, squared, no square root needed
+    expect(moving(10, 0)).toBe(16); // 25 would be over the cap
+    expect(MAXBOB).toBe(toFixed(16));
+  });
+
+  it('swings the eyes up and down by at most half the bob, in a wave about 20 tics long', () => {
+    // Walking speed: the bob is capped, so the eyes swing between 33 and 49.
+    const offsets: number[] = [];
+    for (let leveltime = 0; leveltime < 40; leveltime++) {
+      const p = { ...still(), momx: toFixed(8) };
+      calcHeight(p, leveltime);
+      offsets.push(eyeHeight(p) - 41);
+    }
+    expect(Math.max(...offsets)).toBeLessThanOrEqual(8);
+    expect(Math.min(...offsets)).toBeGreaterThanOrEqual(-8);
+    expect(Math.max(...offsets)).toBeGreaterThan(7.9);
+    expect(Math.min(...offsets)).toBeLessThan(-7.9);
+    expect(offsets[0]).toBe((8 * 25) / FRACUNIT); // finesine[0] is 25/65536, not 0 (Lesson 06)
+    expect(offsets[5]).toBeCloseTo(8, 1); // a quarter of the way round: the top
+    expect(offsets[10]).toBeCloseTo(0, 1);
+    expect(offsets[15]).toBeCloseTo(-8, 1); // the bottom
+    // VANILLA QUIRK: 20 tics × 409 is 8180 fine angles, 12 short of a full
+    // turn (8192): the wave comes back a hair early, and drifts each cycle.
+    expect(offsets[20]).toBeCloseTo(8 * Math.sin((-12 / 8192) * 2 * Math.PI), 2);
+  });
+
+  it('eases the eyes back up after a step up, faster each tic, never below half VIEWHEIGHT', () => {
+    // What zMovement leaves after a 24 step: eyes 17 up, climbing at 3 a tic.
+    const p = { ...still(), viewheight: toFixed(17), deltaviewheight: toFixed(3) };
+    const heights: number[] = [];
+    for (let tic = 0; tic < 8; tic++) {
+      calcHeight(p, 0);
+      heights.push(p.viewheight / FRACUNIT);
+    }
+    // 17 + 3 = 20 is under 20.5 (VIEWHEIGHT / 2), so it's held there; the
+    // push grows by a quarter each tic: +3.25, +3.5, … until it passes 41.
+    expect(heights).toEqual([20.5, 23.75, 27.25, 31, 35, 39.25, 41, 41]);
+    expect(p.deltaviewheight).toBe(0);
+  });
+
+  it('dips the eyes after a hard landing, then brings them back', () => {
+    // A landing at −14 a tic: zMovement set deltaviewheight to −14/8.
+    const p = { ...still(), deltaviewheight: toFixed(-14) >> 3 };
+    const heights: number[] = [];
+    for (let tic = 0; tic < 30 && (tic === 0 || p.deltaviewheight !== 0); tic++) {
+      calcHeight(p, 0);
+      heights.push(p.viewheight / FRACUNIT);
+    }
+    expect(Math.min(...heights)).toBe(34); // 41 − 1.75 − 1.5 − … − 0.25
+    expect(heights.at(-1)).toBe(41);
+    expect(heights.length).toBeLessThan(30);
+  });
+
+  it('keeps the eyes at least 4 units under the ceiling', () => {
+    const p = { ...still(), ceilingz: toFixed(40) };
+    calcHeight(p, 0);
+    expect(p.viewz).toBe(toFixed(36));
+  });
+
+  it('VANILLA QUIRK: in the air there is no bob, no easing, and no ceiling clamp', () => {
+    // Falling (feet above the floor), moving fast, under a low ceiling.
+    const p = { ...still(), z: toFixed(100), ceilingz: toFixed(120), momx: toFixed(10), viewheight: toFixed(30), deltaviewheight: toFixed(2) };
+    calcHeight(p, 5);
+    // Vanilla clamps z + VIEWHEIGHT to the ceiling and then overwrites it with
+    // z + viewheight, unclamped: the eyes can end up above the ceiling.
+    expect(p.viewz).toBe(toFixed(130));
+    expect([p.viewheight, p.deltaviewheight]).toEqual([toFixed(30), toFixed(2)]);
+    expect(p.bob).toBe(MAXBOB); // still worked out (the weapon sways with it, Lesson 42)
+  });
+});
+
+describe('playerThink on steps and ledges', () => {
+  /** Hold `c` for `tics` tics from `p` in the two-room map: the player after each tic. */
+  function walk(p: Player, c: TicCmd, tics: number): Player[] {
+    const level = twoRooms();
+    const after: Player[] = [];
+    for (let tic = 0; tic < tics; tic++) {
+      playerThink(level, p, c, tic);
+      after.push({ ...p });
+    }
+    return after;
+  }
+
+  it('walks up the 24-unit step: the feet go up in one tic, the eyes glide up after them', () => {
+    // From the west room (floor 0) east into the east room (floor 24).
+    const path = walk({ ...still(), x: toFixed(64), y: toFixed(64) }, cmd({ forwardmove: 25 }), 30);
+    const up = path.findIndex((p) => p.z !== 0);
+    expect(up).toBeGreaterThan(0);
+    expect(path.slice(up).every((p) => p.z === toFixed(24))).toBe(true); // no fall back down
+    // The tic the feet snap up, the eyes barely move: viewheight drops by the step.
+    const eyes = path.map((p) => p.viewz / FRACUNIT);
+    expect(path[up]!.viewheight).toBeLessThan(VIEWHEIGHT);
+    expect(Math.abs(eyes[up]! - eyes[up - 1]!)).toBeLessThan(10);
+    // …and climb back to 41 within a few tics.
+    expect(path[up + 8]!.viewheight).toBe(VIEWHEIGHT);
+    expect(path.at(-1)!.x).toBeGreaterThan(toFixed(150));
+  });
+
+  it('walks off the step: falls from when the box clears the edge, keeping its speed, and lands softly', () => {
+    // From the east room (floor 24) west, running, into the west room (floor 0).
+    const start = { ...still(ANG180), x: toFixed(200), y: toFixed(64), z: toFixed(24), floorz: toFixed(24) };
+    const path = walk(start, cmd({ forwardmove: 50 }), 30);
+    const airborne = path.map((p, i) => [i, p] as const).filter(([, p]) => p.z > p.floorz);
+    expect(airborne.length).toBeGreaterThan(2);
+    // The floor drops only once the whole box (16 each side) is west of x = 128.
+    const [first] = airborne[0]!;
+    expect(path[first]!.x + PLAYERRADIUS).toBeLessThan(toFixed(128));
+    expect(path[first - 1]!.floorz).toBe(toFixed(24));
+    // In the air: no thrust and no friction, so momx doesn't change.
+    for (const [i] of airborne.slice(1)) expect(path[i]!.momx).toBe(path[i - 1]!.momx);
+    // Falling: momz −2, −3, …, and down on the floor at the end with no squat.
+    expect(airborne.map(([, p]) => p.momz / FRACUNIT)).toEqual(airborne.map((_, k) => -2 - k));
+    expect(path.at(-1)!.z).toBe(0);
+    expect(path.at(-1)!.viewheight).toBe(VIEWHEIGHT);
   });
 });
