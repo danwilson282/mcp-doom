@@ -23,9 +23,6 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
-
 const ANG90 = 0x40000000;
 /** The MAP01 start, turned to face north: 224 units short of the wall at y = 32 (line 60, one-sided). */
 const START = { x: -192, y: -192, angle: ANG90 };
@@ -80,11 +77,13 @@ test.describe('blockmap collision on MAP01', () => {
     await page.locator('canvas').click(); // focus the page for the keyboard
   }
 
-  test('walking into a wall stops the player dead, exactly as core does', async ({ page }) => {
+  test('walking into a wall stops the player at it, exactly as core does', async ({ page }) => {
     const expected = simulate();
-    // Core first. The walk is blocked once with momentum to spare (stopped
-    // dead: momy 0), creeps closer on the next tics' fresh thrust, and then
-    // settles: every later step would cross the wall, so none is taken.
+    // Core first. The walk is blocked once with momentum to spare; since
+    // Lesson 33 the slide takes the player up to the wall (momy 0: nothing of
+    // the push survives along a wall it meets head-on), creeps a hair closer
+    // on the next tic's fresh thrust, and then settles. (Until Lesson 33 the
+    // player stopped dead, 0.12 units short.)
     const ys = expected.map((p) => p.y / FRACUNIT);
     const firstBlock = expected.findIndex((p) => p.momy === 0);
     const settled = ys.findIndex((y, i) => ys.slice(i).every((later) => later === y));
@@ -94,8 +93,9 @@ test.describe('blockmap collision on MAP01', () => {
     expect(Math.max(...ys)).toBeLessThanOrEqual(WALL_Y - 16);
     expect(ys.at(-1)).toBeGreaterThan(WALL_Y - 16 - 1); // under one tic's thrust short of touching
 
+    // Lesson 32's screenshots (32-facing-wall, 32-stopped-at-wall) came from
+    // here; they're no longer re-saved, since sliding changes the final spot.
     await openAtStart(page);
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/32-facing-wall.png', style: HIDE_OVERLAYS });
 
     // Hold ↑, one tic at a time, reading the player after each.
     await page.keyboard.down('ArrowUp');
@@ -120,6 +120,5 @@ test.describe('blockmap collision on MAP01', () => {
 
     expect(seen).toEqual(expected);
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(frameHash(expected.at(-1)!));
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/32-stopped-at-wall.png', style: HIDE_OVERLAYS });
   });
 });

@@ -1,14 +1,19 @@
 // Moving things around the map without walking through walls. Our slice of
-// p_map.c (P_CheckPosition, PIT_CheckLine, P_TryMove) and of p_maputl.c
-// (P_PointOnLineSide, P_BoxOnLineSide, P_LineOpening).
+// p_map.c (P_CheckPosition, PIT_CheckLine, P_TryMove, P_SlideMove) and of
+// p_maputl.c (P_PointOnLineSide, P_BoxOnLineSide, P_LineOpening,
+// P_AproxDistance).
 import type { Level } from '../map/Level';
 import { MAPBLOCKSHIFT } from '../map/loadBlockmap';
 import type { Line } from '../map/types';
-import { ML_BLOCKING, SlopeType } from '../map/types';
+import { ML_BLOCKING, ML_TWOSIDED, SlopeType } from '../map/types';
+import { ANG180, ANGLETOFINESHIFT } from '../math/angle';
 import { BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP, type BBox } from '../math/bbox';
-import { FixedMul, FRACBITS } from '../math/fixed';
+import { FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
+import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { blockLinesIterator } from './blockIter';
+import { traceLines } from './lineTrace';
 
 /** Which side of a line something is on: 0 front (right of v1 → v2), 1 back. */
 export type LineSide = 0 | 1;
@@ -223,4 +228,147 @@ export function tryMove(
   thing.x = x;
   thing.y = y;
   return true;
+}
+
+/**
+ * Roughly how long the vector (dx, dy) is: the longer side plus half the
+ * shorter. Our `P_AproxDistance` (p_maputl.c). No square root, so no FPU
+ * needed. Exact along an axis; long by about 6% at 45° and at most about
+ * 12% (near 27°, where the shorter side is half the longer).
+ */
+export function approxDistance(dx: number, dy: number): number {
+  dx = Math.abs(dx) | 0;
+  dy = Math.abs(dy) | 0;
+  return dx < dy ? (dx + dy - (dx >> 1)) | 0 : (dx + dy - (dy >> 1)) | 0;
+}
+
+/**
+ * Turns the leftover move (xmove, ymove) to run along `line`, for a thing
+ * centred at (x, y): returns the new [xmove, ymove], fixed. Our
+ * `P_HitSlideLine` (p_map.c), which rewrites the `tmxmove`/`tmymove` globals.
+ *
+ * Axis-aligned walls just lose the part of the move across them. A sloped
+ * wall keeps `length · cos(angle between move and wall)` along the wall's
+ * direction, turned round if the thing is behind it.
+ */
+export function hitSlideLine(
+  line: Pick<Line, 'v1' | 'dx' | 'dy' | 'slopetype'>,
+  thing: { x: number; y: number },
+  xmove: number,
+  ymove: number,
+): [xmove: number, ymove: number] {
+  if (line.slopetype === SlopeType.HORIZONTAL) return [xmove, 0];
+  if (line.slopetype === SlopeType.VERTICAL) return [0, ymove];
+
+  let lineangle = pointToAngle2(0, 0, line.dx, line.dy);
+  if (pointOnLineSide(thing.x, thing.y, line) === 1) lineangle = (lineangle + ANG180) >>> 0;
+
+  const moveangle = pointToAngle2(0, 0, xmove, ymove);
+  let deltaangle = (moveangle - lineangle) >>> 0;
+  // VANILLA QUIRK: meant to keep the angle at most 180° (a commented-out
+  // I_Error says "SlideLine: ang>ANG180"), but adding 180° turns a move away
+  // from the wall into one the wrong way along it. Moves into a wall are
+  // always under 180°, so a real slide never sees it.
+  if (deltaangle > ANG180) deltaangle = (deltaangle + ANG180) >>> 0;
+
+  const movelen = approxDistance(xmove, ymove);
+  const newlen = FixedMul(movelen, finecosine[deltaangle >>> ANGLETOFINESHIFT]!);
+  const fine = lineangle >>> ANGLETOFINESHIFT;
+  return [FixedMul(newlen, finecosine[fine]!), FixedMul(newlen, finesine[fine]!)];
+}
+
+/** A `Mover` with momentum, fixed map units per tic: what sliding needs (vanilla's `mobj_t` momx, momy). */
+export interface SlideMover extends Mover {
+  momx: number;
+  momy: number;
+}
+
+/**
+ * Called when a step is blocked: moves `thing` as far as it can along its
+ * momentum and then along the wall it hit, changing its momentum to run
+ * along the wall. Our `P_SlideMove` (p_map.c). In vanilla only players
+ * slide; a blocked monster just stops.
+ *
+ * Three traces from the box's leading corners find the nearest wall and how
+ * far along the move it is. The thing moves just short of it, then the rest
+ * of the move is turned along the wall (`hitSlideLine`) and tried. If that's
+ * blocked too, it starts again from the new spot; on the third go, or if the
+ * traces found no wall at all, it "stairsteps": tries the move's y part
+ * alone, then its x part alone.
+ */
+export function slideMove(
+  level: Pick<Level, 'blockmap' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>,
+  thing: SlideMover,
+): void {
+  const stairstep = (): void => {
+    if (!tryMove(level, thing, thing.x, (thing.y + thing.momy) | 0)) {
+      tryMove(level, thing, (thing.x + thing.momx) | 0, thing.y);
+    }
+  };
+
+  // Which lines a trace may slide along. Our `PTR_SlideTraverse`: called
+  // nearest first, it stops its trace at the first line that blocks, and
+  // keeps that line if it's nearer than what the other traces found.
+  let bestslidefrac = 0;
+  let bestslideline: Line | null = null;
+  const slideTraverse = (line: Line, frac: number): boolean => {
+    if (line.flags & ML_TWOSIDED) {
+      // Lesson 34: a two-sided line blocks here if its opening is too low
+      // for the thing, too high above it, or a step up of over 24 units.
+      // Without heights none does.
+      return true;
+    }
+    // A one-sided wall. Don't hit the back side.
+    if (pointOnLineSide(thing.x, thing.y, line)) return true;
+    if (frac < bestslidefrac) {
+      bestslidefrac = frac;
+      bestslideline = line;
+    }
+    return false;
+  };
+
+  for (let hitcount = 1; hitcount < 3; hitcount++) {
+    // The leading corner and its two neighbours, on the sides the thing is moving to.
+    const { x, y, radius, momx, momy } = thing;
+    const leadx = momx > 0 ? (x + radius) | 0 : (x - radius) | 0;
+    const trailx = momx > 0 ? (x - radius) | 0 : (x + radius) | 0;
+    const leady = momy > 0 ? (y + radius) | 0 : (y - radius) | 0;
+    const traily = momy > 0 ? (y - radius) | 0 : (y + radius) | 0;
+
+    bestslidefrac = FRACUNIT + 1;
+    bestslideline = null;
+    traceLines(level, leadx, leady, (leadx + momx) | 0, (leady + momy) | 0, slideTraverse);
+    traceLines(level, trailx, leady, (trailx + momx) | 0, (leady + momy) | 0, slideTraverse);
+    traceLines(level, leadx, traily, (leadx + momx) | 0, (traily + momy) | 0, slideTraverse);
+
+    // No trace hit anything: the box must have hit the wall with its middle
+    // (a corner poking into its side), so stairstep.
+    if (bestslideline === null) return stairstep();
+
+    // Move up to the wall, less a fudge (1/32 of the move) so as not to touch it.
+    bestslidefrac -= 0x800;
+    if (bestslidefrac > 0) {
+      const newx = FixedMul(momx, bestslidefrac);
+      const newy = FixedMul(momy, bestslidefrac);
+      if (!tryMove(level, thing, (x + newx) | 0, (y + newy) | 0)) return stairstep();
+    }
+
+    // Then whatever's left of the move, turned along the wall.
+    let remaining = (FRACUNIT - (bestslidefrac + 0x800)) | 0;
+    if (remaining > FRACUNIT) remaining = FRACUNIT;
+    if (remaining <= 0) return;
+
+    const [tmxmove, tmymove] = hitSlideLine(
+      bestslideline,
+      thing,
+      FixedMul(momx, remaining),
+      FixedMul(momy, remaining),
+    );
+    thing.momx = tmxmove;
+    thing.momy = tmymove;
+    if (tryMove(level, thing, (thing.x + tmxmove) | 0, (thing.y + tmymove) | 0)) return;
+    // Blocked again (into another wall, say in a corner): retry from here.
+  }
+  // VANILLA QUIRK: "don't loop forever": the third go stairsteps instead.
+  stairstep();
 }

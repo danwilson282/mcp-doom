@@ -8,7 +8,7 @@ import { type Line, ML_BLOCKING, ML_TWOSIDED, type Sector, SlopeType } from '../
 import type { BBox } from '../math/bbox';
 import { FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
-import { boxOnLineSide, checkPosition, lineOpening, pointOnLineSide, tryMove } from './map';
+import { approxDistance, boxOnLineSide, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, tryMove } from './map';
 
 /** The parts of a line the side tests read, from (x1, y1) to (x2, y2) in map units. */
 function line(x1: number, y1: number, x2: number, y2: number): Pick<Line, 'v1' | 'v2' | 'dx' | 'dy' | 'slopetype' | 'bbox'> {
@@ -198,5 +198,129 @@ describe('tryMove (P_TryMove)', () => {
     const thing = at(64, 64);
     expect(tryMove(twoRooms(ML_TWOSIDED | ML_BLOCKING), thing, toFixed(192), toFixed(64))).toBe(true);
     expect(thing.x).toBe(192 * FRACUNIT);
+  });
+});
+
+describe('approxDistance (P_AproxDistance)', () => {
+  it('is the longer side plus half the shorter: no square root, at most about 12% off', () => {
+    expect(approxDistance(toFixed(10), 0)).toBe(toFixed(10));
+    expect(approxDistance(toFixed(-3), toFixed(4))).toBe(5.5 * FRACUNIT); // true length 5
+    expect(approxDistance(toFixed(1), toFixed(-1))).toBe(1.5 * FRACUNIT); // true length 1.41
+  });
+});
+
+describe('hitSlideLine (P_HitSlideLine)', () => {
+  /** The leftover move (xmove, ymove) units, turned along `ld` for a thing at (x, y): back in units. */
+  const slide = (ld: Pick<Line, 'v1' | 'dx' | 'dy' | 'slopetype'>, [x, y]: number[], [mx, my]: number[]) =>
+    hitSlideLine(ld, { x: toFixed(x!), y: toFixed(y!) }, toFixed(mx!), toFixed(my!)).map((v) => v / FRACUNIT);
+
+  it('drops the part of the move across an axis-aligned wall, keeping the part along it', () => {
+    expect(slide(line(0, 0, 128, 0), [64, 20], [6, -8])).toEqual([6, 0]); // east wall: no y
+    expect(slide(line(0, 0, 0, 128), [20, 64], [-8, 6])).toEqual([0, 6]); // north wall: no x
+  });
+
+  it('on a sloped wall, keeps the move’s length times the cosine of its angle to the wall', () => {
+    // A wall along y = x. Moving north (10 units) into it from its front (below
+    // right): 45° off the wall, so 10 · cos 45° ≈ 7.07 units along it, north-east.
+    const [x, y] = slide(line(0, 0, 128, 128), [100, 20], [0, 10]);
+    expect(x).toBeCloseTo(5, 2);
+    expect(y).toBeCloseTo(5, 2);
+  });
+
+  it('turns the wall round when the thing is behind it, so the slide still goes the right way', () => {
+    // From the back (above left), moving east into the same wall: still north-east.
+    const [x, y] = slide(line(0, 0, 128, 128), [20, 100], [10, 0]);
+    expect(x).toBeCloseTo(5, 2);
+    expect(y).toBeCloseTo(5, 2);
+    // Moving west from the front is the other way along it: south-west.
+    const [x2, y2] = slide(line(0, 0, 128, 128), [100, 20], [-10, 0]);
+    expect(x2).toBeCloseTo(-5, 2);
+    expect(y2).toBeCloseTo(-5, 2);
+  });
+
+  it('stops a move straight into a sloped wall (at 90° there is nothing along it)', () => {
+    const [x, y] = slide(line(0, 0, 128, 128), [100, 20], [-10, 10]);
+    expect(Math.abs(x!)).toBeLessThan(0.01);
+    expect(Math.abs(y!)).toBeLessThan(0.01);
+  });
+
+  it('VANILLA QUIRK: a move pointing away from the wall comes back the wrong way along it', () => {
+    // From the front, moving south (away from the wall): the angle to the wall
+    // is 225°, and vanilla's "if over 180°, add 180°" makes it 45°, so instead
+    // of south-west (-5, -5) the slide goes north-east. A true projection
+    // would be (-5, -5).
+    const [x, y] = slide(line(0, 0, 128, 128), [100, 20], [0, -10]);
+    expect(x).toBeCloseTo(5, 2);
+    expect(y).toBeCloseTo(5, 2);
+  });
+});
+
+describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
+  /** A 16-radius thing at (x, y) map units with momentum (momx, momy) units per tic. */
+  const moving = (x: number, y: number, momx: number, momy: number) => ({
+    ...at(x, y),
+    momx: toFixed(momx),
+    momy: toFixed(momy),
+  });
+  const units = (t: { x: number; y: number; momx: number; momy: number }) =>
+    [t.x, t.y, t.momx, t.momy].map((v) => v / FRACUNIT);
+
+  it('runs diagonally into a wall: up to it, then along it with only the along-the-wall momentum', () => {
+    // North-east at (10, 10) a tic, 4 units short of the north wall (y = 128,
+    // box top 124). The leading corners hit it 0.4 of the way; the thing moves
+    // 0.4 − 1/32 of the way (3.69, 3.69), then the remaining 0.6 of the move,
+    // (6, 6), loses its y: it carries on 6 east.
+    const thing = moving(64, 108, 10, 10);
+    slideMove(twoRooms(), thing);
+    const [x, y, momx, momy] = units(thing);
+    expect(x).toBeCloseTo(64 + 3.6875 + 6, 3);
+    expect(y).toBeCloseTo(108 + 3.6875, 3);
+    expect(momx).toBeCloseTo(6, 3);
+    expect(momy).toBe(0);
+  });
+
+  it('runs straight into a wall: up to it (less a 1/32 fudge), with no momentum left', () => {
+    // 20 north, the wall 12 away: 0.6 of the move, so 0.56875 · 20 = 11.375.
+    // (A hair under: 0.6 isn't exact in 16.16, the trace finds 39321/65536.)
+    const thing = moving(64, 100, 0, 20);
+    slideMove(twoRooms(), thing);
+    const [x, y, momx, momy] = units(thing);
+    expect([x, momx, momy]).toEqual([64, 0, 0]);
+    expect(y).toBeCloseTo(111.375, 3);
+  });
+
+  it('ignores a wall it is behind (one-sided lines only block from the front)', () => {
+    // Line 5 (x = 0) faces east into the west room. A thing west of it, moving
+    // east through it, is on its back: the traces skip it, so nothing is
+    // found and the slide falls back to stairstepping, which is blocked too.
+    const thing = moving(-20, 64, 10, 0);
+    slideMove(twoRooms(), thing);
+    expect(units(thing)).toEqual([-20, 64, 10, 0]);
+  });
+
+  it('VANILLA QUIRK: an impassable two-sided line is invisible to the traces, so it stairsteps instead', () => {
+    // The middle railing (ML_BLOCKING) stops the move, but the traces only
+    // look for one-sided lines (and, from Lesson 34, openings too low or too
+    // high), so no wall is found. Stairstep: try the y part of the move
+    // alone (it fits), keeping the momentum as it was.
+    const thing = moving(100, 64, 20, 10);
+    slideMove(twoRooms(ML_TWOSIDED | ML_BLOCKING), thing);
+    expect(units(thing)).toEqual([100, 74, 20, 10]);
+  });
+
+  it('pushed into a corner, never ends up through either wall', () => {
+    // North-east into the east room's north-east corner (256, 128), tic after tic.
+    const level = twoRooms();
+    const thing = moving(200, 80, 12, 12);
+    for (let tic = 0; tic < 20; tic++) {
+      thing.momx = toFixed(12);
+      thing.momy = toFixed(12);
+      if (!tryMove(level, thing, (thing.x + thing.momx) | 0, (thing.y + thing.momy) | 0)) slideMove(level, thing);
+      expect(thing.x).toBeLessThanOrEqual(toFixed(256 - 16));
+      expect(thing.y).toBeLessThanOrEqual(toFixed(128 - 16));
+    }
+    // And it got there: within a unit of the corner on both axes.
+    expect(thing.x).toBeGreaterThan(toFixed(256 - 17));
+    expect(thing.y).toBeGreaterThan(toFixed(128 - 17));
   });
 });
