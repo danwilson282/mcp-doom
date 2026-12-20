@@ -18,7 +18,8 @@ import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { type FrameStats, Renderer } from '../../core/render/Renderer';
 import { skyTextureNum } from '../../core/render/sky';
-import { initSprites, type Sprites } from '../../core/render/sprites';
+import { initSprites, type Sprites, type ThingLists } from '../../core/render/sprites';
+import { spawnStaticThings } from '../../core/sim/mapThingSprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
@@ -85,6 +86,10 @@ let view: View = VIEWS.find((v) => v === params.get('view')) ?? 'automap';
 
 // --- The level being played, and what the automap is looking at ---
 let level: Level | null = null;
+/** Each sector's things, drawn in the 3D view (Lesson 30; real mobjs in Lesson 35). */
+let things: ThingLists | null = null;
+/** Why the map has no things, if spawning them failed: shown after the map name. */
+let thingsProblem = '';
 let mapName: string | null = null;
 let automap: AutomapView | null = null;
 
@@ -166,7 +171,7 @@ function render(): void {
   else if (view === '3d' && level && game.player) {
     fb.clear(STATUS_BAR_COLOR); // the renderer draws only the view window above it
     const options = { ...(walkLimit === null ? {} : { maxSubsectors: walkLimit }), visplanes: planesOn };
-    frameStats = renderer.renderFrame(level, viewFrom(level, game.player), fb, options);
+    frameStats = renderer.renderFrame(level, viewFrom(level, game.player), fb, options, things);
     // One overlay at a time in the status-bar rows: occlusion wins.
     if (clipOverlay) {
       const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
@@ -249,7 +254,7 @@ let wadStatus = 'loading…';
 /** The status line: the WAD, then the map, view and palette. */
 function showStatus(text = wadStatus): void {
   wadStatus = text;
-  const map = mapName ? ` · ${mapName}` : '';
+  const map = mapName ? ` · ${mapName}${thingsProblem}` : '';
   const colour = playpal ? `palette ${paletteNum}` : 'stand-in palette';
   status.textContent = `${engineBanner()} · ${text}${map} · view ${view} · ${colour}`;
 }
@@ -265,9 +270,19 @@ function loadMap(name: string): void {
     renderer.skytexture = textures ? skyTextureNum(textures, mapName) : -1;
     automap = createAutomapView(level, fb.width, fb.height);
     mapSelect.value = mapName;
+    // The map's things, as still pictures in their sectors; an unknown type
+    // (vanilla quits) is a note in the status line and an empty map.
+    try {
+      things = spawnStaticThings(level);
+      thingsProblem = '';
+    } catch (err) {
+      things = null;
+      thingsProblem = ` · ${err instanceof Error ? err.message : String(err)}`;
+    }
     showStatus();
   } catch (err) {
     level = null;
+    things = null;
     automap = null;
     mapName = null;
     showStatus(`${wadStatus} · ${name}: ${err instanceof Error ? err.message : String(err)}`);
@@ -328,12 +343,14 @@ function loadWallTextures(parsed: Wad): string {
 function loadSprites(parsed: Wad): string {
   try {
     sprites = initSprites(parsed, sprnames);
+    renderer.sprites = sprites; // the 3D view's things (Lesson 30)
     const frame = (params.get('frame') ?? 'A').toUpperCase().charCodeAt(0) - 'A'.charCodeAt(0);
     spriteNum = Math.max(0, sprnames.indexOf((params.get('sprite') ?? '').toUpperCase()));
     spriteFrame = frame >= 0 && frame < sprites.defs[spriteNum]!.frames.length ? frame : 0;
     return '';
   } catch (err) {
     sprites = null;
+    renderer.sprites = null; // no things drawn
     return ` · ${err instanceof Error ? err.message : String(err)}`;
   }
 }
@@ -358,6 +375,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
     const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadSprites(parsed);
     level = null;
+    things = null;
     automap = null;
     mapName = null;
     listMapsInSelector(wad.maps);

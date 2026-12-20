@@ -15,7 +15,10 @@ import { MAXVISPLANES, PLANE_EMPTY } from './planes';
 import { SKYFLATNAME, skyColumn, SKYTEXTUREMID, skyTextureNum } from './sky';
 import { Renderer } from './Renderer';
 import { loadTextures } from './textures';
+import { initSprites, MAXVISSPRITES } from './sprites';
 import { setupFrame } from './view';
+import { sprnames } from '../sim/info';
+import { spawnStaticThings } from '../sim/mapThingSprites';
 
 describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) => {
   const wad = Wad.fromBuffer(new Uint8Array(readFileSync(wadPath)).buffer);
@@ -30,7 +33,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
     const start = spawnPlayer(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
     const stats = renderer.renderFrame(level, view, new Framebuffer());
-    expect(stats).toEqual({ subsectors: 56, segs: 205, walls: 25, passes: 61, columns: 320, uppers: 501, lowers: 138, full: true, visplanes: 44 });
+    expect(stats).toEqual({ subsectors: 56, segs: 205, walls: 25, passes: 61, columns: 320, uppers: 501, lowers: 138, full: true, visplanes: 44, vissprites: 0 });
   });
 
   it('on every map, from the start at 8 facings: the screen fills, with no column painted twice', () => {
@@ -307,5 +310,48 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
       }
       expect(total).toBeGreaterThan(100000); // plenty of sky seen across the 256 views
     });
+  });
+});
+
+describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) => {
+  const wad = Wad.fromBuffer(new Uint8Array(readFileSync(wadPath)).buffer);
+  const textures = loadTextures(wad);
+  const colormaps = loadColormap(wad.getLump('COLORMAP'));
+  const renderer = new Renderer(undefined, textures, colormaps, loadFlats(wad));
+  renderer.sprites = initSprites(wad, sprnames);
+
+  it('MAP01 start: the things in the sectors the walk reaches are projected, and drawn over the scene', () => {
+    const level = loadLevel(wad, 'MAP01');
+    const things = spawnStaticThings(level);
+    const start = spawnPlayer(level);
+    const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
+    const without = new Framebuffer();
+    renderer.renderFrame(level, view, without);
+    const fb = new Framebuffer();
+    const stats = renderer.renderFrame(level, view, fb, {}, things);
+    expect(stats.vissprites).toBe(17);
+    // Each one changed some pixel in its columns.
+    for (const vis of renderer.vissprites.list) {
+      let changed = 0;
+      for (let x = vis.x1; x <= vis.x2; x++) for (let y = 0; y < 168; y++) if (fb.getPixel(x, y) !== without.getPixel(x, y)) changed++;
+      expect([vis.patch, changed > 0]).toEqual([vis.patch, true]);
+    }
+  });
+
+  it('on every map, from the start at 8 facings: every thing in view projects and draws without an error', () => {
+    let most = 0;
+    for (const map of listMaps(wad)) {
+      const level = loadLevel(wad, map);
+      const things = spawnStaticThings(level);
+      const s = spawnPlayer(level);
+      const z = pointInSubsector(level, s.x, s.y).sector.floorheight + VIEWHEIGHT;
+      for (let turn = 0; turn < 8; turn++) {
+        const { vissprites } = renderer.renderFrame(level, setupFrame({ ...s, angle: (turn * ANG45) >>> 0 }, z), new Framebuffer(), {}, things);
+        most = Math.max(most, vissprites);
+      }
+    }
+    // MAP30's start, turned 45°, projects 130: the cap drops 2. (Every skill's
+    // things are in the lists until Lesson 35 filters them.)
+    expect(most).toBe(MAXVISSPRITES);
   });
 });

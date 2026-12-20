@@ -1,0 +1,85 @@
+import { expect, test, type Page } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadLevel } from '../src/core/map/Level';
+import { FRACUNIT } from '../src/core/math/fixed';
+import { pointInSubsector } from '../src/core/render/bsp';
+import { STATUS_BAR_COLOR } from '../src/core/render/debugViews';
+import { loadFlats } from '../src/core/render/flats';
+import { Framebuffer } from '../src/core/render/Framebuffer';
+import { loadColormap } from '../src/core/render/palette';
+import { Renderer } from '../src/core/render/Renderer';
+import { skyTextureNum } from '../src/core/render/sky';
+import { initSprites } from '../src/core/render/sprites';
+import { loadTextures } from '../src/core/render/textures';
+import { setupFrame } from '../src/core/render/view';
+import { VIEWHEIGHT } from '../src/core/sim';
+import { sprnames } from '../src/core/sim/info';
+import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
+import { Wad } from '../src/core/wad/Wad';
+import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
+
+const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
+const hasFreedoom2 = existsSync(FREEDOOM2);
+
+/** Screenshots hide the overlays: their text depends on which WADs you have. */
+const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
+
+/** Where the player stands (whole map units) and faces (BAM), and how many things the frame draws. */
+interface Spot {
+  name: string;
+  at: { x: number; y: number; angle: number };
+  vissprites: number;
+}
+
+const SPOTS: Spot[] = [
+  // In the doorway of the big room, facing east: a floor lamp (full bright) up close, soldiers and imps beyond.
+  { name: 'room', at: { x: 560, y: 80, angle: 0 }, vissprites: 55 },
+  // Two barrels standing on the floor ahead, an imp on the left.
+  { name: 'barrels', at: { x: 780, y: 60, angle: 0 }, vissprites: 29 },
+  // The start: soldiers in the next room show through the wall (Lesson 31 hides them).
+  { name: 'start', at: { x: -192, y: -192, angle: 0 }, vissprites: 17 },
+];
+
+test.use({ viewport: { width: 1600, height: 1200 } });
+
+test.describe('things on MAP01', () => {
+  test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
+
+  const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
+  const renderer = wad
+    ? new Renderer(undefined, loadTextures(wad), loadColormap(wad.getLump('COLORMAP')), loadFlats(wad))
+    : null;
+  if (renderer?.textures) renderer.skytexture = skyTextureNum(renderer.textures, 'MAP01');
+  if (renderer && wad) renderer.sprites = initSprites(wad, sprnames);
+
+  /** The same view in Node: the frame the shell must show, and how many things it drew. */
+  function simulate(at: Spot['at']): { hash: number; vissprites: number } {
+    const level = loadLevel(wad!, 'MAP01');
+    const player = { x: at.x * FRACUNIT, y: at.y * FRACUNIT, angle: at.angle };
+    const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
+    const fb = new Framebuffer();
+    fb.clear(STATUS_BAR_COLOR);
+    const { vissprites } = renderer!.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    return { hash: fb.hash(), vissprites };
+  }
+
+  /** Opens the shell paused on the 3D view, standing at `at`. */
+  async function goTo(page: Page, at: Spot['at']): Promise<void> {
+    await page.goto('/?paused=1&view=3d');
+    await page.waitForFunction(() => window.__mcpDoom !== undefined);
+    await page.evaluate(() => window.__mcpDoom!.whenReady());
+    await page.evaluate((a) => window.__mcpDoom!.setPlayer(a.x, a.y, a.angle), at);
+  }
+
+  for (const spot of SPOTS) {
+    test(`${spot.name}: the shell draws the same things as core`, async ({ page }) => {
+      await goTo(page, spot.at);
+      const expected = simulate(spot.at);
+      expect(expected.vissprites).toBe(spot.vissprites);
+      expect(await page.evaluate(() => window.__mcpDoom!.frameStats()?.vissprites)).toBe(spot.vissprites);
+      expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
+      await page.locator('canvas').screenshot({ path: `docs/lessons/img/30-things-${spot.name}.png`, style: HIDE_OVERLAYS });
+    });
+  }
+});

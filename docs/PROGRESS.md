@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 30
+**Current lesson:** 31
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -39,7 +39,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 27 | Drawing flats with spans | done | lesson/27-drawing-flats-with-spans | 2026-12-19 | skipped |
 | 28 | The sky | done | lesson/28-the-sky | 2026-12-19 | skipped |
 | 29 | Sprite lumps, frames & rotations | done | lesson/29-sprite-lumps-frames-rotations | 2026-12-20 | skipped |
-| 30 | Projecting things into vissprites | todo | | | |
+| 30 | Projecting things into vissprites | done | lesson/30-projecting-things-into-vissprites | 2026-12-20 | skipped |
 | 31 | Clipping sprites & masked mid-textures | todo | | | |
 | 32 | Blockmap collision | todo | | | |
 | 33 | Wall sliding | todo | | | |
@@ -126,3 +126,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-19 · Lesson 28: quiz skipped; take it later with `/quiz 28`.
 - 2026-12-20 · Lesson 29: sprites are indexed (`core/render/sprites.ts`: `parseSpriteLumpName`, `initSprites(wad, names)` = `R_InitSprites`, `getSpriteFrame`, `pickRotation`, `FF_FRAMEMASK`). `sprnames` (138 names, verbatim from info.c) lives in `core/sim/info.ts`, where Lesson 36's `states`/`mobjinfo` will join it; the renderer takes the names as a parameter rather than importing sim. Sprite lump widths/offsets (`R_InitSpriteLumps`) are left for Lesson 30, their first reader. A broken set throws vanilla's I_Errors; a listed sprite with no lumps has 0 frames. V gains a `sprites` view (`?view=sprites&sprite=TROO&frame=A`; ← → sprite, ↑ ↓ frame); the debug hook gains `sprite()`/`setSprite(n, frame)`; `palette.spec`'s V cycle includes it. freedoom2: 1350 lumps, 628 frames, 147 rotating.
 - 2026-12-20 · Lesson 29: quiz skipped; take it later with `/quiz 29`.
+- 2026-12-20 · Lesson 30: things are drawn (`core/render/sprites.ts`: `Sprites.spritewidth`/`spriteoffset`/`spritetopoffset` = `R_InitSpriteLumps`, `projectSprite` = `R_ProjectSprite`, `VisSprites` (cap `MAXVISSPRITES` 128, drops the rest), `addSprites` = `R_AddSprites`, `sortVisSprites`, `drawVisSprite`/`drawMaskedColumn`, no wall clipping yet). `renderFrame(level, view, fb, options, things)` takes `ThingLists` (sector → things); `renderer.sprites` null or things null draws none, so earlier hashes are unchanged. `FrameStats` gains `vissprites`. TEMPORARY `core/sim/mapThingSprites.ts` (`SPAWN_SPRITES`, generated from info.c; `spawnStaticThings`): every map thing at every skill as its spawn frame, newest first per sector, angle snapped to 45°; Lessons 35–36 replace it. Not built: `MF_SHADOW` fuzz (spectres, partial invisibility; no lesson covers it yet), translation, `fixedcolormap`. The older 3D e2e specs render with things; `flats`/`sky`/`visplanes` specs no longer re-save Lessons 26–28's screenshots. Test file `sprites.vissprites.test.ts`. MAP01 start: 17 vissprites; MAP30 start turned 45° projects 130.
+- 2026-12-20 · Lesson 30: quiz skipped; take it later with `/quiz 30`.

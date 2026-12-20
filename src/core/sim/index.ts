@@ -6,10 +6,12 @@
  * player movement, collision, monster AI, damage, and sector specials (doors,
  * lifts, lights). Advances exactly one tic per call, driven only by ticcmds.
  *
- * Built in: Lessons 15, 29 (`sprnames`) and 32–47.
+ * Built in: Lessons 15, 29 (`sprnames`), 30 (a temporary stand-in that
+ * spawns map things as still pictures) and 32–47.
  */
 
 export { NUMSPRITES, sprnames } from './info';
+export { SPAWN_SPRITES, type SpawnSprite, spawnStaticThings } from './mapThingSprites';
 
 export {
   FRICTION,

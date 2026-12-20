@@ -18,7 +18,8 @@
  * (patches and composite textures, and the texture browser), 24 (textured
  * walls), 25 (lighting), 26 (visplanes, and their debug fill), 27 (flats
  * drawn as spans), 28 (the sky), 29 (sprite frames and rotations, and the
- * sprite browser) and 30–31.
+ * sprite browser), 30 (things projected into vissprites and drawn far to
+ * near) and 31.
  */
 
 export {
@@ -109,18 +110,31 @@ export {
   Visplanes,
 } from './planes';
 export {
+  addSprites,
+  drawMaskedColumn,
+  drawVisSprite,
   FF_FRAMEMASK,
+  FF_FULLBRIGHT,
   frameLetter,
   getSpriteFrame,
   initSprites,
   MAXSPRITEFRAMES,
+  MAXVISSPRITES,
+  MINZ,
   parseSpriteLumpName,
   pickRotation,
+  projectSprite,
+  sortVisSprites,
   type SpriteDef,
   type SpriteFrame,
+  type SpriteFrameContext,
   type SpriteInstall,
   type SpriteLumpName,
   Sprites,
+  type SpriteThing,
+  type ThingLists,
+  type VisSprite,
+  VisSprites,
 } from './sprites';
 export { ANGLETOSKYSHIFT, SKYFLATNAME, skyColumn, SKYTEXTUREMID, skyTextureName, skyTextureNum } from './sky';
 export { addLine, classifyLine, type ColumnSpan, type LineKind } from './segs';
