@@ -7,8 +7,7 @@ import { Random } from '../math/random';
 import { getSpriteFrame, initSprites } from '../render/sprites';
 import { listMaps } from '../wad/namespaces';
 import { Wad } from '../wad/Wad';
-import { sprnames } from './info';
-import { MAP_THING_INFO } from './mapThingInfo';
+import { sprnames, states } from './info';
 import { Mobj } from './Mobj';
 import { MF_NOSECTOR } from './mobjFlags';
 import { newWorld, spawnMapThings, type World } from './spawn';
@@ -21,9 +20,9 @@ describeIfWad('freedoom2.wad', 'spawning map things (freedoom2.wad)', (wadPath) 
     return world;
   };
 
-  it("every thing type's spawn picture exists in the WAD", () => {
+  it("every state's picture exists in the WAD", () => {
     const sprites = initSprites(wad, sprnames);
-    const missing = [...MAP_THING_INFO.values()].filter(({ sprite, frame }) => {
+    const missing = states.filter(({ sprite, frame }) => {
       try {
         getSpriteFrame(sprites, sprite, frame);
         return false;
@@ -31,7 +30,9 @@ describeIfWad('freedoom2.wad', 'spawning map things (freedoom2.wad)', (wadPath) 
         return true;
       }
     });
-    expect(missing.map((i) => i.name)).toEqual([]);
+    // VANILLA QUIRK: S_LIGHTDONE (a weapon state) names SHTG frame E, which no
+    // WAD has. It lasts 0 tics, so it's never on screen.
+    expect(missing.map((st) => st.name)).toEqual(['S_LIGHTDONE']);
   });
 
   it('every map spawns at every skill without an unknown thing type', () => {

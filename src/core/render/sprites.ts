@@ -23,8 +23,8 @@ export const MAXSPRITEFRAMES = 29;
 
 /**
  * The frame-number bits of a state's `frame`; the bit above them,
- * `FF_FULLBRIGHT` (0x8000), says "draw unlit" (p_pspr.h). Lesson 36's states
- * use it.
+ * `FF_FULLBRIGHT` (0x8000), says "draw unlit" (p_pspr.h). The states
+ * table (sim/info) sets it on glowing frames.
  */
 export const FF_FRAMEMASK = 0x7fff;
 

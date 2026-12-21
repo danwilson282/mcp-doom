@@ -18,6 +18,7 @@ import { skyColumn } from './sky';
 import { sk_medium } from '../game/skill';
 import type { Level } from '../map/Level';
 import { Random } from '../math/random';
+import { MT_PLAYER, mobjinfo } from '../sim/info';
 import { setThingPosition, unsetThingPosition } from '../sim/map';
 import { newWorld, spawnMobj } from '../sim/spawn';
 import { initSprites, type SpriteThing } from './sprites';
@@ -620,9 +621,12 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
    */
   const place = (lvl: Level, things: SpriteThing[]): Level => {
     const world = newWorld(lvl, sk_medium, new Random());
+    // Any type will do: the picture is set on the mobj, over its spawn state's.
+    const info = { ...mobjinfo[MT_PLAYER]!, radius: 20 * F, height: 24 * F, flags: 0 };
     for (const t of things) {
-      const info = { doomednum: -1, name: 'MT_TEST', sprite: t.sprite, frame: t.frame, radius: 20 * F, height: 24 * F, flags: 0 };
-      spawnMobj(world, t.x, t.y, t.z, info);
+      const mo = spawnMobj(world, t.x, t.y, t.z, info);
+      mo.sprite = t.sprite;
+      mo.frame = t.frame;
     }
     return lvl;
   };

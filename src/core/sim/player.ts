@@ -13,20 +13,16 @@ import { ANG90, angleAdd, FINEANGLES, FINEMASK, toFineIndex } from '../math/angl
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
+import { S_PLAY, S_PLAY_RUN1 } from './info';
 import { setThingPosition, unsetThingPosition } from './map';
 import type { Mobj } from './Mobj';
+import { setMobjState } from './mobjState';
 
 /** The player's radius (p_local.h): 16 map units. */
 export const PLAYERRADIUS = 16 * FRACUNIT;
 
 /** How far above the floor the player's eyes are (p_local.h): 41 map units. */
 export const VIEWHEIGHT = 41 * FRACUNIT;
-
-/**
- * How tall the player is: 56 map units. Vanilla's `mobjinfo[MT_PLAYER].height`
- * (info.c), as `MT_PLAYER_INFO` has it; the ported table replaces both in Lesson 36.
- */
-export const PLAYERHEIGHT = 56 * FRACUNIT;
 
 /** A player: our `player_t` (d_player.h), the parts built so far. Map values are 16.16 fixed. */
 export interface Player {
@@ -117,6 +113,8 @@ export function thrust(player: Player, angle: number, move: number): void {
  * Applies this tic's cmd (`player.cmd`) to the body: turn, then thrust
  * forward and sideways along the new facing, but only with the feet on the
  * ground: in the air you can turn but not steer. Our `P_MovePlayer` (p_user.c).
+ * Moving also switches a standing body to its run (`S_PLAY_RUN1`); it
+ * stops running when friction stops it (`xyMovement`).
  */
 export function movePlayer(player: Player): void {
   const { mo, cmd } = player;
@@ -126,6 +124,8 @@ export function movePlayer(player: Player): void {
   if (cmd.forwardmove && onground) thrust(player, mo.angle, cmd.forwardmove * MOVESCALE);
   // Strafing pushes 90° clockwise of the facing, so a positive sidemove is to the right.
   if (cmd.sidemove && onground) thrust(player, angleAdd(mo.angle, -ANG90), cmd.sidemove * MOVESCALE);
+  // A move key held while standing starts the body's run animation (even in the air).
+  if ((cmd.forwardmove || cmd.sidemove) && mo.state === S_PLAY) setMobjState(mo, S_PLAY_RUN1);
 }
 
 /** The most the view can bob (p_user.c): 16 map units, so the eyes swing ±8. */

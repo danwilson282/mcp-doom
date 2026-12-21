@@ -1,7 +1,7 @@
 // Map object flags: our slice of p_mobj.h's `mobjflag_t`, a bit set on every
-// thing that says how it behaves. Only the ones the map things' spawn table
-// uses (Lesson 35a) and the ones built so far are here; the rest arrive with
-// the behaviour that reads them.
+// thing that says how it behaves. Only the ones `mobjinfo` starts things with
+// and the ones built so far are here; the rest arrive with the
+// behaviour that reads them.
 
 /** Can be picked up (items, keys, power-ups): touching it calls the pickup code (Lesson 40). */
 export const MF_SPECIAL = 0x1;
@@ -23,8 +23,12 @@ export const MF_NOGRAVITY = 0x200;
 export const MF_DROPOFF = 0x400;
 /** Picks up the items it touches: the player (Lesson 40). */
 export const MF_PICKUP = 0x800;
+/** Passes through walls and things: the boss brain's spawn cubes (MT_SPAWNSHOT) fly through the scenery. */
+export const MF_NOCLIP = 0x1000;
 /** Flies: can move up and down on its own (cacodemons, lost souls, pain elementals). */
 export const MF_FLOAT = 0x4000;
+/** A projectile: explodes on whatever it hits instead of being blocked (Lesson 43). */
+export const MF_MISSILE = 0x10000;
 /** Drawn as a shimmering smudge: the spectre. */
 export const MF_SHADOW = 0x40000;
 /** Bullets raise sparks, not blood (the lost soul). */

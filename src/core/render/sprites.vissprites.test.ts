@@ -3,6 +3,9 @@ import { patchLump } from '../../../test/helpers/patchBuilder';
 import { buildWad } from '../../../test/helpers/wadBuilder';
 import { ANG45, ANG180 } from '../math/angle';
 import { FixedDiv, FRACUNIT } from '../math/fixed';
+import { infoForDoomednum, sprnames, stateNum } from '../sim/info';
+import { Mobj } from '../sim/Mobj';
+import { setMobjState } from '../sim/mobjState';
 import { Wad } from '../wad/Wad';
 import { IDENTITY_COLORMAP } from './drawColumn';
 import { Framebuffer } from './Framebuffer';
@@ -138,6 +141,29 @@ describe('projectSprite: a thing to screen columns and a scale (R_ProjectSprite)
     expect(project(thing(128, 0, { frame: FF_FULLBRIGHT }))!.colormap).toBe(0);
     const rows = initLightTables().scalelight;
     expect(projectSprite(tables, east, sprites, thing(128, 0), rows[0]!)!.colormap).toBe(rows[0]![20]);
+  });
+});
+
+describe("a mobj's picture comes from its state, full-bright bit and all", () => {
+  // Just the two pictures a barrel needs, under the real sprite numbers.
+  const barrelSprites = initSprites(
+    Wad.fromBuffer(
+      buildWad([
+        { name: 'S_START' },
+        ...['BAR1A0', 'BAR1B0', 'BEXPA0'].map((name) => ({ name, data: patchLump({ width: 16, height: 32, leftoffset: 8, topoffset: 32, columns: [] }) })),
+        { name: 'S_END' },
+      ]),
+    ),
+    sprnames,
+  );
+
+  it('a barrel is lit by its distance; once it explodes (S_BEXP, BEXP A | FF_FULLBRIGHT) it is drawn unlit', () => {
+    const barrel = new Mobj(infoForDoomednum(2035)!);
+    barrel.x = 128 * F;
+    const colormap = () => projectSprite(tables, east, barrelSprites, barrel, steps)!.colormap;
+    expect([barrel.frame & FF_FULLBRIGHT, colormap()]).toEqual([0, 20]);
+    setMobjState(barrel, stateNum('S_BEXP'));
+    expect([barrel.frame & FF_FULLBRIGHT, colormap()]).toEqual([FF_FULLBRIGHT, 0]);
   });
 });
 

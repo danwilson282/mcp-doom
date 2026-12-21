@@ -9,11 +9,29 @@
  * Built in: Lessons 15, 29 (`sprnames`), 30 (a temporary table of map
  * things' pictures), 32 (collision), 33 (sliding), 34 (heights), 35a (the
  * thinker list, mobjs, spawning and sector/blockmap links), 35b (the
- * player as a mobj, moved by the thinker list) and 36–47.
+ * player as a mobj, moved by the thinker list), 36 (the states and
+ * mobjinfo tables, the state machine) and 37–47.
  */
 
+export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
 export { blockLinesIterator } from './blockIter';
-export { NUMSPRITES, sprnames } from './info';
+export {
+  infoForDoomednum,
+  MT_PLAYER,
+  type MobjInfo,
+  mobjinfo,
+  mobjType,
+  NUMMOBJTYPES,
+  NUMSPRITES,
+  NUMSTATES,
+  S_NULL,
+  S_PLAY,
+  S_PLAY_RUN1,
+  type State,
+  stateNum,
+  states,
+  sprnames,
+} from './info';
 export {
   boxOnLineSide,
   checkPosition,
@@ -30,7 +48,6 @@ export {
   tryMove,
   unsetThingPosition,
 } from './map';
-export { MAP_THING_INFO, type MobjInfo, MT_PLAYER_INFO } from './mapThingInfo';
 export { Mobj } from './Mobj';
 export {
   MF_AMBUSH,
@@ -38,8 +55,10 @@ export {
   MF_COUNTKILL,
   MF_DROPOFF,
   MF_FLOAT,
+  MF_MISSILE,
   MF_NOBLOCKMAP,
   MF_NOBLOOD,
+  MF_NOCLIP,
   MF_NOGRAVITY,
   MF_NOSECTOR,
   MF_NOTDMATCH,
@@ -57,7 +76,6 @@ export {
   movePlayer,
   placePlayer,
   type Player,
-  PLAYERHEIGHT,
   PLAYERRADIUS,
   type PlayerState,
   playerState,
