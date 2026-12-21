@@ -15,7 +15,6 @@ import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -50,12 +49,12 @@ test.describe('occlusion with solid segs on MAP01', () => {
   function simulate(maxSubsectors?: number): { hash: number; stats: FrameStats } {
     const level = loadLevel(wad!, 'MAP01');
     const game = new Game();
-    game.loadLevel(level);
+    game.loadLevel(level); // spawns the player and the map's things (Lesson 35a)
     const player = game.player!;
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    const stats = renderer.renderFrame(level, view, fb, maxSubsectors === undefined ? {} : { maxSubsectors }, spawnStaticThings(level));
+    const stats = renderer.renderFrame(level, view, fb, maxSubsectors === undefined ? {} : { maxSubsectors });
     const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
     drawClipOverlay(fb, renderer.tables.viewheight, stats, totals, renderer.solidsegs, maxSubsectors);
     return { hash: fb.hash(), stats };

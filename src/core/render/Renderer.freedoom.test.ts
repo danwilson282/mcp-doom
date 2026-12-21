@@ -19,7 +19,11 @@ import { MAXDRAWSEGS, MAXSHORT } from './drawsegs';
 import { initSprites, MAXVISSPRITES } from './sprites';
 import { setupFrame } from './view';
 import { sprnames } from '../sim/info';
-import { spawnStaticThings } from '../sim/mapThingSprites';
+import { sk_medium } from '../game/skill';
+import type { Level } from '../map/Level';
+import { MTF_EASY, MTF_HARD, MTF_NORMAL } from '../map/loadThings';
+import { Random } from '../math/random';
+import { newWorld, spawnMapThings } from '../sim/spawn';
 
 describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) => {
   const wad = Wad.fromBuffer(new Uint8Array(readFileSync(wadPath)).buffer);
@@ -314,6 +318,23 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
   });
 });
 
+/**
+ * Every map thing, whatever its skill and multiplayer bits, spawned into
+ * `level`'s sector lists: what Lessons 30–31 drew (their pins were taken
+ * before skill filtering). Changes `level.things`, so use a fresh level.
+ */
+function spawnEverything(level: Level): Level {
+  for (const mt of level.things) mt.options |= MTF_EASY | MTF_NORMAL | MTF_HARD;
+  spawnMapThings(newWorld(level, sk_medium, new Random(), true));
+  return level;
+}
+
+/** The map things for Hurt me plenty, single player: what the shell shows by default. */
+function spawnSkill3(level: Level): Level {
+  spawnMapThings(newWorld(level, sk_medium, new Random()));
+  return level;
+}
+
 describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) => {
   const wad = Wad.fromBuffer(new Uint8Array(readFileSync(wadPath)).buffer);
   const textures = loadTextures(wad);
@@ -322,14 +343,14 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
   renderer.sprites = initSprites(wad, sprnames);
 
   it('MAP01 start: 17 things projected; the walls in front hide 13 of them completely, the other 4 show', () => {
-    const level = loadLevel(wad, 'MAP01');
-    const things = spawnStaticThings(level);
+    const bare = loadLevel(wad, 'MAP01');
+    const level = spawnEverything(loadLevel(wad, 'MAP01'));
     const start = spawnPlayer(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
     const without = new Framebuffer();
-    renderer.renderFrame(level, view, without);
+    renderer.renderFrame(bare, view, without);
     const fb = new Framebuffer();
-    const stats = renderer.renderFrame(level, view, fb, {}, things);
+    const stats = renderer.renderFrame(level, view, fb);
     expect(stats.vissprites).toBe(17);
     // Lesson 30 drew all 17 over the scene. Most are soldiers and bonuses in
     // rooms the walk reached through an opening, behind the wall beside it.
@@ -348,12 +369,11 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
     let masked = 0;
     for (const map of listMaps(wad)) {
       renderer.skytexture = skyTextureNum(textures, map);
-      const level = loadLevel(wad, map);
-      const things = spawnStaticThings(level);
+      const level = spawnEverything(loadLevel(wad, map));
       const s = spawnPlayer(level);
       const z = pointInSubsector(level, s.x, s.y).sector.floorheight + VIEWHEIGHT;
       for (let turn = 0; turn < 8; turn++) {
-        const stats = renderer.renderFrame(level, setupFrame({ ...s, angle: (turn * ANG45) >>> 0 }, z), new Framebuffer(), {}, things);
+        const stats = renderer.renderFrame(level, setupFrame({ ...s, angle: (turn * ANG45) >>> 0 }, z), new Framebuffer());
         most = Math.max(most, stats.vissprites);
         mostDrawsegs = Math.max(mostDrawsegs, stats.drawsegs);
         masked += stats.maskedsegs;
@@ -363,8 +383,8 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
         }
       }
     }
-    // MAP30's start, turned 45°, projects 130: the cap drops 2. (Every skill's
-    // things are in the lists until Lesson 35 filters them.)
+    // MAP30's start, turned 45°, projects 130: the cap drops 2. (With every
+    // skill's things spawned, as Lesson 30 had them.)
     expect(most).toBe(MAXVISSPRITES);
     // No start view comes near vanilla's 256 drawsegs (the busiest uses
     // 164), and 87 masked drawsegs are seen across the 256 views.
@@ -373,14 +393,14 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
     expect(masked).toBe(87);
   });
 
-  /** MAP01 from (x, y) map units facing `angle`, with its things and sky. */
-  function map01(x: number, y: number, angle: number) {
-    const level = loadLevel(wad, 'MAP01');
+  /** MAP01 from (x, y) map units facing `angle`, with its things (`spawn`) and sky. */
+  function map01(x: number, y: number, angle: number, spawn = spawnEverything) {
+    const level = spawn(loadLevel(wad, 'MAP01'));
     renderer.skytexture = skyTextureNum(textures, 'MAP01');
     const player = { x: x * FRACUNIT, y: y * FRACUNIT, angle };
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
-    const stats = renderer.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    const stats = renderer.renderFrame(level, view, fb);
     return { fb, stats };
   }
 
@@ -388,6 +408,12 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
     const { fb, stats } = map01(780, 60, 0);
     expect([stats.vissprites, stats.drawsegs]).toEqual([29, 113]);
     expect(fb.hash()).toBe(3543659972); // docs/lessons/img/31-sprites-barrels.png
+  });
+
+  it('Lesson 35a: at Hurt me plenty, by the barrels, the things for the other skills are gone', () => {
+    const everything = map01(780, 60, 0).stats.vissprites;
+    const { stats } = map01(780, 60, 0, spawnSkill3);
+    expect([everything, stats.vissprites]).toEqual([29, 23]);
   });
 
   it('MAP01 facing the railing (1088, 800, north): 3 see-through drawsegs, drawn among the sprites; pinned', () => {

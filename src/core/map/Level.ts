@@ -5,6 +5,7 @@ import { type Blockmap, loadBlockmap } from './loadBlockmap';
 import { loadGeometry } from './loadGeometry';
 import { loadReject, type Reject } from './loadReject';
 import { loadThings } from './loadThings';
+import type { Mobj } from '../sim/Mobj';
 import type { MapGeometry, MapThing, Node, Seg, Subsector } from './types';
 
 /**
@@ -21,6 +22,13 @@ export interface Level extends MapGeometry {
   things: MapThing[];
   /** Which lines are near a point: a 128-unit grid of line lists. */
   blockmap: Blockmap;
+  /**
+   * Which map objects are near a point: for each blockmap block (same
+   * order as `blockmap.blocklists`), the first mobj whose centre is in it,
+   * each linking to the next through `bnext`; null for none. Our
+   * `blocklinks` (p_setup.c). Kept by `setThingPosition`.
+   */
+  blocklinks: (Mobj | null)[];
   /** Which sector pairs can never see each other. */
   reject: Reject;
   /**
@@ -33,7 +41,7 @@ export interface Level extends MapGeometry {
 
 /**
  * Loads a map by name. Our `P_SetupLevel` (p_setup.c), the parts built so
- * far: spawning things comes in Lesson 35.
+ * far: spawning things is `spawnMapThings` (sim/spawn.ts).
  *
  * Every loader runs after the ones it points into: segs need lines and
  * sides, subsectors need segs, nodes need the subsector count, the
@@ -49,5 +57,6 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const things = loadThings(wad.lumpData(lumps.THINGS));
   const blockmap = loadBlockmap(wad.lumpData(lumps.BLOCKMAP), geometry.lines.length);
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
-  return { ...geometry, segs, subsectors, nodes, things, blockmap, reject, validcount: 0 };
+  const blocklinks = new Array<Mobj | null>(blockmap.bmapwidth * blockmap.bmapheight).fill(null);
+  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0 };
 }

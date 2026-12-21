@@ -8,6 +8,9 @@ import { type Level, loadLevel } from '../map/Level';
 import { ANG90 } from '../math/angle';
 import { toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
+import { MTF_EASY, MTF_HARD } from '../map/loadThings';
+import { Thinker } from '../sim/thinkers';
+import { sk_easy, sk_hard, sk_medium } from './skill';
 import { BT_ATTACK, emptyTicCmd, type TicCmd } from './ticcmd';
 
 describe('Game', () => {
@@ -119,5 +122,61 @@ describe('Game with a level', () => {
       bob: 0,
     });
     expect(a.player!.x).toBeGreaterThanOrEqual(toFixed(16)); // the box stays inside x = 0
+  });
+});
+
+describe('Game: the map things and the thinker list (Lesson 35a)', () => {
+  /**
+   * The two-room map (which has a zombieman on hard only) with a barrel on
+   * every skill, an imp on hard only, and a health bonus on easy only.
+   */
+  const withThings = (): Level =>
+    loadLevel(
+      Wad.fromBuffer(
+        buildWad(
+          mapLumps('MAP01', {
+            ...TWO_ROOM_MAP,
+            things: [
+              ...TWO_ROOM_MAP.things,
+              { x: 32, y: 32, type: 2035 },
+              { x: 192, y: 64, type: 3001, options: MTF_HARD },
+              { x: 96, y: 96, type: 2014, options: MTF_EASY },
+            ],
+          }),
+        ),
+      ),
+      'MAP01',
+    );
+
+  it('spawns the map things for its skill (default Hurt me plenty) into a fresh world', () => {
+    const game = new Game();
+    expect(game.skill).toBe(sk_medium);
+    expect(game.world).toBeNull();
+    game.loadLevel(withThings());
+    expect(game.world!.thinkers.size).toBe(1); // the barrel
+    for (const [skill, count, kills, items] of [
+      [sk_easy, 2, 0, 1],
+      [sk_hard, 3, 2, 0],
+    ] as const) {
+      game.skill = skill;
+      game.loadLevel(withThings());
+      expect([game.world!.thinkers.size, game.world!.totalkills, game.world!.totalitems]).toEqual([count, kills, items]);
+    }
+  });
+
+  it('runs every thinker once a tic, after the player, and not before a level is loaded', () => {
+    const game = new Game();
+    const order: string[] = [];
+    game.tick(emptyTicCmd());
+    game.loadLevel(twoRooms());
+    game.world!.thinkers.add(
+      new (class extends Thinker {
+        override think(): void {
+          order.push(`thinker sees player y=${game.player!.y}`);
+        }
+      })(),
+    );
+    game.tick({ ...emptyTicCmd(), forwardmove: 25 });
+    expect(order).toEqual([`thinker sees player y=${toFixed(64) + 51199}`]); // the player moved first (P_Ticker)
   });
 });

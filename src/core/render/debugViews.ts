@@ -6,7 +6,7 @@
 import { FixedMul, FRACBITS } from '../math/fixed';
 import type { Vertex } from '../map/types';
 import type { ClipRanges } from './clipRanges';
-import { drawDebugText, GLYPH_WIDTH } from './debugText';
+import { drawDebugText, GLYPH_WIDTH, textWidth } from './debugText';
 import { type Framebuffer, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
 import { COLORMAP_COUNT, type Colormaps, NUMCOLORMAPS } from './palette';
 import { MAXVISPLANES, PLANE_EMPTY, type Visplanes } from './planes';
@@ -459,4 +459,55 @@ export function drawPlaneOverlay(fb: Framebuffer, viewheight: number, stats: Fra
   for (let i = 0; i < MAXVISPLANES; i++) slot(i, i < n ? planeColor(i) : o.empty);
   slot(MAXVISPLANES, o.limit);
   for (let i = MAXVISPLANES; i < n; i++) slot(i + 1, o.overflow); // fillRect clips at the screen's edge
+}
+
+/**
+ * Where the map-things overlay draws (Lesson 35a): a row per count, a
+ * column per skill, and the thinker count on the right.
+ */
+export const MOBJ_OVERLAY = {
+  rowsY: [170, 177, 184, 191],
+  /** The left edge of skill 1's column; each is `columnWidth` wide. */
+  columnX: 30,
+  columnWidth: 24,
+  /** Where the thinker count goes. */
+  thinkersX: 160,
+  text: WHITE,
+  /** The skill being played. */
+  current: 160,
+} as const;
+
+/**
+ * Our debug view of the map's things, over the status-bar rows: for each
+ * of the five skills, how many mobjs, monsters (kills) and items the map
+ * spawns, with the current skill's column highlighted, and how many
+ * thinkers are running now. `counts` is indexed by skill (0–4).
+ */
+export function drawMobjOverlay(
+  fb: Framebuffer,
+  viewheight: number,
+  skill: number,
+  counts: readonly { readonly mobjs: number; readonly kills: number; readonly items: number }[],
+  thinkers: number,
+): void {
+  const o = MOBJ_OVERLAY;
+  fb.fillRect(0, viewheight, fb.width, fb.height - viewheight, STATUS_BAR_COLOR);
+  const rows: [string, (n: number) => string][] = [
+    ['SKILL', (n) => String(n + 1)],
+    ['MOBJS', (n) => String(counts[n]?.mobjs ?? '-')],
+    ['KILLS', (n) => String(counts[n]?.kills ?? '-')],
+    ['ITEMS', (n) => String(counts[n]?.items ?? '-')],
+  ];
+  rows.forEach(([label, cell], row) => {
+    const y = o.rowsY[row]!;
+    drawDebugText(fb, 2, y, label, o.text);
+    for (let n = 0; n < 5; n++) {
+      // Right-aligned in its column, a 4-pixel gap before the next.
+      const text = cell(n);
+      const x = o.columnX + (n + 1) * o.columnWidth - 4 - textWidth(text);
+      drawDebugText(fb, x, y, text, n === skill ? o.current : o.text);
+    }
+  });
+  drawDebugText(fb, o.thinkersX, o.rowsY[0]!, `THINKERS ${thinkers}`, o.text);
+  drawDebugText(fb, o.thinkersX, o.rowsY[1]!, 'K: NEXT SKILL', o.text);
 }

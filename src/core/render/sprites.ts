@@ -262,7 +262,7 @@ export const MINZ = FRACUNIT * 4;
  * What the renderer reads from a thing: the fields of `mobj_t` that
  * `R_ProjectSprite` uses. Positions fixed, `angle` BAM; `sprite` is a number
  * into the names list, `frame` a frame number with maybe `FF_FULLBRIGHT`.
- * Lesson 35's mobjs will have all of these.
+ * The playsim's mobjs (sim/Mobj.ts) have all of these.
  */
 export interface SpriteThing {
   readonly x: number;
@@ -545,7 +545,10 @@ export function drawVisSprite(
 }
 
 /**
- * Each sector's things, as vanilla's `sector->thinglist`: what
- * `addSprites` projects when the walk reaches the sector.
+ * The things in a sector's thing list, first to last: what `addSprites`
+ * projects when the walk reaches the sector. Vanilla's `R_AddSprites` loop,
+ * `for (thing = sec->thinglist; thing; thing = thing->snext)`.
  */
-export type ThingLists = ReadonlyMap<Sector, readonly SpriteThing[]>;
+export function* sectorThings(sector: Pick<Sector, 'thinglist'>): Generator<SpriteThing> {
+  for (let thing = sector.thinglist; thing; thing = thing.snext) yield thing;
+}

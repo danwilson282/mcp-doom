@@ -16,8 +16,8 @@ import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
+import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
@@ -60,7 +60,7 @@ test.describe('the sky on MAP01', () => {
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    renderer!.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    renderer!.renderFrame(withMapThings(level), view, fb);
     return fb;
   }
 

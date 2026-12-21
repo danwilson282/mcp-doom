@@ -52,6 +52,7 @@ export function loadSectors(lump: Uint8Array<ArrayBuffer>): Sector[] {
     lightlevel: r.i16(),
     special: r.i16(),
     tag: r.i16(),
+    thinglist: null,
   }));
 }
 

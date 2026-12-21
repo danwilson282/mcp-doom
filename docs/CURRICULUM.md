@@ -438,14 +438,24 @@ Every lesson below uses these fields:
 
 ## Phase 10: Things that think
 
-### Lesson 35: Thinkers & mobjs
+### Lesson 35a: Thinkers & map things as mobjs
 - **Goal:** A thinker list that runs every tic, and map things spawned as real `Mobj`s.
-- **Concepts:** The thinker list (a linked list of objects with a `think()`), which works like a list of reducers run every tic; `mobj_t` (position, momentum, flags, sector links, blockmap links); spawning from THINGS with skill and multiplayer flag filtering; linking into sector thing lists and blockmap (`P_SetThingPosition`); converting the player to a mobj.
-- **You'll build:** `src/core/sim/thinkers.ts` (`ThinkerList`: add, remove via deferred unlink, run), `src/core/sim/Mobj.ts` and `src/core/sim/spawn.ts` (`spawnMapThing`, `spawnMobj`, `setThingPosition`, `unsetThingPosition`).
+- **Concepts:** The thinker list (a linked list of objects with a `think()`), which works like a list of reducers run every tic; `mobj_t` (position, momentum, flags, sector links, blockmap links); spawning from THINGS with skill and multiplayer flag filtering; linking into sector thing lists and blockmap (`P_SetThingPosition`).
+- **You'll build:** `src/core/sim/thinkers.ts` (`ThinkerList`: add, remove via deferred unlink, run), `src/core/sim/Mobj.ts` and `src/core/sim/spawn.ts` (`spawnMapThing`, `spawnMobj`, `setThingPosition`, `unsetThingPosition`). The temporary Lesson 30 spawn table grows each type's radius, height and flags (still a sliver of `mobjinfo` until Lesson 36). The renderer draws from `sector.thinglist`.
 - **Tests:** Thinker add, remove and iterate safety (removal during iteration); skill filtering; blockmap and sector linking; thing counts per skill on a real map.
 - **Observable outcome:** 📸 Every map thing exists as a mobj and is drawn from sector thing lists; a debug overlay shows the mobj count per skill; screenshot.
-- **Done when:** All map things exist as mobjs, the renderer draws them via sector lists, and the player is a mobj.
-- **Original refs:** `p_tick.c` (`P_RunThinkers`, `P_AddThinker`, `P_RemoveThinker`), `p_mobj.c` (`P_SpawnMobj`, `P_SpawnMapThing`), `p_maputl.c` (`P_SetThingPosition`).
+- **Done when:** All map things exist as mobjs and the renderer draws them via sector lists.
+- **Original refs:** `p_tick.c` (`P_RunThinkers`, `P_AddThinker`, `P_RemoveThinker`), `p_mobj.c` (`P_SpawnMobj`, `P_SpawnMapThing`), `p_maputl.c` (`P_SetThingPosition`, `P_UnsetThingPosition`).
+- **Size:** M
+
+### Lesson 35b: The player becomes a mobj
+- **Goal:** The player is a map object like any other, moved by the mobj thinker.
+- **Concepts:** `player_t` (the eyes, the cmd) vs the player's `mobj_t` (the body); `P_SpawnPlayer` from the player start; `P_Ticker`'s order (players think, then the thinker list); `P_MobjThinker` running `P_XYMovement`/`P_ZMovement` for every mobj; `P_TryMove` relinking a moved thing (`P_UnsetThingPosition`/`P_SetThingPosition`); blocked non-players stop dead.
+- **You'll build:** `Player` split into `player_t` + `mo`; `xyMovement` moves to `mobjMove.ts` and works on any `Mobj`; `tryMove` relinks; the mobj thinker moves things.
+- **Tests:** The player's mobj is in the thinker list and its sector's thing list; moving into another sector or block relinks it; a pushed non-player stops at a wall instead of sliding; the old player movement pins still hold.
+- **Observable outcome:** Walking the player through MAP01 behaves exactly as before (same e2e pins), and a debug view shows the player's mobj moving between sector lists.
+- **Done when:** The player is a mobj, moved by the thinker list, with every Lesson 15–34 pin unchanged.
+- **Original refs:** `p_mobj.c` (`P_SpawnPlayer`, `P_MobjThinker`, `P_XYMovement`), `p_tick.c` (`P_Ticker`), `p_map.c` (`P_TryMove`), `p_user.c` (`P_PlayerThink`).
 - **Size:** M
 
 ### Lesson 36: The state machine: states & mobjinfo

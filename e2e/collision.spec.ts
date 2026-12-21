@@ -15,8 +15,8 @@ import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import type { Player } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
+import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
@@ -64,7 +64,7 @@ test.describe('blockmap collision on MAP01', () => {
     const view = setupFrame(player, player.viewz);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    renderer!.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    renderer!.renderFrame(withMapThings(level), view, fb);
     return fb.hash();
   }
 

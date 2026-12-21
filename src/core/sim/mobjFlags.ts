@@ -1,6 +1,35 @@
 // Map object flags: our slice of p_mobj.h's `mobjflag_t`, a bit set on every
-// thing that says how it behaves. Only the ones built so far are here; the
-// rest arrive with map objects (Lessons 35–36).
+// thing that says how it behaves. Only the ones the map things' spawn table
+// uses (Lesson 35a) and the ones built so far are here; the rest arrive with
+// the behaviour that reads them.
 
+/** Can be picked up (items, keys, power-ups): touching it calls the pickup code (Lesson 40). */
+export const MF_SPECIAL = 0x1;
+/** Blocks other things (monsters, pillars, barrels, lamps). */
+export const MF_SOLID = 0x2;
+/** Can be hurt (monsters, barrels). */
+export const MF_SHOOTABLE = 0x4;
+/** Not linked into a sector's thing list, so never drawn (teleport destinations). */
+export const MF_NOSECTOR = 0x8;
+/** Not linked into the blockmap, so nothing bumps into it (pools of blood, teleport destinations). */
+export const MF_NOBLOCKMAP = 0x10;
+/** A deaf monster: it waits until it sees you, ignoring noise. Set from the map thing's MTF_AMBUSH. */
+export const MF_AMBUSH = 0x20;
+/** Spawns hanging from the ceiling instead of standing on the floor. */
+export const MF_SPAWNCEILING = 0x100;
+/** Gravity doesn't pull it down (hanging things, flying monsters). */
+export const MF_NOGRAVITY = 0x200;
 /** May step off ledges taller than 24 units. The player has it; monsters don't, so they stay on their side of a cliff. */
 export const MF_DROPOFF = 0x400;
+/** Flies: can move up and down on its own (cacodemons, lost souls, pain elementals). */
+export const MF_FLOAT = 0x4000;
+/** Drawn as a shimmering smudge: the spectre. */
+export const MF_SHADOW = 0x40000;
+/** Bullets raise sparks, not blood (the lost soul). */
+export const MF_NOBLOOD = 0x80000;
+/** Counts towards the level's kill percentage. */
+export const MF_COUNTKILL = 0x400000;
+/** Counts towards the level's item percentage. */
+export const MF_COUNTITEM = 0x800000;
+/** Not spawned in deathmatch (keys). */
+export const MF_NOTDMATCH = 0x2000000;

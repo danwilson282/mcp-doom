@@ -1,10 +1,11 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
-import { Game, TicCmdBuilder } from '../../core/game';
+import { Game, type Skill, SKILLS, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
 import {
   drawClipOverlay,
+  drawMobjOverlay,
   drawPlaneOverlay,
   drawColormapGrid,
   drawPaletteSwatch,
@@ -18,12 +19,11 @@ import { Framebuffer } from '../../core/render/Framebuffer';
 import { type Colormaps, loadColormap, loadPlaypal, NUMPALETTES, type Playpal } from '../../core/render/palette';
 import { type FrameStats, Renderer } from '../../core/render/Renderer';
 import { skyTextureNum } from '../../core/render/sky';
-import { initSprites, type Sprites, type ThingLists } from '../../core/render/sprites';
-import { spawnStaticThings } from '../../core/sim/mapThingSprites';
+import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { placePlayer, type Player, sprnames } from '../../core/sim';
+import { countMapThings, type MapThingCounts, placePlayer, type Player, sprnames } from '../../core/sim';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
   type AutomapControls,
@@ -77,19 +77,21 @@ function setPalette(n: number): void {
   present(); // the framebuffer is untouched: only what its indices mean has changed
 }
 
-// --- The game: time, the level and the player (core's g_game) ---
-const game = new Game();
-
 // --- What's on screen: the automap, or one of the debug views ---
 const params = new URLSearchParams(location.search);
+
+// --- The game: time, the level, the player and the map's things (core's g_game) ---
+const game = new Game();
+// ?skill=1–5 picks the skill (default 3, Hurt me plenty); K steps through them.
+game.skill = SKILLS[Number(params.get('skill')) - 1] ?? game.skill;
 let view: View = VIEWS.find((v) => v === params.get('view')) ?? 'automap';
 
 // --- The level being played, and what the automap is looking at ---
 let level: Level | null = null;
-/** Each sector's things, drawn in the 3D view (Lesson 30; real mobjs in Lesson 35). */
-let things: ThingLists | null = null;
-/** Why the map has no things, if spawning them failed: shown after the map name. */
+/** Why the map is missing things, if spawning them failed: shown after the map name. */
 let thingsProblem = '';
+/** What the map spawns at each skill, for the map-things overlay (indexed by skill). */
+let skillCounts: MapThingCounts[] = [];
 let mapName: string | null = null;
 let automap: AutomapView | null = null;
 
@@ -104,6 +106,24 @@ let frameStats: FrameStats | null = null;
 
 // --- The 3D view's visplane debugging (Lesson 26): L fills each floor and ceiling in its own colour ---
 let planesOn = params.get('planes') === '1';
+
+// --- The 3D view's map-things overlay (Lesson 35a): N shows the counts per skill, K changes skill ---
+let mobjOverlay = params.get('mobjs') === '1';
+
+function setMobjOverlay(on: boolean): void {
+  mobjOverlay = on;
+  render();
+}
+
+/**
+ * Plays at `skill` from now on and reloads the map, so its things are
+ * spawned again for it. (Vanilla only changes skill with a new game.)
+ */
+function setSkill(skill: number): void {
+  game.skill = SKILLS[((skill % SKILLS.length) + SKILLS.length) % SKILLS.length]!;
+  if (mapName) loadMap(mapName);
+  showStatus();
+}
 
 // --- The wall textures (R_InitTextures), and which one the texture browser shows (Lesson 23) ---
 let textures: Textures | null = null;
@@ -171,12 +191,13 @@ function render(): void {
   else if (view === '3d' && level && game.player) {
     fb.clear(STATUS_BAR_COLOR); // the renderer draws only the view window above it
     const options = { ...(walkLimit === null ? {} : { maxSubsectors: walkLimit }), visplanes: planesOn };
-    frameStats = renderer.renderFrame(level, viewFrom(game.player), fb, options, things);
-    // One overlay at a time in the status-bar rows: occlusion wins.
+    frameStats = renderer.renderFrame(level, viewFrom(game.player), fb, options);
+    // One overlay at a time in the status-bar rows: occlusion wins, then visplanes.
     if (clipOverlay) {
       const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
       drawClipOverlay(fb, viewTables.viewheight, frameStats, totals, renderer.solidsegs, walkLimit ?? undefined);
     } else if (planesOn) drawPlaneOverlay(fb, viewTables.viewheight, frameStats);
+    else if (mobjOverlay) drawMobjOverlay(fb, viewTables.viewheight, game.skill, skillCounts, game.world?.thinkers.size ?? 0);
   }
   else if (view === '3d') fb.clear(0); // no map loaded
   else if (view === 'textures' && textures) drawTextureBrowser(fb, textures, textureNum);
@@ -210,13 +231,14 @@ function setWalkLimit(n: number | null): void {
  * The 3D view's debug keys: C toggles the occlusion overlay; - stops the
  * walk one subsector sooner (and shows the overlay, which explains the
  * black); = one later, back to the whole walk once that fills the screen;
- * L toggles the visplane fill and count. Returns true if the key was one
- * of them.
+ * L toggles the visplane fill and count; N the map-things overlay.
+ * Returns true if the key was one of them.
  */
 function occlusionKeyDown(code: string): boolean {
   if (view !== '3d') return false;
   if (code === 'KeyC') setClipOverlay(!clipOverlay);
   else if (code === 'KeyL') setPlanes(!planesOn);
+  else if (code === 'KeyN') setMobjOverlay(!mobjOverlay);
   else if (code === 'Minus') {
     clipOverlay = true;
     setWalkLimit((walkLimit ?? frameStats?.subsectors ?? 0) - 1);
@@ -256,7 +278,7 @@ function showStatus(text = wadStatus): void {
   wadStatus = text;
   const map = mapName ? ` · ${mapName}${thingsProblem}` : '';
   const colour = playpal ? `palette ${paletteNum}` : 'stand-in palette';
-  status.textContent = `${engineBanner()} · ${text}${map} · view ${view} · ${colour}`;
+  status.textContent = `${engineBanner()} · ${text}${map} · skill ${game.skill + 1} · view ${view} · ${colour}`;
 }
 
 /** Loads a map (our P_SetupLevel) and starts the automap on it (AM_LevelInit). */
@@ -264,25 +286,25 @@ function loadMap(name: string): void {
   if (!parsedWad) return;
   try {
     level = loadLevel(parsedWad, name);
-    game.loadLevel(level); // spawns the player
     mapName = name.toUpperCase();
+    // Spawns the player, then the map's things for the skill. An unknown
+    // thing type (vanilla quits) is a note in the status line, and the
+    // things after it are missing.
+    try {
+      game.loadLevel(level);
+      thingsProblem = '';
+    } catch (err) {
+      if (!game.player) throw err; // no player start: the map can't be played
+      thingsProblem = ` · ${err instanceof Error ? err.message : String(err)}`;
+    }
+    skillCounts = thingsProblem ? [] : SKILLS.map((skill) => countMapThings(level!.things, skill));
     // G_DoLoadLevel: the map's sky (Lesson 28); -1 (none) if the WAD lacks it.
     renderer.skytexture = textures ? skyTextureNum(textures, mapName) : -1;
     automap = createAutomapView(level, fb.width, fb.height);
     mapSelect.value = mapName;
-    // The map's things, as still pictures in their sectors; an unknown type
-    // (vanilla quits) is a note in the status line and an empty map.
-    try {
-      things = spawnStaticThings(level);
-      thingsProblem = '';
-    } catch (err) {
-      things = null;
-      thingsProblem = ` · ${err instanceof Error ? err.message : String(err)}`;
-    }
     showStatus();
   } catch (err) {
     level = null;
-    things = null;
     automap = null;
     mapName = null;
     showStatus(`${wadStatus} · ${name}: ${err instanceof Error ? err.message : String(err)}`);
@@ -375,7 +397,6 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
     const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadSprites(parsed);
     level = null;
-    things = null;
     automap = null;
     mapName = null;
     listMapsInSelector(wad.maps);
@@ -508,10 +529,10 @@ function automapKeyDown(code: string): boolean {
 }
 
 // Game keys are recorded as held, for the next tic's TicCmd; the automap
-// gets first pick, then (in the 3D view) the debug keys C - = L, then (in
+// gets first pick, then (in the 3D view) the debug keys C - = L N, then (in
 // the texture and sprite browsers) the arrows. V cycles
 // the views; [ and ] step through the 14 palettes (the screen-flash
-// effects); P pauses.
+// effects); K steps to the next skill (reloading the map); P pauses.
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
   if (
@@ -526,6 +547,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === ']') setPalette(paletteNum + 1);
   else if (e.key === '[') setPalette(paletteNum - 1);
   else if (e.key === 'p' || e.key === 'P') togglePause();
+  else if (e.key === 'k' || e.key === 'K') setSkill(game.skill + 1);
 });
 window.addEventListener('keyup', (e) => {
   automapKeys.delete(e.code);
@@ -587,6 +609,12 @@ installDebugHook({
   setClipOverlay,
   setWalkLimit,
   setPlanes,
+  world: () =>
+    game.world
+      ? { skill: game.skill, thinkers: game.world.thinkers.size, totalkills: game.world.totalkills, totalitems: game.world.totalitems }
+      : null,
+  setSkill,
+  setMobjOverlay,
   frameStats: () => (frameStats ? { ...frameStats } : null),
   texture: () =>
     textures ? { index: textureNum, name: textures.textures[textureNum]!.name, count: textures.textures.length } : null,

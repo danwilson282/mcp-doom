@@ -93,6 +93,7 @@ const sector = (floor: number, ceiling: number): Sector => ({
   lightlevel: 160,
   special: 0,
   tag: 0,
+  thinglist: null,
 });
 
 describe('lineOpening (P_LineOpening)', () => {

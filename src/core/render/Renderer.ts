@@ -28,7 +28,7 @@ import { MaskedPass } from './masked';
 import type { Colormaps } from './palette';
 import { drawPlanes, PlaneMapper, type SegPlanes, type Sky, Visplanes } from './planes';
 import { SKYFLATNAME } from './sky';
-import { addSprites, type SpriteFrameContext, type Sprites, type ThingLists, VisSprites } from './sprites';
+import { addSprites, sectorThings, type SpriteFrameContext, type Sprites, VisSprites } from './sprites';
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
 import type { Textures } from './textures';
@@ -185,15 +185,14 @@ export class Renderer {
    * `fb`, and leaves the rest (the status bar's) alone. Our
    * `R_RenderPlayerView` (r_main.c).
    *
-   * `things` is each sector's things (vanilla's `sector->thinglist`),
-   * drawn with `sprites`; null, or no sprites, draws none.
+   * Each sector's things (`sector.thinglist`, kept by the playsim) are
+   * drawn with `sprites`; no sprites draws none.
    */
   renderFrame(
     level: Pick<Level, 'nodes' | 'subsectors' | 'segs' | 'sectors'>,
     view: ViewSetup,
     fb: Framebuffer,
     options: FrameOptions = {},
-    things: ThingLists | null = null,
   ): FrameStats {
     const { viewwidth, viewheight } = this.tables;
     const { maxSubsectors = Infinity, extralight = 0, visplanes = false } = options;
@@ -223,7 +222,7 @@ export class Renderer {
     this.drawsegs.clear(); // R_ClearDrawSegs
     const { sprites } = this;
     const spriteFrame: SpriteFrameContext | null =
-      sprites && things ? { tables: this.tables, view, sprites, lights: this.lights, extralight } : null;
+      sprites ? { tables: this.tables, view, sprites, lights: this.lights, extralight } : null;
     // The subsector's floor and ceiling, which its walls mark into.
     const planes: SegPlanes = { visplanes: this.visplanes, floorplane: null, ceilingplane: null };
 
@@ -247,7 +246,7 @@ export class Renderer {
             ? this.visplanes.findPlane(sector.ceilingheight, sector.ceilingpic, sector.lightlevel)
             : null;
         // R_AddSprites: the sector's things, the first time the walk gets here.
-        if (spriteFrame) addSprites(this.vissprites, spriteFrame, sector, things!.get(sector) ?? []);
+        if (spriteFrame) addSprites(this.vissprites, spriteFrame, sector, sectorThings(sector));
         for (let i = sub.firstline; i < sub.firstline + sub.numlines; i++) {
           stats.segs++;
           const seg = level.segs[i]!;

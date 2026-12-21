@@ -15,15 +15,12 @@ import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { placePlayer, type Player } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
+import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
-
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
 
 /**
  * The top of the staircase east of the MAP01 start room, facing east down
@@ -83,7 +80,7 @@ test.describe('steps, falls and the view bob on MAP01', () => {
     const level = loadLevel(wad!, 'MAP01');
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    renderer!.renderFrame(level, setupFrame(player, player.viewz), fb, {}, spawnStaticThings(level));
+    renderer!.renderFrame(withMapThings(level), setupFrame(player, player.viewz), fb);
     return fb.hash();
   }
 
@@ -118,7 +115,7 @@ test.describe('steps, falls and the view bob on MAP01', () => {
 
     await openAtTop(page);
     expect(await page.evaluate(() => window.__mcpDoom!.player()!.viewz)).toBe(41 * FRACUNIT);
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/34-top-of-stairs.png', style: HIDE_OVERLAYS });
+    // (Lesson 34's screenshots aren't re-saved: since Lesson 35a the things are skill 3's only.)
 
     // Drive the keyboard, one tic at a time, reading the player after each.
     const seen: Player[] = [];
@@ -133,7 +130,6 @@ test.describe('steps, falls and the view bob on MAP01', () => {
       seen.push((await page.evaluate(() => window.__mcpDoom!.player()))!);
       if (tic + 1 === BOTTOM_TIC) {
         expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(frameHash(expected[tic]!));
-        await page.locator('canvas').screenshot({ path: 'docs/lessons/img/34-bottom-looking-up.png', style: HIDE_OVERLAYS });
       }
     }
     for (const code of held) await page.keyboard.up(code);

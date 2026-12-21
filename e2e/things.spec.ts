@@ -15,8 +15,8 @@ import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
+import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
@@ -29,13 +29,15 @@ interface Spot {
   vissprites: number;
 }
 
+// Counts are at skill 3 (Hurt me plenty), single player, since Lesson 35a;
+// Lesson 30 had every skill's things (55, 29, 17).
 const SPOTS: Spot[] = [
   // In the doorway of the big room, facing east: a floor lamp (full bright) up close, soldiers and imps beyond.
-  { name: 'room', at: { x: 560, y: 80, angle: 0 }, vissprites: 55 },
+  { name: 'room', at: { x: 560, y: 80, angle: 0 }, vissprites: 39 },
   // Two barrels standing on the floor ahead, an imp on the left.
-  { name: 'barrels', at: { x: 780, y: 60, angle: 0 }, vissprites: 29 },
+  { name: 'barrels', at: { x: 780, y: 60, angle: 0 }, vissprites: 23 },
   // The start: soldiers in the next room (from Lesson 31, hidden by the wall in front).
-  { name: 'start', at: { x: -192, y: -192, angle: 0 }, vissprites: 17 },
+  { name: 'start', at: { x: -192, y: -192, angle: 0 }, vissprites: 6 },
 ];
 
 test.use({ viewport: { width: 1600, height: 1200 } });
@@ -57,7 +59,7 @@ test.describe('things on MAP01', () => {
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    const { vissprites } = renderer!.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    const { vissprites } = renderer!.renderFrame(withMapThings(level), view, fb);
     return { hash: fb.hash(), vissprites };
   }
 

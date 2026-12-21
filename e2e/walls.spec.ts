@@ -15,7 +15,6 @@ import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -50,7 +49,7 @@ test.describe('the first walls on MAP01', () => {
   function simulate(turnTics: number): number {
     const level = loadLevel(wad!, 'MAP01');
     const game = new Game();
-    game.loadLevel(level);
+    game.loadLevel(level); // spawns the player and the map's things (Lesson 35a)
     const builder = new TicCmdBuilder();
     const keys = { ...noKeys(), turnLeft: true };
     for (let i = 0; i < turnTics; i++) game.tick(builder.build(keys));
@@ -58,7 +57,7 @@ test.describe('the first walls on MAP01', () => {
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    renderer.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    renderer.renderFrame(level, view, fb);
     return fb.hash();
   }
 
