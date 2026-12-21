@@ -13,7 +13,6 @@ import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -63,7 +62,7 @@ test.describe('wall heights in perspective on MAP01', () => {
   function simulate(script: Step[]): number {
     const level = loadLevel(wad!, 'MAP01');
     const game = new Game();
-    game.loadLevel(level);
+    game.loadLevel(level); // spawns the player and the map's things (Lesson 35a)
     const builder = new TicCmdBuilder();
     for (const step of script) {
       const keys = noKeys();
@@ -74,7 +73,7 @@ test.describe('wall heights in perspective on MAP01', () => {
     const view = setupFrame(player, player.viewz);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    renderer.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    renderer.renderFrame(level, view, fb);
     return fb.hash();
   }
 

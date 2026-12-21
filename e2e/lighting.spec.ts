@@ -16,8 +16,8 @@ import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
+import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
@@ -69,7 +69,7 @@ test.describe('lit walls on MAP01', () => {
     const r = new Renderer(renderer.tables, renderer.textures, lit ? renderer.colormaps : null, renderer.flats);
     r.skytexture = renderer.skytexture;
     r.sprites = renderer.sprites;
-    r.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    r.renderFrame(withMapThings(level), view, fb);
     return fb.hash();
   }
 

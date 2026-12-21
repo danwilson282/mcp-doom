@@ -22,7 +22,9 @@ import {
   describeSprite,
   describeTexture,
   drawClipOverlay,
+  drawMobjOverlay,
   drawPlaneOverlay,
+  MOBJ_OVERLAY,
   drawSpriteBrowser,
   drawTextureBrowser,
   PLANE_OVERLAY,
@@ -263,6 +265,54 @@ describe('drawPlaneOverlay: the visplane count against the vanilla limit', () =>
     let text = 0;
     for (let y = viewheight; y < PLANE_OVERLAY.gaugeY; y++) for (let x = 0; x < 320; x++) if (fb.getPixel(x, y) === PLANE_OVERLAY.text) text++;
     expect(text).toBeGreaterThan(50);
+  });
+});
+
+describe('drawMobjOverlay: the map things spawned, and per skill', () => {
+  const viewheight = 168;
+  // MAP01's counts (mobjs, kills, items) at skills 1–5.
+  const counts = [
+    { mobjs: 115, kills: 11, items: 32 },
+    { mobjs: 115, kills: 11, items: 32 },
+    { mobjs: 121, kills: 18, items: 32 },
+    { mobjs: 128, kills: 28, items: 32 },
+    { mobjs: 128, kills: 28, items: 32 },
+  ];
+  function draw(skill: number): Framebuffer {
+    const fb = new Framebuffer();
+    fb.clear(1);
+    drawMobjOverlay(fb, viewheight, skill, counts, 121);
+    return fb;
+  }
+  /** Pixels of `color` in skill column n (0–4), over the overlay's rows. */
+  const inColumn = (fb: Framebuffer, n: number, color: number): number => {
+    const { columnX, columnWidth } = MOBJ_OVERLAY;
+    let found = 0;
+    for (let y = viewheight; y < 200; y++) {
+      for (let x = columnX + n * columnWidth; x < columnX + (n + 1) * columnWidth; x++) if (fb.getPixel(x, y) === color) found++;
+    }
+    return found;
+  };
+
+  it('draws only in the status-bar rows', () => {
+    const fb = draw(2);
+    for (let y = 0; y < viewheight; y++) for (let x = 0; x < 320; x++) expect(fb.getPixel(x, y)).toBe(1);
+  });
+
+  it("the current skill's column is in the highlight colour, the others in the text colour", () => {
+    for (const skill of [0, 2, 4]) {
+      const fb = draw(skill);
+      for (let n = 0; n < 5; n++) {
+        const [hi, text] = [inColumn(fb, n, MOBJ_OVERLAY.current), inColumn(fb, n, MOBJ_OVERLAY.text)];
+        expect([n, hi > 0, text > 0]).toEqual([n, n === skill, n !== skill]);
+      }
+    }
+  });
+
+  it('different counts draw differently', () => {
+    const fb = new Framebuffer();
+    drawMobjOverlay(fb, viewheight, 2, counts, 120);
+    expect(fb.hash()).not.toBe(draw(2).hash());
   });
 });
 

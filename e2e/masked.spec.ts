@@ -15,15 +15,12 @@ import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
-import { spawnStaticThings } from '../src/core/sim/mapThingSprites';
 import { Wad } from '../src/core/wad/Wad';
+import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
-
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
 
 /** Where the player stands (whole map units) and faces (BAM), and how many things and see-through walls the frame draws. */
 interface Spot {
@@ -35,15 +32,17 @@ interface Spot {
 
 const ANG90 = 0x40000000;
 
+// Counts are at skill 3 (Hurt me plenty), single player, since Lesson 35a;
+// Lesson 31 had every skill's things (29, 55, 17, 31).
 const SPOTS: Spot[] = [
   // Barrels ahead; the soldier behind the pillar is hidden, and those behind the barrier show from the waist up.
-  { name: 'sprites-barrels', at: { x: 780, y: 60, angle: 0 }, vissprites: 29, maskedsegs: 0 },
+  { name: 'sprites-barrels', at: { x: 780, y: 60, angle: 0 }, vissprites: 23, maskedsegs: 0 },
   // The big room's doorway: the wall on the right no longer shows the things beyond it.
-  { name: 'sprites-room', at: { x: 560, y: 80, angle: 0 }, vissprites: 55, maskedsegs: 0 },
-  // The start: 13 of the 17 things are behind walls; a soldier's legs show at the edge of the far opening.
-  { name: 'sprites-start', at: { x: -192, y: -192, angle: 0 }, vissprites: 17, maskedsegs: 0 },
+  { name: 'sprites-room', at: { x: 560, y: 80, angle: 0 }, vissprites: 39, maskedsegs: 0 },
+  // The start: Lesson 31 projected 17 things, 13 behind walls; at skill 3 (Lesson 35a) 6 are spawned in view.
+  { name: 'sprites-start', at: { x: -192, y: -192, angle: 0 }, vissprites: 6, maskedsegs: 0 },
   // Facing north at the railing round the courtyard: the room and a zombie seen between its bars.
-  { name: 'masked-railing', at: { x: 1088, y: 800, angle: ANG90 }, vissprites: 31, maskedsegs: 3 },
+  { name: 'masked-railing', at: { x: 1088, y: 800, angle: ANG90 }, vissprites: 23, maskedsegs: 3 },
 ];
 
 test.use({ viewport: { width: 1600, height: 1200 } });
@@ -65,7 +64,7 @@ test.describe('sprite clipping and masked mid-textures on MAP01', () => {
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    const { vissprites, maskedsegs } = renderer!.renderFrame(level, view, fb, {}, spawnStaticThings(level));
+    const { vissprites, maskedsegs } = renderer!.renderFrame(withMapThings(level), view, fb);
     return { hash: fb.hash(), vissprites, maskedsegs };
   }
 
@@ -85,7 +84,9 @@ test.describe('sprite clipping and masked mid-textures on MAP01', () => {
       const stats = await page.evaluate(() => window.__mcpDoom!.frameStats());
       expect([stats?.vissprites, stats?.maskedsegs]).toEqual([spot.vissprites, spot.maskedsegs]);
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
-      await page.locator('canvas').screenshot({ path: `docs/lessons/img/31-${spot.name}.png`, style: HIDE_OVERLAYS });
+      // Lesson 31's screenshots (docs/lessons/img/31-*.png) show every skill's
+      // things; since Lesson 35a the shell spawns skill 3's only, so they're
+      // no longer re-saved.
     });
   }
 });

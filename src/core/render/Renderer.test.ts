@@ -15,7 +15,11 @@ import { Renderer, wallColor } from './Renderer';
 import { FLATSIZE, loadFlats } from './flats';
 import { loadTextures } from './textures';
 import { skyColumn } from './sky';
-import { initSprites, type SpriteThing, type ThingLists } from './sprites';
+import { sk_medium } from '../game/skill';
+import type { Level } from '../map/Level';
+import { Random } from '../math/random';
+import { newWorld, setThingPosition, spawnMobj, unsetThingPosition } from '../sim/spawn';
+import { initSprites, type SpriteThing } from './sprites';
 import { setupFrame } from './view';
 
 /** A w × h patch spec in one colour: one post per column. */
@@ -609,21 +613,33 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
   const NEAR = 0;
   const FARR = 1;
   const at = (x: number, y: number, sprite: number, z = 0): SpriteThing => ({ x: x * F, y: y * F, z: z * F, angle: 0, sprite, frame: 0 });
+  /**
+   * Spawns each of `things` into `lvl` as a mobj (so into the thing list of
+   * the sector it stands in, newest first), with its own sprite and z.
+   */
+  const place = (lvl: Level, things: SpriteThing[]): Level => {
+    const world = newWorld(lvl, sk_medium, new Random());
+    for (const t of things) {
+      const info = { doomednum: -1, name: 'MT_TEST', sprite: t.sprite, frame: t.frame, radius: 20 * F, height: 24 * F, flags: 0 };
+      spawnMobj(world, t.x, t.y, t.z, info);
+    }
+    return lvl;
+  };
+  /** The two-room map, loaded fresh (so with empty thing lists), with these things in it. */
+  const twoRooms = (things: SpriteThing[]): Level => place(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01'), things);
   /** In the west room, eyes 41 up, looking east through the window into the east room. */
   const view = setupFrame({ x: toFixed(8), y: toFixed(64), angle: 0 }, toFixed(41));
   const renderer = new Renderer();
   renderer.sprites = sprites;
-  const west = level.sectors[0]!;
-  const east = level.sectors[1]!;
-  const frame = (things: ThingLists | null, options = {}) => {
+  const frame = (things: SpriteThing[], options = {}) => {
     const fb = new Framebuffer();
-    const stats = renderer.renderFrame(level, view, fb, options, things);
+    const stats = renderer.renderFrame(twoRooms(things), view, fb, options);
     return { fb, stats };
   };
 
   it('a thing ahead is drawn standing on its floor, centred, at its scale', () => {
     // 96 ahead: scale 1.667. The top is 17 below the eye, the feet 41.
-    const { fb, stats } = frame(new Map([[west, [at(104, 64, NEAR)]]]));
+    const { fb, stats } = frame([at(104, 64, NEAR)]);
     expect(stats.vissprites).toBe(1);
     expect(columnRuns(fb, 160, 168).find(([c]) => c === 200)).toEqual([200, 113, 152]);
     const row = Array.from({ length: 320 }, (_, x) => fb.getPixel(x, 130));
@@ -631,21 +647,18 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
   });
 
   it("each sector's things are found when the walk reaches it, and only then", () => {
-    const things = new Map([
-      [west, [at(104, 64, NEAR)]],
-      [east, [at(224, 64, FARR, 24)]],
-    ]);
+    const things = [at(104, 64, NEAR), at(224, 64, FARR, 24)]; // one in each room
     expect(frame(things).stats.vissprites).toBe(2);
     expect(frame(things, { maxSubsectors: 1 }).stats.vissprites).toBe(1); // the walk stops in the west room
   });
 
   it('nearer things are drawn over farther ones, whatever order they were found in', () => {
-    // Both in the west room, the far one listed first and then the near one, and the other way round.
+    // Both in the west room, the far one spawned first and then the near one, and the other way round.
     for (const list of [
       [at(120, 64, FARR), at(104, 64, NEAR)],
       [at(104, 64, NEAR), at(120, 64, FARR)],
     ]) {
-      const { fb } = frame(new Map([[west, list]]));
+      const { fb } = frame(list);
       expect(fb.getPixel(160, 130)).toBe(200);
       expect(fb.getPixel(160, 110)).toBe(100); // the far one is taller on screen than the near one here
     }
@@ -653,9 +666,9 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
 
   it('Lesson 31: through the window, a thing is drawn whole; under a low lintel, only the rows below it', () => {
     // FARR on the east floor (24), 216 ahead: scale 0.74, rows 79–96.
-    const things = (lvl: typeof level) => new Map([[lvl.sectors[1]!, [at(224, 64, FARR, 24)]]]);
+    const things = [at(224, 64, FARR, 24)];
     const rowsOf = (fb: Framebuffer) => columnRuns(fb, 160, 168).filter(([c]) => c === 100);
-    expect(rowsOf(frame(things(level)).fb)).toEqual([[100, 79, 96]]);
+    expect(rowsOf(frame(things).fb)).toEqual([[100, 79, 96]]);
     // The east ceiling at 36, below the eye, and an upper texture on our
     // side: the lintel hangs down to row 90 at the window, and the
     // drawseg's top silhouette hides everything of the thing above that.
@@ -664,26 +677,39 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
       sidedefs: [...TWO_ROOM_MAP.sidedefs.slice(0, 7), { sector: 0, top: 'STARTAN3', bottom: 'STEP1' }],
       sectors: [TWO_ROOM_MAP.sectors[0]!, { floor: 24, ceiling: 36 }],
     };
-    const low = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', lintel))), 'MAP01');
+    const low = place(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', lintel))), 'MAP01'), things);
     const fb = new Framebuffer();
-    const stats = renderer.renderFrame(low, view, fb, {}, things(low));
+    const stats = renderer.renderFrame(low, view, fb);
     expect(stats.vissprites).toBe(1);
     expect(rowsOf(fb)).toEqual([[100, 91, 96]]);
     // VANILLA QUIRK: without the upper texture there's no lintel: the
     // window stays open up to our ceiling and the thing shows whole.
-    const missing = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...lintel, sidedefs: TWO_ROOM_MAP.sidedefs }))), 'MAP01');
+    const missing = place(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...lintel, sidedefs: TWO_ROOM_MAP.sidedefs }))), 'MAP01'), things);
     const seeThrough = new Framebuffer();
-    renderer.renderFrame(missing, view, seeThrough, {}, things(missing));
+    renderer.renderFrame(missing, view, seeThrough);
     expect(rowsOf(seeThrough)).toEqual([[100, 79, 96]]);
   });
 
   it('with no sprites or no things the frame is unchanged', () => {
     const plain = new Framebuffer();
     new Renderer().renderFrame(level, view, plain);
-    expect(frame(null).fb.hash()).toBe(plain.hash());
-    expect(frame(new Map()).stats.vissprites).toBe(0);
+    expect(frame([]).fb.hash()).toBe(plain.hash());
+    expect(frame([]).stats.vissprites).toBe(0);
     const noSprites = new Framebuffer();
-    new Renderer().renderFrame(level, view, noSprites, {}, new Map([[west, [at(104, 64, NEAR)]]]));
+    new Renderer().renderFrame(twoRooms([at(104, 64, NEAR)]), view, noSprites);
     expect(noSprites.hash()).toBe(plain.hash());
+  });
+
+  it("draws what is in each sector's thinglist now: a thing unlinked is gone, relinked elsewhere it is back", () => {
+    const lvl = twoRooms([at(104, 64, NEAR)]);
+    const mo = lvl.sectors[0]!.thinglist!;
+    const draw = () => renderer.renderFrame(lvl, view, new Framebuffer()).vissprites;
+    expect(draw()).toBe(1);
+    unsetThingPosition(lvl, mo);
+    expect(draw()).toBe(0);
+    mo.x = 224 * F;
+    setThingPosition(lvl, mo);
+    expect(lvl.sectors[1]!.thinglist).toBe(mo);
+    expect(draw()).toBe(1);
   });
 });

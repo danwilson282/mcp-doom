@@ -151,6 +151,7 @@ describe('pointInSubsector: walking the tree', () => {
     lightlevel: 160,
     special: 0,
     tag,
+    thinglist: null,
   });
   const node = (x: number, y: number, dx: number, dy: number, right: number, left: number): Node => ({
     x: toFixed(x),

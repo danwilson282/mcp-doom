@@ -83,6 +83,12 @@ export interface McpDoomDebugHook {
   setWalkLimit(n: number | null): void;
   /** Turn the 3D view's visplane fill and count on or off, and redraw (like L). */
   setPlanes(on: boolean): void;
+  /** The level's spawned world: skill (0–4), live thinkers and the kill and item totals, or null with no level. */
+  world(): WorldSummary | null;
+  /** Play at skill n (0–4) and reload the current map, like K (which steps to the next). */
+  setSkill(n: number): void;
+  /** Turn the 3D view's map-things overlay (counts per skill) on or off, and redraw (like N). */
+  setMobjOverlay(on: boolean): void;
   /** What the last 3D frame did, or null if none has been drawn. */
   frameStats(): FrameStats | null;
   /** The texture the browser shows, or null if the WAD has no textures. */
@@ -93,6 +99,14 @@ export interface McpDoomDebugHook {
   sprite(): SpriteShown | null;
   /** Show frame `frame` of sprite n in the browser (both wrapping, like ← → and ↑ ↓), and redraw. */
   setSprite(n: number, frame: number): void;
+}
+
+/** What `Game.loadLevel` spawned (Lesson 35a). */
+export interface WorldSummary {
+  skill: number;
+  thinkers: number;
+  totalkills: number;
+  totalitems: number;
 }
 
 /** The sprite browser's place: frame `frame` of `numframes`, of sprite number `index` of `count`. */

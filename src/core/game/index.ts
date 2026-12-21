@@ -8,10 +8,11 @@
  * playback. This is the `step(ticcmd) → observation` boundary that the
  * platforms (and the future MCP server) call.
  *
- * Built in: Lessons 14, 48 and 57.
+ * Built in: Lessons 14, 35a (skill levels), 48 and 57.
  */
 
 export { Game, TICRATE } from './Game';
+export { sk_baby, sk_easy, sk_hard, sk_medium, sk_nightmare, type Skill, SKILLS } from './skill';
 export { BT_ATTACK, BT_USE, emptyTicCmd, type TicCmd } from './ticcmd';
 export {
   ANGLETURN,

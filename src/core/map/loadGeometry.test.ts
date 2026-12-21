@@ -52,6 +52,7 @@ describe('loadSectors (P_LoadSectors)', () => {
         lightlevel: 255,
         special: 7,
         tag: 3,
+        thinglist: null,
       },
       {
         floorheight: 0,
@@ -61,6 +62,7 @@ describe('loadSectors (P_LoadSectors)', () => {
         lightlevel: 96,
         special: 0,
         tag: 0,
+        thinglist: null,
       },
     ]);
   });
@@ -248,6 +250,7 @@ describe('loadGeometry (the start of P_SetupLevel)', () => {
       lightlevel: 192,
       special: 0,
       tag: 0,
+      thinglist: null,
     });
     for (const [i, line] of map.lines.entries()) {
       expect(line.sidenum).toEqual([i, -1]);

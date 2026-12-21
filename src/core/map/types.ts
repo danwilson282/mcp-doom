@@ -1,4 +1,6 @@
 import type { BBox } from '../math/bbox';
+// Type only: like r_defs.h, the level's structures point at the playsim's map objects.
+import type { Mobj } from '../sim/Mobj';
 
 /**
  * The in-memory level geometry. Our r_defs.h (vertex_t, sector_t, side_t,
@@ -36,6 +38,12 @@ export interface Sector {
   special: number;
   /** Links the sector to linedefs with the same tag (doors, lifts). */
   tag: number;
+  /**
+   * The first of the map objects standing in this sector (by their centre),
+   * each linking to the next through `snext`; null for none. Kept by
+   * `setThingPosition`, read by the renderer.
+   */
+  thinglist: Mobj | null;
 }
 
 /** One face of a line, the side you see from one sector (`side_t`). */

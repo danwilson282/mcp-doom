@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 35
+**Current lesson:** 35b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -44,7 +44,8 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 32 | Blockmap collision | done | lesson/32-blockmap-collision | 2026-12-20 | skipped |
 | 33 | Wall sliding | done | lesson/33-wall-sliding | 2026-12-20 | skipped |
 | 34 | Heights: steps, drops, gravity & view bob | done | lesson/34-heights-steps-drops-gravity-view-bob | 2026-12-20 | skipped |
-| 35 | Thinkers & mobjs | todo | | | |
+| 35a | Thinkers & map things as mobjs | done | lesson/35a-thinkers-map-things-as-mobjs | 2026-12-21 | skipped |
+| 35b | The player becomes a mobj | todo | | | |
 | 36 | The state machine: states & mobjinfo | todo | | | |
 | 37 | Using lines & doors | todo | | | |
 | 38 | Lifts, floors, crushers, switches & walk-over triggers | todo | | | |
@@ -136,3 +137,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-20 · Lesson 33: quiz skipped; take it later with `/quiz 33`.
 - 2026-12-20 · Lesson 34: heights (`core/sim/map.ts`: `Mover` gains `z`/`height`/`floorz`/`ceilingz`/`flags`, `tryMove`'s four height rules, `MAXSTEP` (our name for vanilla's inline `24*FRACUNIT`), `PTR_SlideTraverse`'s opening checks; `core/sim/mobjFlags.ts`: `MF_DROPOFF` only; `core/sim/mobjMove.ts`: `zMovement` = `P_ZMovement`, `GRAVITY`; `core/sim/player.ts`: `PLAYERHEIGHT` (stands in for `mobjinfo[MT_PLAYER].height` until Lesson 36), `placePlayer`, `calcHeight` = `P_CalcHeight`, `MAXBOB`, thrust and friction only on the ground, `playerThink(level, player, cmd, leveltime)`). `Game.leveltime` resets per level. The shell draws from `player.viewz`; `setPlayer` goes through `placePlayer`. `automap.ts` takes a `MapPlayer` (x, y, angle). `viewz` is set at spawn so a frame can be drawn before the first tic (vanilla leaves it to `P_CalcHeight`). Not built: `MF_NOGRAVITY`/`FLOAT`/`NOCLIP`/`TELEPORT`, the "oof" sound, `PST_LIVE`. `collision`/`slide`/`perspective` specs draw their Node frame from `player.viewz`; `bsp.spec` no longer re-saves `16-subsector-walked.png`, `slide.spec` no longer re-saves Lesson 33's. New `e2e/heights.spec.ts`, `player.freedoom.test.ts` (MAP01 stairs pin). A one-off sweep of MAP01's two-sided lines: every crossing Lesson 33 allowed and 34 refuses is a closed door, a 48 step or a 64 platform.
 - 2026-12-20 · Lesson 34: quiz skipped; take it later with `/quiz 34`.
+- 2026-12-21 · Lesson 35 split into 35a (thinkers, mobjs, spawning map things, sector/blockmap links, renderer from sector lists) and 35b (the player becomes a mobj, moved by the thinker list; `tryMove` relinks). Converting the player rewrites most of the player tests, so it gets its own lesson.
+- 2026-12-21 · Lesson 35a: map things are mobjs (`core/sim/thinkers.ts`: `Thinker`, `ThinkerList` with deferred removal; `core/sim/Mobj.ts`; `core/sim/spawn.ts`: `World` (vanilla's play globals, one per level), `newWorld`, `setThingPosition`/`unsetThingPosition`, `spawnMobj` (rolls `P_Random` for `lastlook`), `spawnMapThing`/`spawnMapThings` with skill, multiplayer and deathmatch filtering, `countMapThings`). `Sector.thinglist` and `Level.blocklinks` are type-only links from `core/map` to `Mobj`. `game/skill.ts` (`sk_baby`…`sk_nightmare`, `SKILLS`); `Game` gains `skill` (default 3), one `rng`, `world`; `tick` runs the thinkers after the player. TEMPORARY `mapThingSprites.ts` → `mapThingInfo.ts` (`MAP_THING_INFO`: name, spawn picture, radius, height, flags for all 118 placeable types; `mobjFlags.ts` gains 14 flags); Lesson 36 replaces it, and must add the spawn state's `1 + P_Random() % tics`. `renderFrame` lost its `things` parameter and walks `sector.thinglist` (`sectorThings`); `ThingLists` is gone. Shell: `?skill=1–5`, **K** next skill (reloads the map), **N** / `?mobjs=1` per-skill counts overlay (`drawMobjOverlay`); hook gains `world()`, `setSkill`, `setMobjOverlay`. `test/helpers/spawnThings.ts#withMapThings` for Node-side e2e frames. `Renderer.freedoom.test.ts` spawns every skill's things to keep Lessons 30–31's hashes (unchanged); `things`/`masked` e2e pins move to skill 3 (start 17 → 6); `masked`/`heights` specs no longer re-save Lessons 31/34's screenshots. New `e2e/mobjs.spec.ts`. MAP01: 115/115/121/128/128 mobjs per skill.
+- 2026-12-21 · Lesson 35a: quiz skipped; take it later with `/quiz 35a`.
