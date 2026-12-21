@@ -11,11 +11,11 @@ import { emptyTicCmd } from '../game/ticcmd';
 import { FRACUNIT } from '../math/fixed';
 import { Random, rndtable } from '../math/random';
 import { Wad } from '../wad/Wad';
-import { MAP_THING_INFO, type MobjInfo, MT_PLAYER_INFO } from './mapThingInfo';
+import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, sprnames, stateNum } from './info';
 import { Mobj } from './Mobj';
 import { setThingPosition, unsetThingPosition } from './map';
 import { MF_AMBUSH, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
-import { PLAYERHEIGHT, PLAYERRADIUS, VIEWHEIGHT } from './player';
+import { PLAYERRADIUS, VIEWHEIGHT } from './player';
 import {
   countMapThings,
   newWorld,
@@ -28,7 +28,7 @@ import {
 } from './spawn';
 
 const F = FRACUNIT;
-const BARREL = MAP_THING_INFO.get(2035)!;
+const BARREL = infoForDoomednum(2035)!;
 
 /** The two-room fixture (west room floor 0, east room floor 24, ceilings 128) with these things. */
 const levelWith = (things: MapThingSpec[] = []): Level =>
@@ -142,16 +142,11 @@ const thing = (type: number, x = 64, y = 64, extra: Partial<MapThing> = {}): Map
 });
 
 describe('spawnMobj (P_SpawnMobj)', () => {
-  it("copies the type's body and look, files it, and stands it on the floor of the sector it is in", () => {
+  it("copies the type's body, starts it in its spawn state, files it, and stands it on the floor of the sector it is in", () => {
     const world = worldWith();
     const mo = spawnMobj(world, 192 * F, 64 * F, ONFLOORZ, BARREL);
-    expect([mo.radius, mo.height, mo.flags, mo.sprite, mo.frame]).toEqual([
-      BARREL.radius,
-      BARREL.height,
-      BARREL.flags,
-      BARREL.sprite,
-      BARREL.frame,
-    ]);
+    expect([mo.radius, mo.height, mo.flags]).toEqual([BARREL.radius, BARREL.height, BARREL.flags]);
+    expect([mo.state, mo.tics, mo.sprite, mo.frame]).toEqual([stateNum('S_BAR1'), 6, sprnames.indexOf('BAR1'), 0]);
     expect([mo.floorz, mo.ceilingz, mo.z]).toEqual([24 * F, 128 * F, 24 * F]); // the east room
     expect(world.level.sectors[1]!.thinglist).toBe(mo);
     expect([...world.thinkers]).toEqual([mo]);
@@ -159,7 +154,7 @@ describe('spawnMobj (P_SpawnMobj)', () => {
 
   it('ONCEILINGZ hangs it its own height below the ceiling; any other z is used as given', () => {
     const world = worldWith();
-    const gore = MAP_THING_INFO.get(50)!; // 84 tall
+    const gore = infoForDoomednum(50)!; // 84 tall
     expect(spawnMobj(world, 64 * F, 64 * F, ONCEILINGZ, gore).z).toBe((128 - 84) * F);
     expect(spawnMobj(world, 64 * F, 64 * F, 40 * F, BARREL).z).toBe(40 * F);
   });
@@ -180,6 +175,29 @@ describe('spawnMapThing (P_SpawnMapThing)', () => {
     const mo = spawnMapThing(world, mt)!;
     expect([mo.x, mo.y, mo.info.name]).toEqual([32 * F, 96 * F, 'MT_BARREL']);
     expect(mo.spawnpoint).toBe(mt);
+  });
+
+  it('starts an animated thing a random way into its first state: tics = 1 + P_Random() % tics', () => {
+    // A barrel's S_BAR1 lasts 6 tics. Its spawn rolls lastlook (rndtable[1]), then the start (rndtable[2]).
+    const world = worldWith();
+    const mo = spawnMapThing(world, thing(2035))!;
+    expect(world.rng.state.prndindex).toBe(2);
+    expect(mo.tics).toBe(1 + (rndtable[2]! % 6));
+    expect(mo.state).toBe(stateNum('S_BAR1'));
+  });
+
+  it('a thing in a state that lasts forever (a short red column, -1) rolls nothing more', () => {
+    const world = worldWith();
+    const mo = spawnMapThing(world, thing(33))!;
+    expect([mo.tics, world.rng.state.prndindex]).toEqual([-1, 1]);
+  });
+
+  it('so a row of identical torches starts out of step', () => {
+    const world = worldWith();
+    const tics = [32, 64, 96, 128].map((x) => spawnMapThing(world, thing(46, x, 64))!.tics);
+    expect(new Set(tics).size).toBeGreaterThan(1);
+    expect(Math.min(...tics)).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...tics)).toBeLessThanOrEqual(4);
   });
 
   it('VANILLA QUIRK: the angle is rounded down to a multiple of 45° (ANG45 × (angle / 45))', () => {
@@ -256,8 +274,8 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
     const { p } = player1([{ x: 64, y: -32, angle: 90, type: 1 }]);
     expect([p.mo.x, p.mo.y, p.mo.angle]).toEqual([64 * F, -32 * F, ANG90]);
     expect([p.mo.momx, p.mo.momy, p.mo.momz]).toEqual([0, 0, 0]);
-    expect(p.mo.info).toBe(MT_PLAYER_INFO);
-    expect([p.mo.radius, p.mo.height]).toEqual([PLAYERRADIUS, PLAYERHEIGHT]);
+    expect(p.mo.info).toBe(mobjinfo[MT_PLAYER]);
+    expect([p.mo.radius, p.mo.height]).toEqual([PLAYERRADIUS, 56 * F]);
     expect(p.mo.player).toBe(p);
     expect(p.cmd).toEqual(emptyTicCmd());
   });
@@ -287,7 +305,6 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
     expect([p.mo.z, p.mo.floorz, p.mo.ceilingz]).toEqual([24 * F, 24 * F, 128 * F]);
     expect([p.viewheight, p.deltaviewheight, p.viewz, p.bob]).toEqual([VIEWHEIGHT, 0, (24 + 41) * F, 0]);
     expect(p.mo.flags & MF_DROPOFF).toBeTruthy();
-    expect([PLAYERHEIGHT, PLAYERRADIUS]).toEqual([56 * F, 16 * F]);
   });
 
   it('files the body like any mobj: in the thinker list, its sector’s thing list and its block’s', () => {
@@ -297,13 +314,14 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
     expect(world.level.blocklinks[1]).toBe(p.mo); // x = 192 is in the second 128-wide block from x = −8
   });
 
-  it('rolls P_Random like any spawn, in its THINGS place: one more thing before a monster shifts its roll', () => {
+  it('rolls P_Random like any spawn, in its THINGS place: one more thing before a monster shifts its rolls', () => {
     const imp = { x: 32, y: 32, angle: 0, type: 3001 };
     const without = worldWith([imp]);
     spawnMapThings(without);
     const withPlayer = worldWith([{ x: 64, y: 64, angle: 0, type: 1 }, imp]);
     spawnMapThings(withPlayer);
-    expect([without.rng.state.prndindex, withPlayer.rng.state.prndindex]).toEqual([1, 2]);
+    // The imp rolls twice (lastlook, then its random start); the player once.
+    expect([without.rng.state.prndindex, withPlayer.rng.state.prndindex]).toEqual([2, 3]);
     const lastlook = (w: World) => [...w.thinkers].map((t) => (t instanceof Mobj ? t.lastlook : -1)).at(-1);
     expect([lastlook(without), lastlook(withPlayer)]).toEqual([rndtable[1]! % 4, rndtable[2]! % 4]);
   });

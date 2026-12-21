@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { NUMSPRITES, sprnames } from './info';
+import { NUMSPRITES, sprnames } from './sprnames';
 
 describe('sprnames: the sprite numbers of info.c', () => {
   it('has NUMSPRITES (138) distinct 4-character names', () => {

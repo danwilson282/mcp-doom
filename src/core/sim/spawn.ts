@@ -10,7 +10,7 @@ import { ANG45 } from '../math/angle';
 import { FRACBITS } from '../math/fixed';
 import type { Random } from '../math/random';
 import { setThingPosition } from './map';
-import { MAP_THING_INFO, type MobjInfo, MT_PLAYER_INFO } from './mapThingInfo';
+import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo } from './info';
 import { Mobj } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
 import { type Player, VIEWHEIGHT } from './player';
@@ -124,7 +124,7 @@ export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   const n = mthing.type - 1;
   if (!world.playeringame[n]) return null;
 
-  const mo = spawnMobj(world, mthing.x << FRACBITS, mthing.y << FRACBITS, ONFLOORZ, MT_PLAYER_INFO);
+  const mo = spawnMobj(world, mthing.x << FRACBITS, mthing.y << FRACBITS, ONFLOORZ, mobjinfo[MT_PLAYER]!);
   // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`, as for every map thing.
   mo.angle = Math.imul(ANG45, Math.trunc(mthing.angle / 45)) >>> 0;
   const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0 };
@@ -156,7 +156,7 @@ type GameRules = Pick<World, 'skill' | 'netgame' | 'deathmatch'>;
 function mapThingInfo(mthing: MapThing, rules: GameRules): MobjInfo | null {
   if (!rules.netgame && mthing.options & MTF_NOTSINGLE) return null;
   if (!(mthing.options & skillBit(rules.skill))) return null;
-  const info = MAP_THING_INFO.get(mthing.type);
+  const info = infoForDoomednum(mthing.type);
   if (!info) throw new Error(`P_SpawnMapThing: Unknown type ${mthing.type} at (${mthing.x}, ${mthing.y})`);
   if (rules.deathmatch && info.flags & MF_NOTDMATCH) return null;
   return info;
@@ -174,8 +174,10 @@ const isStart = (type: number): boolean => type === 11 || (type >= 1 && type <= 
  * returning its body; multiplayer-only things are skipped in single player;
  * then the skill bits; then keys in deathmatch.
  *
- * Not built: `-nomonsters`; the random start into the spawn state's
- * animation (`1 + P_Random() % tics`), which needs states (Lesson 36).
+ * Then each animated thing starts a random number of tics into its spawn
+ * state (`1 + P_Random() % tics`), rolling P_Random a second time.
+ *
+ * Not built: `-nomonsters`.
  */
 export function spawnMapThing(world: World, mthing: MapThing): Mobj | null {
   if (mthing.type === 11) {
@@ -194,6 +196,9 @@ export function spawnMapThing(world: World, mthing: MapThing): Mobj | null {
   const z = info.flags & MF_SPAWNCEILING ? ONCEILINGZ : ONFLOORZ;
   const mobj = spawnMobj(world, mthing.x << FRACBITS, mthing.y << FRACBITS, z, info);
   mobj.spawnpoint = mthing;
+  // Start a random way into the first state, so a room of torches doesn't
+  // flicker in step. Only map things: a thing spawned in play starts at the top.
+  if (mobj.tics > 0) mobj.tics = 1 + (world.rng.pRandom() % mobj.tics);
   if (mobj.flags & MF_COUNTKILL) world.totalkills++;
   if (mobj.flags & MF_COUNTITEM) world.totalitems++;
   // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`: C's integer division

@@ -8,6 +8,7 @@ import { type Level, loadLevel } from '../map/Level';
 import { ANG45, ANG90, ANG180, ANG270 } from '../math/angle';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
+import { states } from './info';
 import { FRICTION } from './mobjMove';
 import {
   calcHeight,
@@ -194,6 +195,46 @@ describe('a whole tic: playerThink (P_PlayerThink), then the body’s thinker (P
     // The north wall is at y = 128, so the centre can never pass 112.
     expect(Math.max(...ys)).toBeLessThanOrEqual(toFixed(112));
     expect(ys.at(-1)! / FRACUNIT).toBeGreaterThan(100); // but it got close
+  });
+});
+
+describe("the body's animation: standing (S_PLAY) and running (S_PLAY_RUN1–4)", () => {
+  const name = (p: Player): string => states[p.mo.state]!.name;
+
+  it('a still player stands in S_PLAY, which lasts forever', () => {
+    const p = still();
+    for (let t = 0; t < 10; t++) tic(p, emptyTicCmd(), t);
+    expect([name(p), p.mo.tics]).toEqual(['S_PLAY', -1]);
+  });
+
+  it('holding a move key starts the run, which cycles through its four frames, 4 tics each', () => {
+    const p = still();
+    const seen: string[] = [];
+    for (let t = 0; t < 16; t++) {
+      tic(p, cmd({ forwardmove: 25 }), t);
+      seen.push(name(p));
+    }
+    expect(seen.slice(0, 5)).toEqual(['S_PLAY_RUN1', 'S_PLAY_RUN1', 'S_PLAY_RUN1', 'S_PLAY_RUN2', 'S_PLAY_RUN2']);
+    expect(new Set(seen)).toEqual(new Set(['S_PLAY_RUN1', 'S_PLAY_RUN2', 'S_PLAY_RUN3', 'S_PLAY_RUN4']));
+  });
+
+  it('strafing runs too; a held key doesn’t restart the run from RUN1 each tic', () => {
+    const p = still();
+    tic(p, cmd({ sidemove: 24 }), 0);
+    expect(name(p)).toBe('S_PLAY_RUN1');
+    for (let t = 1; t < 6; t++) tic(p, cmd({ sidemove: 24 }), t);
+    expect(name(p)).toBe('S_PLAY_RUN2');
+  });
+
+  it('letting go: back to S_PLAY on the tic friction stops the body', () => {
+    const p = still();
+    for (let t = 0; t < 10; t++) tic(p, cmd({ forwardmove: 25 }), t);
+    let t = 10;
+    while (p.mo.momx !== 0) {
+      expect(name(p)).toMatch(/^S_PLAY_RUN/); // still sliding to a halt
+      tic(p, emptyTicCmd(), t++);
+    }
+    expect(name(p)).toBe('S_PLAY');
   });
 });
 

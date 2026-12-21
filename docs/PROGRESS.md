@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 36
+**Current lesson:** 37
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -46,7 +46,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 34 | Heights: steps, drops, gravity & view bob | done | lesson/34-heights-steps-drops-gravity-view-bob | 2026-12-20 | skipped |
 | 35a | Thinkers & map things as mobjs | done | lesson/35a-thinkers-map-things-as-mobjs | 2026-12-21 | skipped |
 | 35b | The player becomes a mobj | done | lesson/35b-the-player-becomes-a-mobj | 2026-12-21 | skipped |
-| 36 | The state machine: states & mobjinfo | todo | | | |
+| 36 | The state machine: states & mobjinfo | done | lesson/36-state-machine-states-mobjinfo | 2026-12-21 | skipped |
 | 37 | Using lines & doors | todo | | | |
 | 38 | Lifts, floors, crushers, switches & walk-over triggers | todo | | | |
 | 39 | Animated textures, damaging floors, secrets & light effects | todo | | | |
@@ -142,3 +142,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-21 · Lesson 35a: quiz skipped; take it later with `/quiz 35a`.
 - 2026-12-21 · Lesson 35b: the player is a mobj (`core/sim/player.ts`: `Player` = `player_t` with `mo`, `cmd` and the eyes; `movePlayer(player)` reads `player.cmd`; `playerThink(player, leveltime)` is turn, thrust, eyes only; `placePlayer(level, player, …)` refiles; `playerState` snapshot (the debug hook's `player()`). `core/sim/mobjMove.ts`: `xyMovement(level, mo)` for any mobj (players slide, others stop dead; friction reads `mo.player.cmd`), `zMovement(mo)`, `mobjThinker` = `P_MobjThinker`, plus MAXMOVE/FRICTION/STOPSPEED. `Mobj` gains `player`, `level`, `think()`. `core/sim/map.ts`: `setThingPosition`/`unsetThingPosition` moved here; `tryMove(level, mobj, …)` refiles; `Mover`/`SlideMover` gone; `thingLinks` for the overlay. `core/sim/spawn.ts`: `spawnPlayer(world, mthing)` = `P_SpawnPlayer`, called from inside the THINGS loop (rolls `P_Random`, thinks in its THINGS place); `World.playeringame`/`players`; `MT_PLAYER_INFO`, `MF_PICKUP`. `Game.tick`: `player.cmd = cmd`, `playerThink`, then the thinkers. Every Lesson 15–34 pin unchanged (Game 175-tic, stairs, collision/slide/heights e2e, Lesson 30–31 sprite hashes). Counts include the player's body: MAP01 thinkers 116/116/122/129/129. Overlay (**N**) gains `PLAYER: SECTOR n LIST k` / `BLOCK bx/by LIST k`; hook gains `playerLinks()`. Test helpers `thingAt`/`playerAt`, `playerStart`, `withMapThings(level, skill, at)` (Node-side frames must move the body to the camera). `mobjs.spec` no longer re-saves Lesson 35a's screenshots; new `e2e/playerMobj.spec.ts`.
 - 2026-12-21 · Lesson 35b: quiz skipped; take it later with `/quiz 35b`.
+- 2026-12-21 · Lesson 36: the state machine (`core/sim/info/`: `info.ts` → `info/sprnames.ts` behind an `info/index.ts`, so old imports still resolve; `stateRows.ts`/`mobjinfoRows.ts` ported from info.c with states, sprites and actions by name (967 states, 137 types; misc1/misc2 dropped; 14 `0`-for-`S_NULL` fields written as `S_NULL`; sounds by name without `sfx_`, null for `sfx_None`); `states.ts` (`State`, `states`, `stateNum`, `S_NULL`/`S_PLAY`/`S_PLAY_RUN1`), `mobjinfo.ts` (full `MobjInfo` with `type`, `mobjinfo`, `mobjType`, `MT_PLAYER`, `infoForDoomednum`)). `core/sim/actions.ts`: `actions` registry, all 74 `A_*` stubbed (`STUBBED_ACTIONS`, grouped by building lesson), `actionFor`. `core/sim/mobjState.ts`: `setMobjState` = `P_SetMobjState` (zero-tic loop, `S_NULL` → `removeMobj` = `P_RemoveMobj`). `Mobj` gains `type`, `state` (a number), `tics`, starting in `spawnstate`; `mobjThinker` counts tics down; `spawnMapThing` rolls the random start `1 + P_Random() % tics` (an imp now rolls twice); player run frames (`movePlayer` → `S_PLAY_RUN1`, `xyMovement` stop → `S_PLAY`). `mapThingInfo.ts` and `PLAYERHEIGHT` removed; `mobjFlags.ts` gains `MF_NOCLIP`, `MF_MISSILE`. VANILLA QUIRK pinned: `S_LIGHTDONE` (SHTG E) has no picture in any WAD. Every earlier pin unchanged. New `e2e/states.spec.ts` (MAP01 (352, 16) facing north: four BON1 and two zombiemen; browser = core at tics 0/6/12/20/35; `36-animated-tic{0,12}.png`). The info.c porter lives outside the repo.
+- 2026-12-21 · Lesson 36: quiz skipped; take it later with `/quiz 36`.

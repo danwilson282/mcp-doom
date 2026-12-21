@@ -1,10 +1,9 @@
 // A map object: anything that stands in the level and can be drawn, moved,
 // shot or picked up. Our `mobj_t` (p_mobj.h): the parts built so far. Its
-// state machine (state, tics), health, target and the rest arrive with
-// the lessons that use them (36 on).
+// health, target and the rest arrive with the lessons that use them.
 import type { Level } from '../map/Level';
 import type { MapThing, Subsector } from '../map/types';
-import type { MobjInfo } from './mapThingInfo';
+import { type MobjInfo, states } from './info';
 import { mobjThinker } from './mobjMove';
 import type { Player } from './player';
 import { Thinker } from './thinkers';
@@ -18,7 +17,18 @@ export class Mobj extends Thinker {
   /** Facing: 0 east, ANG90 north. */
   angle = 0;
 
-  // How it looks: what the renderer draws (`SpriteThing`).
+  /** Its type's number (`mobjtype_t`): `info` is `mobjinfo[type]`. */
+  readonly type: number;
+
+  // Where it is in its animation. Vanilla keeps a `state_t *`; we keep the
+  // state's number, an index into `states`.
+  /** The state it's in. */
+  state: number;
+  /** Tics left in this state; -1 for a state that lasts forever. */
+  tics: number;
+
+  // How it looks: the current state's picture, copied here for the renderer
+  // (`SpriteThing`).
   /** Index into `sprnames`. */
   sprite: number;
   /** Frame number, maybe with FF_FULLBRIGHT. */
@@ -72,16 +82,24 @@ export class Mobj extends Thinker {
    */
   level!: Level;
 
+  /**
+   * A mobj of type `info`, in its spawn state: the part of `P_SpawnMobj`
+   * (p_mobj.c) that fills the struct in. `spawnMobj` puts it in the world.
+   */
   constructor(readonly info: MobjInfo) {
     super();
-    this.sprite = info.sprite;
-    this.frame = info.frame;
+    this.type = info.type;
+    const st = states[info.spawnstate]!;
+    this.state = info.spawnstate;
+    this.tics = st.tics;
+    this.sprite = st.sprite;
+    this.frame = st.frame;
     this.radius = info.radius;
     this.height = info.height;
     this.flags = info.flags;
   }
 
-  /** One tic: `P_MobjThinker`, which moves it by its momentum. Animating comes in Lesson 36. */
+  /** One tic: `P_MobjThinker`, which moves it by its momentum and steps it through its states. */
   override think(): void {
     mobjThinker(this);
   }

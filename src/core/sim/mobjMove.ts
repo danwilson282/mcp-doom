@@ -3,8 +3,10 @@
 // the player's body and every other mobj; where they differ, it asks
 // `mo.player`.
 import { FixedMul, FRACUNIT } from '../math/fixed';
+import { S_PLAY, S_PLAY_RUN1, states } from './info';
 import { type Moving, slideMove, tryMove } from './map';
 import type { Mobj } from './Mobj';
+import { setMobjState } from './mobjState';
 import { VIEWHEIGHT } from './player';
 
 /** Momentum cap on each axis (p_local.h): 30 map units per tic. */
@@ -19,14 +21,22 @@ export const GRAVITY = FRACUNIT;
 /**
  * One tic for any mobj: our `P_MobjThinker` (p_mobj.c), what its `think()`
  * runs. Moves it sideways if it has momentum, then up or down if it's off
- * its floor or has vertical momentum.
+ * its floor or has vertical momentum, then counts down its state's tics,
+ * moving to the next state when they run out (which may remove it).
  *
- * Not built yet: stepping through its state's animation (Lesson 36),
- * lost souls' charge (MF_SKULLFLY), and nightmare respawning.
+ * Not built yet: lost souls' charge (MF_SKULLFLY), stopping when a move
+ * removed the thing (a missile exploding, Lesson 43), and nightmare
+ * respawning of things in a state that lasts forever (Lesson 48).
  */
 export function mobjThinker(mo: Mobj): void {
   if (mo.momx || mo.momy) xyMovement(mo.level, mo);
   if (mo.z !== mo.floorz || mo.momz) zMovement(mo);
+
+  // Cycle through states: -1 means this one lasts forever.
+  if (mo.tics !== -1) {
+    mo.tics--;
+    if (!mo.tics) setMobjState(mo, states[mo.state]!.nextstate);
+  }
 }
 
 /**
@@ -38,8 +48,11 @@ export function mobjThinker(mo: Mobj): void {
  * the wall (`slideMove`); anything else stops dead.
  *
  * Not built yet: missiles exploding on walls (Lesson 43), lost souls
- * (MF_SKULLFLY), corpses sliding off ledges (MF_CORPSE), the no-momentum
- * cheat, and a player's run animation stopping with them (Lesson 36).
+ * (MF_SKULLFLY), corpses sliding off ledges (MF_CORPSE) and the
+ * no-momentum cheat.
+ *
+ * When friction stops a player, their body goes from running back to
+ * standing (`S_PLAY`).
  */
 export function xyMovement(level: Moving, mo: Mobj): void {
   if (!mo.momx && !mo.momy) return;
@@ -92,6 +105,8 @@ export function xyMovement(level: Moving, mo: Mobj): void {
     mo.momy < STOPSPEED &&
     (!cmd || (cmd.forwardmove === 0 && cmd.sidemove === 0))
   ) {
+    // A player in one of the four running frames stops running.
+    if (mo.player && mo.state - S_PLAY_RUN1 >= 0 && mo.state - S_PLAY_RUN1 < 4) setMobjState(mo, S_PLAY);
     mo.momx = 0;
     mo.momy = 0;
   } else {

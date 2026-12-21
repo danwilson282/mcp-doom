@@ -1,6 +1,5 @@
 /**
- * The thing tables of info.c. For now only `sprnames`; the `states` and
- * `mobjinfo` tables join it in Lesson 36.
+ * The sprite names of info.c.
  *
  * `sprnames` is ported verbatim from linuxdoom-1.10 info.c.
  * Copyright (C) 1993-1996 by id Software, Inc. Released by id under the

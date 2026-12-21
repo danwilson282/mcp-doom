@@ -2,7 +2,7 @@ import { emptyTicCmd } from '../../src/core/game/ticcmd';
 import type { Level } from '../../src/core/map/Level';
 import { toFixed } from '../../src/core/math/fixed';
 import { setThingPosition } from '../../src/core/sim/map';
-import { MT_PLAYER_INFO } from '../../src/core/sim/mapThingInfo';
+import { MT_PLAYER, mobjinfo } from '../../src/core/sim/info';
 import { Mobj } from '../../src/core/sim/Mobj';
 import { MF_DROPOFF } from '../../src/core/sim/mobjFlags';
 import { type Player, VIEWHEIGHT } from '../../src/core/sim/player';
@@ -30,7 +30,7 @@ export interface ThingSpec {
  * linked mobj, since a move refiles it.
  */
 export function thingAt(level: Level, x: number, y: number, spec: ThingSpec = {}): Mobj {
-  const mo = new Mobj(MT_PLAYER_INFO);
+  const mo = new Mobj(mobjinfo[MT_PLAYER]!);
   mo.level = level;
   mo.x = toFixed(x);
   mo.y = toFixed(y);
