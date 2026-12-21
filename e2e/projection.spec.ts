@@ -36,8 +36,8 @@ test.describe('the projection view on MAP01', () => {
     const builder = new TicCmdBuilder();
     const keys = { ...noKeys(), turnLeft: true };
     for (let i = 0; i < turnTics; i++) game.tick(builder.build(keys));
-    const view = setupFrame(game.player!, 0); // the markers don't use viewz
-    const room = pointInSubsector(level, game.player!.x, game.player!.y).sector;
+    const view = setupFrame(game.player!.mo, 0); // the markers don't use viewz
+    const room = pointInSubsector(level, game.player!.mo.x, game.player!.mo.y).sector;
     const fb = new Framebuffer();
     drawProjection(fb, tables, view, level, room);
     return { hash: fb.hash(), level, view };

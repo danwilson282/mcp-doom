@@ -8,8 +8,9 @@ import { type Line, ML_BLOCKING, ML_TWOSIDED, type Sector, SlopeType } from '../
 import type { BBox } from '../math/bbox';
 import { FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
-import { approxDistance, boxOnLineSide, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, tryMove } from './map';
+import { approxDistance, boxOnLineSide, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, thingLinks, tryMove } from './map';
 import { MF_DROPOFF } from './mobjFlags';
+import { thingAt } from '../../../test/helpers/thingAt';
 
 /** The parts of a line the side tests read, from (x1, y1) to (x2, y2) in map units. */
 function line(x1: number, y1: number, x2: number, y2: number): Pick<Line, 'v1' | 'v2' | 'dx' | 'dy' | 'slopetype' | 'bbox'> {
@@ -139,22 +140,13 @@ function twoRooms(middleFlags = ML_TWOSIDED, east = { floor: 24, ceiling: 128 })
 }
 
 const RADIUS = toFixed(16);
-const HEIGHT = toFixed(56);
 /**
- * A player-sized thing (radius 16, height 56) at (x, y) map units, feet at
- * `z`, standing on the floor there (`floorz` = z) under the 128 ceiling.
- * It has MF_DROPOFF, as the player does.
+ * A player-sized thing (radius 16, height 56) at (x, y) map units in
+ * `level`, feet at `z`, standing on the floor there (`floorz` = z) under the
+ * 128 ceiling, with MF_DROPOFF as the player has. A real mobj, filed in the
+ * level's lists: a move refiles it.
  */
-const at = (x: number, y: number, z = 0, flags = MF_DROPOFF) => ({
-  x: toFixed(x),
-  y: toFixed(y),
-  z: toFixed(z),
-  radius: RADIUS,
-  height: HEIGHT,
-  floorz: toFixed(z),
-  ceilingz: toFixed(128),
-  flags,
-});
+const at = (level: Level, x: number, y: number, z = 0, flags = MF_DROPOFF) => thingAt(level, x, y, { z, flags });
 
 describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
   const clear = (level: Level, x: number, y: number) => checkPosition(level, RADIUS, toFixed(x), toFixed(y));
@@ -199,14 +191,16 @@ describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
 
 describe('tryMove (P_TryMove)', () => {
   it('moves the thing when the new spot is clear', () => {
-    const thing = at(64, 64);
-    expect(tryMove(twoRooms(), thing, toFixed(100), toFixed(70))).toBe(true);
+    const level = twoRooms();
+    const thing = at(level, 64, 64);
+    expect(tryMove(level, thing, toFixed(100), toFixed(70))).toBe(true);
     expect([thing.x, thing.y]).toEqual([toFixed(100), toFixed(70)]);
   });
 
   it('leaves the thing where it was when the new spot is blocked', () => {
-    const thing = at(64, 64);
-    expect(tryMove(twoRooms(), thing, toFixed(8), toFixed(64))).toBe(false);
+    const level = twoRooms();
+    const thing = at(level, 64, 64);
+    expect(tryMove(level, thing, toFixed(8), toFixed(64))).toBe(false);
     expect([thing.x, thing.y]).toEqual([toFixed(64), toFixed(64)]);
   });
 
@@ -214,15 +208,66 @@ describe('tryMove (P_TryMove)', () => {
     // A 128-unit jump clean over an impassable railing lands: neither box
     // touches it. Movement never steps that far: xyMovement caps momentum at
     // MAXMOVE (30) and halves any step over 15, so a 32-wide box can't skip a line.
-    const thing = at(64, 64);
-    expect(tryMove(twoRooms(ML_TWOSIDED | ML_BLOCKING), thing, toFixed(192), toFixed(64))).toBe(true);
+    const level = twoRooms(ML_TWOSIDED | ML_BLOCKING);
+    const thing = at(level, 64, 64);
+    expect(tryMove(level, thing, toFixed(192), toFixed(64))).toBe(true);
     expect(thing.x).toBe(192 * FRACUNIT);
+  });
+});
+
+describe('tryMove relinks the thing it moves (P_TryMove → P_UnsetThingPosition, P_SetThingPosition)', () => {
+  // TWO_ROOM_MAP's blockmap starts at x = −8 with 128-wide blocks, so
+  // x = 100 is in block 0 and x = 150 in block 1, as well as in the east room.
+  it('crossing into another sector moves it to that sector’s thing list, and to the new block’s', () => {
+    const level = twoRooms();
+    const [west, east] = level.sectors;
+    const thing = at(level, 100, 64);
+    expect([west!.thinglist, east!.thinglist, level.blocklinks[0], level.blocklinks[1]]).toEqual([thing, null, thing, null]);
+
+    expect(tryMove(level, thing, toFixed(150), toFixed(64))).toBe(true);
+    expect([west!.thinglist, east!.thinglist]).toEqual([null, thing]);
+    expect([level.blocklinks[0], level.blocklinks[1]]).toEqual([null, thing]);
+    expect(thing.subsector.sector).toBe(east);
+  });
+
+  it('keeps the other things in the lists it leaves and joins, putting the mover at the front', () => {
+    const level = twoRooms();
+    const [west, east] = level.sectors;
+    const stay = at(level, 32, 32);
+    const there = at(level, 200, 64);
+    const thing = at(level, 100, 64); // front of the west list, ahead of `stay`
+    tryMove(level, thing, toFixed(150), toFixed(64));
+    expect([west!.thinglist, stay.snext, east!.thinglist, thing.snext, there.sprev]).toEqual([stay, null, thing, there, thing]);
+  });
+
+  it('leaves the lists alone when the move is blocked', () => {
+    const level = twoRooms();
+    const thing = at(level, 64, 64);
+    expect(tryMove(level, thing, toFixed(8), toFixed(64))).toBe(false);
+    expect([level.sectors[0]!.thinglist, level.blocklinks[0]]).toEqual([thing, thing]);
+  });
+});
+
+describe('thingLinks: where a thing is filed (debug view)', () => {
+  it('names its sector and block, and how many things each list holds', () => {
+    const level = twoRooms();
+    at(level, 32, 32);
+    const thing = at(level, 100, 64);
+    at(level, 200, 64);
+    expect(thingLinks(level, thing)).toEqual({ sector: 0, sectorThings: 2, block: { bx: 0, by: 0 }, blockThings: 2 });
+    tryMove(level, thing, toFixed(150), toFixed(64));
+    expect(thingLinks(level, thing)).toEqual({ sector: 1, sectorThings: 2, block: { bx: 1, by: 0 }, blockThings: 2 });
+  });
+
+  it('off the blockmap grid it is in no block', () => {
+    const level = twoRooms();
+    expect(thingLinks(level, at(level, -500, 64))).toMatchObject({ block: null, blockThings: 0 });
   });
 });
 
 describe('tryMove height rules (P_TryMove)', () => {
   /** From the west room's floor (z 0), step to (x, 64): did it move? */
-  const stepEast = (level: Level, x: number, thing = at(100, 64)) => tryMove(level, thing, toFixed(x), toFixed(64));
+  const stepEast = (level: Level, x: number, z = 0) => tryMove(level, at(level, 100, 64, z), toFixed(x), toFixed(64));
 
   it('climbs a step of 24 units but not of 25', () => {
     expect(stepEast(twoRooms(), 150)).toBe(true);
@@ -233,12 +278,13 @@ describe('tryMove height rules (P_TryMove)', () => {
 
   it('measures the step from the thing’s feet, not from the floor it left', () => {
     // 10 units up (in mid-air, say), a 25-unit floor is only a 15-unit step.
-    expect(stepEast(twoRooms(ML_TWOSIDED, { floor: 25, ceiling: 128 }), 150, at(100, 64, 10))).toBe(true);
+    expect(stepEast(twoRooms(ML_TWOSIDED, { floor: 25, ceiling: 128 }), 150, 10)).toBe(true);
   });
 
   it('stores the new spot’s floor and ceiling on the thing, but leaves z for zMovement', () => {
-    const thing = at(100, 64);
-    expect(tryMove(twoRooms(ML_TWOSIDED, { floor: 24, ceiling: 100 }), thing, toFixed(150), toFixed(64))).toBe(true);
+    const level = twoRooms(ML_TWOSIDED, { floor: 24, ceiling: 100 });
+    const thing = at(level, 100, 64);
+    expect(tryMove(level, thing, toFixed(150), toFixed(64))).toBe(true);
     expect([thing.floorz, thing.ceilingz, thing.z]).toEqual([toFixed(24), toFixed(100), 0]);
   });
 
@@ -255,18 +301,18 @@ describe('tryMove height rules (P_TryMove)', () => {
       Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, sectors: [{ floor: 0, ceiling: 64 }, TWO_ROOM_MAP.sectors[1]] }))),
       'MAP01',
     );
-    expect(tryMove(level, at(160, 64, 24), toFixed(100), toFixed(64))).toBe(false);
-    expect(tryMove(level, at(160, 64, 8), toFixed(100), toFixed(64))).toBe(true);
+    expect(tryMove(level, at(level, 160, 64, 24), toFixed(100), toFixed(64))).toBe(false);
+    expect(tryMove(level, at(level, 160, 64, 8), toFixed(100), toFixed(64))).toBe(true);
   });
 
   it('won’t let a thing without MF_DROPOFF hang its box over a drop of more than 24 (monsters stay off ledges)', () => {
     // From the east room's 32 floor, straddling the line: half the box is over a 32-unit drop.
     const ledge = twoRooms(ML_TWOSIDED, { floor: 32, ceiling: 128 });
-    expect(tryMove(ledge, at(160, 64, 32, 0), toFixed(130), toFixed(64))).toBe(false);
-    expect(tryMove(ledge, at(160, 64, 32, MF_DROPOFF), toFixed(130), toFixed(64))).toBe(true); // the player
+    expect(tryMove(ledge, at(ledge, 160, 64, 32, 0), toFixed(130), toFixed(64))).toBe(false);
+    expect(tryMove(ledge, at(ledge, 160, 64, 32, MF_DROPOFF), toFixed(130), toFixed(64))).toBe(true); // the player
     // 24 is allowed: the same drop as a step.
     const step = twoRooms(ML_TWOSIDED, { floor: 24, ceiling: 128 });
-    expect(tryMove(step, at(160, 64, 24, 0), toFixed(130), toFixed(64))).toBe(true);
+    expect(tryMove(step, at(step, 160, 64, 24, 0), toFixed(130), toFixed(64))).toBe(true);
   });
 });
 
@@ -326,11 +372,7 @@ describe('hitSlideLine (P_HitSlideLine)', () => {
 
 describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
   /** A 16-radius thing at (x, y) map units with momentum (momx, momy) units per tic. */
-  const moving = (x: number, y: number, momx: number, momy: number) => ({
-    ...at(x, y),
-    momx: toFixed(momx),
-    momy: toFixed(momy),
-  });
+  const moving = (level: Level, x: number, y: number, momx: number, momy: number) => thingAt(level, x, y, { momx, momy });
   const units = (t: { x: number; y: number; momx: number; momy: number }) =>
     [t.x, t.y, t.momx, t.momy].map((v) => v / FRACUNIT);
 
@@ -339,8 +381,9 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
     // box top 124). The leading corners hit it 0.4 of the way; the thing moves
     // 0.4 − 1/32 of the way (3.69, 3.69), then the remaining 0.6 of the move,
     // (6, 6), loses its y: it carries on 6 east.
-    const thing = moving(64, 108, 10, 10);
-    slideMove(twoRooms(), thing);
+    const level = twoRooms();
+    const thing = moving(level, 64, 108, 10, 10);
+    slideMove(level, thing);
     const [x, y, momx, momy] = units(thing);
     expect(x).toBeCloseTo(64 + 3.6875 + 6, 3);
     expect(y).toBeCloseTo(108 + 3.6875, 3);
@@ -351,8 +394,9 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
   it('runs straight into a wall: up to it (less a 1/32 fudge), with no momentum left', () => {
     // 20 north, the wall 12 away: 0.6 of the move, so 0.56875 · 20 = 11.375.
     // (A hair under: 0.6 isn't exact in 16.16, the trace finds 39321/65536.)
-    const thing = moving(64, 100, 0, 20);
-    slideMove(twoRooms(), thing);
+    const level = twoRooms();
+    const thing = moving(level, 64, 100, 0, 20);
+    slideMove(level, thing);
     const [x, y, momx, momy] = units(thing);
     expect([x, momx, momy]).toEqual([64, 0, 0]);
     expect(y).toBeCloseTo(111.375, 3);
@@ -362,8 +406,9 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
     // Line 5 (x = 0) faces east into the west room. A thing west of it, moving
     // east through it, is on its back: the traces skip it, so nothing is
     // found and the slide falls back to stairstepping, which is blocked too.
-    const thing = moving(-20, 64, 10, 0);
-    slideMove(twoRooms(), thing);
+    const level = twoRooms();
+    const thing = moving(level, -20, 64, 10, 0);
+    slideMove(level, thing);
     expect(units(thing)).toEqual([-20, 64, 10, 0]);
   });
 
@@ -372,8 +417,9 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
     // look for one-sided lines and openings the thing can't get through
     // (the 24-unit step here is fine), so no wall is found. Stairstep: try the y part of the move
     // alone (it fits), keeping the momentum as it was.
-    const thing = moving(100, 64, 20, 10);
-    slideMove(twoRooms(ML_TWOSIDED | ML_BLOCKING), thing);
+    const level = twoRooms(ML_TWOSIDED | ML_BLOCKING);
+    const thing = moving(level, 100, 64, 20, 10);
+    slideMove(level, thing);
     expect(units(thing)).toEqual([100, 74, 20, 10]);
   });
 
@@ -384,8 +430,9 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
     // East-north-east at (20, 10) from the west room, the box's right edge 12
     // short of x = 128: up to it at 0.6 − 1/32 of the move, then the
     // remaining 0.4, (8, 4), loses its x.
-    const thing = moving(100, 64, 20, 10);
-    slideMove(twoRooms(ML_TWOSIDED, east), thing);
+    const level = twoRooms(ML_TWOSIDED, east);
+    const thing = moving(level, 100, 64, 20, 10);
+    slideMove(level, thing);
     const [x, y, momx, momy] = units(thing);
     expect(x).toBeCloseTo(100 + 11.375, 3);
     expect(y).toBeCloseTo(64 + 5.6875 + 4, 3);
@@ -395,15 +442,16 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
   it('doesn’t slide on a two-sided line it can step over: it stairsteps', () => {
     // The same move with the usual 24 step: no trace stops at the line, so
     // nothing is found: try y alone (fits), momentum untouched.
-    const thing = moving(100, 64, 20, 10);
-    slideMove(twoRooms(), thing);
+    const level = twoRooms();
+    const thing = moving(level, 100, 64, 20, 10);
+    slideMove(level, thing);
     expect(units(thing)).toEqual([100, 74, 20, 10]);
   });
 
   it('pushed into a corner, never ends up through either wall', () => {
     // North-east into the east room's north-east corner (256, 128), tic after tic.
     const level = twoRooms();
-    const thing = moving(200, 80, 12, 12);
+    const thing = moving(level, 200, 80, 12, 12);
     for (let tic = 0; tic < 20; tic++) {
       thing.momx = toFixed(12);
       thing.momy = toFixed(12);

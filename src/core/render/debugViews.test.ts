@@ -314,6 +314,35 @@ describe('drawMobjOverlay: the map things spawned, and per skill', () => {
     drawMobjOverlay(fb, viewheight, 2, counts, 120);
     expect(fb.hash()).not.toBe(draw(2).hash());
   });
+
+  /** The overlay's two player rows, right of the table: the pixels drawn there, as a string per row. */
+  function playerRows(fb: Framebuffer): string[] {
+    const { thinkersX, rowsY } = MOBJ_OVERLAY;
+    return [rowsY[2]!, rowsY[3]!].map((y0) => {
+      let row = '';
+      for (let y = y0; y < y0 + 5; y++) for (let x = thinkersX; x < 320; x++) row += fb.getPixel(x, y) === MOBJ_OVERLAY.text ? '#' : '.';
+      return row;
+    });
+  }
+
+  it('Lesson 35b: shows where the player’s mobj is filed, its sector and block, and how many share each list', () => {
+    const fb = new Framebuffer();
+    drawMobjOverlay(fb, viewheight, 2, counts, 122, { sector: 37, sectorThings: 4, block: { bx: 12, by: 8 }, blockThings: 1 });
+    const expected = new Framebuffer();
+    expected.fillRect(0, viewheight, 320, 200 - viewheight, 0);
+    drawDebugText(expected, MOBJ_OVERLAY.thinkersX, MOBJ_OVERLAY.rowsY[2]!, 'PLAYER: SECTOR 37 LIST 4', MOBJ_OVERLAY.text);
+    drawDebugText(expected, MOBJ_OVERLAY.thinkersX, MOBJ_OVERLAY.rowsY[3]!, 'BLOCK 12/8 LIST 1', MOBJ_OVERLAY.text);
+    expect(playerRows(fb)).toEqual(playerRows(expected));
+  });
+
+  it('off the blockmap grid the block row says so; with no player both rows are empty', () => {
+    const off = new Framebuffer();
+    drawMobjOverlay(off, viewheight, 2, counts, 122, { sector: 3, sectorThings: 1, block: null, blockThings: 0 });
+    const expected = new Framebuffer();
+    drawDebugText(expected, MOBJ_OVERLAY.thinkersX, MOBJ_OVERLAY.rowsY[3]!, 'BLOCK NONE', MOBJ_OVERLAY.text);
+    expect(playerRows(off)[1]).toBe(playerRows(expected)[1]);
+    expect(playerRows(draw(2)).every((row) => !row.includes('#'))).toBe(true);
+  });
 });
 
 describe('drawTextureBrowser: one wall texture, its size and its patches', () => {

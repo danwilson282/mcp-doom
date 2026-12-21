@@ -4,7 +4,7 @@
 // only.
 import type { TicCmd } from '../../core/game';
 import type { FrameStats } from '../../core/render';
-import type { Player } from '../../core/sim';
+import type { PlayerState, ThingLinks } from '../../core/sim';
 import type { WadType } from '../../core/wad';
 
 /** What the shell knows about the WAD it loaded. */
@@ -59,8 +59,8 @@ export interface McpDoomDebugHook {
   resume(): void;
   /** Run exactly n tics now, with cmds built from the keys held now. */
   runTics(n: number): void;
-  /** A copy of the player's position, heights, facing, momentum and eyes (fixed point, BAM), or null with no level. */
-  player(): Player | null;
+  /** A snapshot of the player: their body's position, heights, facing and momentum, and their eyes (fixed point, BAM), or null with no level. */
+  player(): PlayerState | null;
   /**
    * Put the player at (x, y), in whole map units, facing `angle` (BAM), at
    * rest with their feet on the floor there, and redraw. A debug teleport:
@@ -69,6 +69,8 @@ export interface McpDoomDebugHook {
   setPlayer(x: number, y: number, angle: number): void;
   /** Which subsector (BSP leaf) and sector the player is in, by index, or null with no level. */
   subsector(): PlayerLocation | null;
+  /** Where the player's mobj is filed: its sector's and block's thing lists, and how many each holds (Lesson 35b), or null with no level. */
+  playerLinks(): ThingLinks | null;
   /** The subsector indices the BSP walk visits from the player, front to back (culled ones left out), or null with no level. */
   visitOrder(): number[] | null;
   /**

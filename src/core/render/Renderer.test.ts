@@ -18,7 +18,8 @@ import { skyColumn } from './sky';
 import { sk_medium } from '../game/skill';
 import type { Level } from '../map/Level';
 import { Random } from '../math/random';
-import { newWorld, setThingPosition, spawnMobj, unsetThingPosition } from '../sim/spawn';
+import { setThingPosition, unsetThingPosition } from '../sim/map';
+import { newWorld, spawnMobj } from '../sim/spawn';
 import { initSprites, type SpriteThing } from './sprites';
 import { setupFrame } from './view';
 

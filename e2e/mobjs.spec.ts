@@ -15,7 +15,7 @@ import { skyTextureNum } from '../src/core/render/sky';
 import { initSprites } from '../src/core/render/sprites';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
-import { VIEWHEIGHT } from '../src/core/sim';
+import { placePlayer, thingLinks, VIEWHEIGHT } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
 import { countMapThings, newWorld, spawnMapThings } from '../src/core/sim/spawn';
 import { Wad } from '../src/core/wad/Wad';
@@ -23,9 +23,6 @@ import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDo
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
-
-/** Screenshots hide the overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
 
 /**
  * MAP01, in the hall south of the big room, facing north-east: the view
@@ -52,12 +49,14 @@ test.describe('map things as mobjs, per skill, on MAP01', () => {
     const world = newWorld(level, skill, new Random());
     spawnMapThings(world);
     const player = { x: SPOT.x * FRACUNIT, y: SPOT.y * FRACUNIT, angle: SPOT.angle };
+    // What setPlayer does: the player's body (Lesson 35b) moves to SPOT.
+    placePlayer(level, world.players[0]!, player.x, player.y, player.angle);
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
     const { vissprites } = renderer!.renderFrame(level, view, fb);
     const counts = SKILLS.map((s) => countMapThings(level.things, s));
-    drawMobjOverlay(fb, renderer!.tables.viewheight, skill, counts, world.thinkers.size);
+    drawMobjOverlay(fb, renderer!.tables.viewheight, skill, counts, world.thinkers.size, thingLinks(level, world.players[0]!.mo));
     return { hash: fb.hash(), vissprites, thinkers: world.thinkers.size, kills: world.totalkills, items: world.totalitems };
   }
 
@@ -82,17 +81,17 @@ test.describe('map things as mobjs, per skill, on MAP01', () => {
       });
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
       seen.push([skill + 1, expected.thinkers, expected.vissprites]);
-      if (skill === 0 || skill === 3) {
-        await page.locator('canvas').screenshot({ path: `docs/lessons/img/35a-hall-skill${skill + 1}.png`, style: HIDE_OVERLAYS });
-      }
+      // (Lesson 35a's screenshots, 35a-hall-skill{1,4}.png, aren't re-saved:
+      // since Lesson 35b the overlay also shows the player's lists.)
     }
     console.log(['skill  thinkers  vissprites in the hall', ...seen.map((r) => r.map((n) => String(n).padStart(5)).join('  '))].join('\n'));
+    // Since Lesson 35b each thinker count includes the player's body; it stands at the eye, so it isn't drawn.
     expect(seen.map(([, thinkers, vissprites]) => [thinkers, vissprites])).toEqual([
-      [115, 18],
-      [115, 18],
-      [121, 20],
-      [128, 24],
-      [128, 24],
+      [116, 18],
+      [116, 18],
+      [122, 20],
+      [129, 24],
+      [129, 24],
     ]);
   });
 

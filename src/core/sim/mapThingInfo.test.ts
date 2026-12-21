@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { FRACUNIT } from '../math/fixed';
 import { FF_FULLBRIGHT } from '../render/sprites';
 import { sprnames } from './info';
-import { MAP_THING_INFO } from './mapThingInfo';
+import { MAP_THING_INFO, MT_PLAYER_INFO } from './mapThingInfo';
 import { MF_COUNTKILL, MF_NOBLOCKMAP, MF_NOSECTOR, MF_NOTDMATCH, MF_SHOOTABLE, MF_SOLID, MF_SPAWNCEILING, MF_SPECIAL } from './mobjFlags';
 
 const F = FRACUNIT;
@@ -39,6 +39,18 @@ describe("MAP_THING_INFO: each placeable type's slice of mobjinfo (info.c)", () 
   it('teleport destinations (14) are in neither a sector nor the blockmap; player starts have no entry', () => {
     expect(MAP_THING_INFO.get(14)!.flags).toBe(MF_NOBLOCKMAP | MF_NOSECTOR);
     for (const type of [1, 2, 3, 4, 11]) expect(MAP_THING_INFO.has(type)).toBe(false);
+  });
+
+  it('the player (MT_PLAYER) has no editor number: PLAY A, 16 × 56, solid, shootable, drops off ledges, picks things up', () => {
+    expect(MT_PLAYER_INFO).toEqual({
+      doomednum: -1,
+      name: 'MT_PLAYER',
+      sprite: sprnames.indexOf('PLAY'),
+      frame: 0,
+      radius: 16 * F,
+      height: 56 * F,
+      flags: MF_SOLID | MF_SHOOTABLE | 0x400 | 0x800 | MF_NOTDMATCH, // MF_DROPOFF, MF_PICKUP
+    });
   });
 
   it('lists every one of vanilla’s 118 placeable types', () => {

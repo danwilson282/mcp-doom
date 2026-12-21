@@ -42,13 +42,13 @@ test.describe('the visit-order heatmap on MAP01', () => {
     const keys = { ...noKeys(), turnLeft: true };
     for (let i = 0; i < turnTics; i++) {
       game.tick(builder.build(keys));
-      automapTicker(view, game.player, NO_CONTROLS);
+      automapTicker(view, game.player!.mo, NO_CONTROLS);
     }
     toggleVisitOrder(view);
     const fb = new Framebuffer();
-    drawAutomap(fb, level, view, game.player);
+    drawAutomap(fb, level, view, game.player!.mo);
     const order: number[] = [];
-    renderBspNode(level, game.player!, (s) => order.push(s));
+    renderBspNode(level, game.player!.mo, (s) => order.push(s));
     return { order, hash: fb.hash() };
   }
 

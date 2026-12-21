@@ -4,7 +4,8 @@ import { describeIfWad } from '../../../test/helpers/describeIfWad';
 import { loadLevel } from '../map/Level';
 import { ANG45, ANG90, ANG180 } from '../math/angle';
 import { FRACUNIT } from '../math/fixed';
-import { spawnPlayer, VIEWHEIGHT } from '../sim/player';
+import { placePlayer, VIEWHEIGHT } from '../sim/player';
+import { playerStart, type Spot } from '../../../test/helpers/spawnThings';
 import { listMaps } from '../wad/namespaces';
 import { Wad } from '../wad/Wad';
 import { pointInSubsector } from './bsp';
@@ -23,7 +24,7 @@ import { sk_medium } from '../game/skill';
 import type { Level } from '../map/Level';
 import { MTF_EASY, MTF_HARD, MTF_NORMAL } from '../map/loadThings';
 import { Random } from '../math/random';
-import { newWorld, spawnMapThings } from '../sim/spawn';
+import { newWorld, spawnMapThings, type World } from '../sim/spawn';
 
 describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) => {
   const wad = Wad.fromBuffer(new Uint8Array(readFileSync(wadPath)).buffer);
@@ -35,7 +36,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
     // door in view is solid and hides what's behind it (38 subsectors fewer),
     // and the openings draw 501 columns of uppers and 138 of lowers.
     const level = loadLevel(wad, 'MAP01');
-    const start = spawnPlayer(level);
+    const start = playerStart(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
     const stats = renderer.renderFrame(level, view, new Framebuffer());
     expect(stats).toEqual({ subsectors: 56, segs: 205, walls: 25, passes: 61, columns: 320, uppers: 501, lowers: 138, full: true, visplanes: 44, vissprites: 0, drawsegs: 86, maskedsegs: 0 });
@@ -44,7 +45,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
   it('on every map, from the start at 8 facings: the screen fills, with no column painted twice', () => {
     for (const map of listMaps(wad)) {
       const level = loadLevel(wad, map);
-      const start = spawnPlayer(level);
+      const start = playerStart(level);
       const viewz = pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT;
       for (let turn = 0; turn < 8; turn++) {
         const view = setupFrame({ ...start, angle: (turn * ANG45) >>> 0 }, viewz);
@@ -73,7 +74,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
 
     it('MAP01 start: the same walls as untextured, now textured; the frame is pinned by hash', () => {
       const level = loadLevel(wad, 'MAP01');
-      const start = spawnPlayer(level);
+      const start = playerStart(level);
       const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
       const flatStats = renderer.renderFrame(level, view, new Framebuffer());
       const fb = new Framebuffer();
@@ -110,7 +111,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
     }
 
     it('MAP01 start (light 144): lit, the same walls are drawn; the frame is pinned by hash', () => {
-      const start = spawnPlayer(level);
+      const start = playerStart(level);
       const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
       const fb = new Framebuffer();
       expect(lit.renderFrame(level, view, fb)).toEqual(fullBright.renderFrame(level, view, new Framebuffer()));
@@ -133,7 +134,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
       // black pixel left is a gap. The busiest of these views uses 74.
       for (const map of listMaps(wad)) {
         const level = loadLevel(wad, map);
-        const start = spawnPlayer(level);
+        const start = playerStart(level);
         const viewz = pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT;
         for (let turn = 0; turn < 8; turn++) {
           const fb = new Framebuffer();
@@ -146,7 +147,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
 
     it('MAP01 start: 44 planes; the debug fill changes only the black, and is pinned by hash', () => {
       const level = loadLevel(wad, 'MAP01');
-      const start = spawnPlayer(level);
+      const start = playerStart(level);
       const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
       const plain = new Framebuffer();
       renderer.renderFrame(level, view, plain);
@@ -164,7 +165,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
     const wallsOnly = new Renderer(undefined, textures, colormaps);
     const full = new Renderer(undefined, textures, colormaps, loadFlats(wad));
     const level = loadLevel(wad, 'MAP01');
-    const start = spawnPlayer(level);
+    const start = playerStart(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
 
     /** Which pixels of the view the sky plane covers (left black until Lesson 28). */
@@ -204,7 +205,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
       const renderer = new Renderer(undefined, null, noBlack, loadFlats(wad));
       for (const map of listMaps(wad)) {
         const lvl = loadLevel(wad, map);
-        const s = spawnPlayer(lvl);
+        const s = playerStart(lvl);
         const viewz = pointInSubsector(lvl, s.x, s.y).sector.floorheight + VIEWHEIGHT;
         for (let turn = 0; turn < 8; turn++) {
           const fb = new Framebuffer();
@@ -302,7 +303,7 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
         renderer.skytexture = skyTextureNum(textures, map);
         expect([map, renderer.skytexture]).not.toEqual([map, -1]);
         const lvl = loadLevel(wad, map);
-        const s = spawnPlayer(lvl);
+        const s = playerStart(lvl);
         const z = pointInSubsector(lvl, s.x, s.y).sector.floorheight + VIEWHEIGHT;
         for (let turn = 0; turn < 8; turn++) {
           const fb = new Framebuffer();
@@ -323,16 +324,24 @@ describeIfWad('freedoom2.wad', 'Renderer occlusion on freedoom2.wad', (wadPath) 
  * `level`'s sector lists: what Lessons 30–31 drew (their pins were taken
  * before skill filtering). Changes `level.things`, so use a fresh level.
  */
-function spawnEverything(level: Level): Level {
+function spawnEverything(level: Level, at?: Spot): Level {
   for (const mt of level.things) mt.options |= MTF_EASY | MTF_NORMAL | MTF_HARD;
-  spawnMapThings(newWorld(level, sk_medium, new Random(), true));
-  return level;
+  return spawnInto(newWorld(level, sk_medium, new Random(), true), at);
 }
 
 /** The map things for Hurt me plenty, single player: what the shell shows by default. */
-function spawnSkill3(level: Level): Level {
-  spawnMapThings(newWorld(level, sk_medium, new Random()));
-  return level;
+function spawnSkill3(level: Level, at?: Spot): Level {
+  return spawnInto(newWorld(level, sk_medium, new Random()), at);
+}
+
+/**
+ * Spawns the world's things, and stands the player's body (Lesson 35b) at
+ * the camera, `at`, as the game would: there the renderer drops it.
+ */
+function spawnInto(world: World, at?: Spot): Level {
+  spawnMapThings(world);
+  if (at) placePlayer(world.level, world.players[0]!, at.x, at.y, at.angle);
+  return world.level;
 }
 
 describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) => {
@@ -345,7 +354,7 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
   it('MAP01 start: 17 things projected; the walls in front hide 13 of them completely, the other 4 show', () => {
     const bare = loadLevel(wad, 'MAP01');
     const level = spawnEverything(loadLevel(wad, 'MAP01'));
-    const start = spawnPlayer(level);
+    const start = playerStart(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
     const without = new Framebuffer();
     renderer.renderFrame(bare, view, without);
@@ -370,7 +379,7 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
     for (const map of listMaps(wad)) {
       renderer.skytexture = skyTextureNum(textures, map);
       const level = spawnEverything(loadLevel(wad, map));
-      const s = spawnPlayer(level);
+      const s = playerStart(level);
       const z = pointInSubsector(level, s.x, s.y).sector.floorheight + VIEWHEIGHT;
       for (let turn = 0; turn < 8; turn++) {
         const stats = renderer.renderFrame(level, setupFrame({ ...s, angle: (turn * ANG45) >>> 0 }, z), new Framebuffer());
@@ -395,9 +404,9 @@ describeIfWad('freedoom2.wad', 'Renderer sprites on freedoom2.wad', (wadPath) =>
 
   /** MAP01 from (x, y) map units facing `angle`, with its things (`spawn`) and sky. */
   function map01(x: number, y: number, angle: number, spawn = spawnEverything) {
-    const level = spawn(loadLevel(wad, 'MAP01'));
-    renderer.skytexture = skyTextureNum(textures, 'MAP01');
     const player = { x: x * FRACUNIT, y: y * FRACUNIT, angle };
+    const level = spawn(loadLevel(wad, 'MAP01'), player);
+    renderer.skytexture = skyTextureNum(textures, 'MAP01');
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     const stats = renderer.renderFrame(level, view, fb);

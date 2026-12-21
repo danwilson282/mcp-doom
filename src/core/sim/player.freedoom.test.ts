@@ -1,12 +1,13 @@
 import { expect, it } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { describeIfWad } from '../../../test/helpers/describeIfWad';
+import { Game } from '../game/Game';
 import { emptyTicCmd } from '../game/ticcmd';
 import { loadLevel } from '../map/Level';
 import { ANG180 } from '../math/angle';
 import { FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
-import { placePlayer, type Player, playerThink, VIEWHEIGHT } from './player';
+import { placePlayer, type PlayerState, playerState, VIEWHEIGHT } from './player';
 
 describeIfWad('freedoom2.wad', 'walking MAP01’s stairs (freedoom2.wad)', (wadPath) => {
   const wad = Wad.fromBuffer(new Uint8Array(readFileSync(wadPath)).buffer);
@@ -14,16 +15,20 @@ describeIfWad('freedoom2.wad', 'walking MAP01’s stairs (freedoom2.wad)', (wadP
   /**
    * East of the start room (floor 0) a staircase goes down in 16-unit steps:
    * −16 from x = −32, −32 from 64, −48 from 160. Walk east down it for 40
-   * tics, turn round, walk back up for 60: the player after each tic.
+   * tics, turn round, walk back up for 60: the player after each tic. A
+   * whole game runs it, so the body moves in its turn in the thinker list.
    */
-  function stairs(): Player[] {
+  function stairs(): PlayerState[] {
     const level = loadLevel(wad, 'MAP01');
-    const p = placePlayer(level, toFixed(-96), toFixed(-128), 0);
-    const after: Player[] = [];
+    const game = new Game();
+    game.loadLevel(level);
+    const p = game.player!;
+    placePlayer(level, p, toFixed(-96), toFixed(-128), 0);
+    const after: PlayerState[] = [];
     const walk = (tics: number, angleturn = 0): void => {
       for (let i = 0; i < tics; i++) {
-        playerThink(level, p, { ...emptyTicCmd(), forwardmove: 25, angleturn: i === 0 ? angleturn : 0 }, after.length);
-        after.push({ ...p });
+        game.tick({ ...emptyTicCmd(), forwardmove: 25, angleturn: i === 0 ? angleturn : 0 });
+        after.push(playerState(p));
       }
     };
     walk(40);
@@ -58,6 +63,8 @@ describeIfWad('freedoom2.wad', 'walking MAP01’s stairs (freedoom2.wad)', (wadP
     const end = stairs().at(-1)!;
     expect(stairs().at(-1)).toEqual(end);
     // If this changes, height maths changed and recorded demos would desync.
+    // (Unchanged since Lesson 34: the mobj thinker moves the body exactly as
+    // playerThink used to.)
     // Back in the start room at x ≈ −109, eyes fully recovered (viewheight 41).
     expect([end.x, end.y, end.z, end.viewz, end.viewheight, end.deltaviewheight]).toEqual([
       -7143379, -8389903, 0, 2502616, VIEWHEIGHT, 0,

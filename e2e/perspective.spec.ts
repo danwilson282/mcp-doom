@@ -70,7 +70,7 @@ test.describe('wall heights in perspective on MAP01', () => {
       for (let i = 0; i < step.tics; i++) game.tick(builder.build(keys));
     }
     const player = game.player!;
-    const view = setupFrame(player, player.viewz);
+    const view = setupFrame(player.mo, player.viewz);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
     renderer.renderFrame(level, view, fb);

@@ -481,7 +481,9 @@ export const MOBJ_OVERLAY = {
  * Our debug view of the map's things, over the status-bar rows: for each
  * of the five skills, how many mobjs, monsters (kills) and items the map
  * spawns, with the current skill's column highlighted, and how many
- * thinkers are running now. `counts` is indexed by skill (0–4).
+ * thinkers are running now. `counts` is indexed by skill (0–4). With
+ * `player` (Lesson 35b), two more rows say where the player's mobj is filed:
+ * its sector and blockmap block, and how many things share each list.
  */
 export function drawMobjOverlay(
   fb: Framebuffer,
@@ -489,6 +491,12 @@ export function drawMobjOverlay(
   skill: number,
   counts: readonly { readonly mobjs: number; readonly kills: number; readonly items: number }[],
   thinkers: number,
+  player: {
+    readonly sector: number;
+    readonly sectorThings: number;
+    readonly block: { readonly bx: number; readonly by: number } | null;
+    readonly blockThings: number;
+  } | null = null,
 ): void {
   const o = MOBJ_OVERLAY;
   fb.fillRect(0, viewheight, fb.width, fb.height - viewheight, STATUS_BAR_COLOR);
@@ -510,4 +518,10 @@ export function drawMobjOverlay(
   });
   drawDebugText(fb, o.thinkersX, o.rowsY[0]!, `THINKERS ${thinkers}`, o.text);
   drawDebugText(fb, o.thinkersX, o.rowsY[1]!, 'K: NEXT SKILL', o.text);
+  if (player) {
+    const { sector, sectorThings, block, blockThings } = player;
+    drawDebugText(fb, o.thinkersX, o.rowsY[2]!, `PLAYER: SECTOR ${sector} LIST ${sectorThings}`, o.text);
+    const where = block ? `BLOCK ${block.bx}/${block.by} LIST ${blockThings}` : 'BLOCK NONE';
+    drawDebugText(fb, o.thinkersX, o.rowsY[3]!, where, o.text);
+  }
 }

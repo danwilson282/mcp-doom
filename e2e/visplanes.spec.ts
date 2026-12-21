@@ -17,6 +17,7 @@ import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
 import { Wad } from '../src/core/wad/Wad';
+import { sk_medium } from '../src/core/game/skill';
 import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -63,7 +64,7 @@ test.describe('visplanes on MAP01', () => {
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    const stats = renderer.renderFrame(withMapThings(level), view, fb, { visplanes: true });
+    const stats = renderer.renderFrame(withMapThings(level, sk_medium, player), view, fb, { visplanes: true });
     drawPlaneOverlay(fb, renderer.tables.viewheight, stats);
     return { hash: fb.hash(), stats };
   }

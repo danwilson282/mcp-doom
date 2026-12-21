@@ -14,6 +14,7 @@ import {
   NO_CONTROLS,
   toggleFollow,
 } from '../src/core/ui/automap';
+import { playerState } from '../src/core/sim';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -79,12 +80,12 @@ test.describe('the player on MAP01', () => {
       for (const [, k] of step.keys) keys[k] = true;
       for (let i = 0; i < step.tics; i++) {
         game.tick(builder.build(keys));
-        automapTicker(view, game.player, controls);
+        automapTicker(view, game.player!.mo, controls);
       }
     }
     const fb = new Framebuffer();
-    drawAutomap(fb, level, view, game.player);
-    return { player: game.player!, hash: fb.hash() };
+    drawAutomap(fb, level, view, game.player!.mo);
+    return { player: playerState(game.player!), hash: fb.hash() };
   }
 
   test('starts on the player 1 start, arrow drawn, before any tic', async ({ page }) => {
@@ -94,7 +95,7 @@ test.describe('the player on MAP01', () => {
     const game = new Game();
     game.loadLevel(level);
     const fb = new Framebuffer();
-    drawAutomap(fb, level, createAutomapView(level, 320, 200), game.player);
+    drawAutomap(fb, level, createAutomapView(level, 320, 200), game.player!.mo);
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(fb.hash());
   });
 

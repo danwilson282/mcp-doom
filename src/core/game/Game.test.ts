@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { MF_DROPOFF } from '../sim/mobjFlags';
+import { playerState } from '../sim/player';
 import { Game, TICRATE } from './Game';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
@@ -62,7 +63,24 @@ describe('Game with a level', () => {
     const game = new Game();
     expect(game.player).toBeNull();
     game.loadLevel(twoRooms());
-    expect(game.player).toMatchObject({ x: toFixed(64), y: toFixed(64), z: 0, radius: toFixed(16), angle: ANG90, momx: 0, momy: 0 });
+    expect(playerState(game.player!)).toMatchObject({ x: toFixed(64), y: toFixed(64), z: 0, angle: ANG90, momx: 0, momy: 0 });
+    expect(game.player!.mo.radius).toBe(toFixed(16));
+  });
+
+  it('the player is a mobj: its body is in the thinker list and its sector’s thing list', () => {
+    const game = new Game();
+    game.loadLevel(twoRooms());
+    const { mo } = game.player!;
+    expect([...game.world!.thinkers]).toEqual([mo]);
+    expect(game.level!.sectors[0]!.thinglist).toBe(mo);
+    expect(mo.player).toBe(game.player);
+  });
+
+  it('refuses a map with no player 1 start', () => {
+    const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, things: [] }))), 'MAP01');
+    const game = new Game();
+    expect(() => game.loadLevel(level)).toThrow(/player 1 start/);
+    expect(game.player).toBeNull();
   });
 
   it('counts leveltime from 0 for each level: it drives the view bob', () => {
@@ -81,7 +99,8 @@ describe('Game with a level', () => {
     const game = new Game();
     game.loadLevel(twoRooms());
     game.tick({ ...emptyTicCmd(), forwardmove: 25 });
-    expect(game.player!.y).toBe(toFixed(64) + 51199);
+    expect(game.player!.mo.y).toBe(toFixed(64) + 51199);
+    expect(game.player!.cmd).toEqual({ ...emptyTicCmd(), forwardmove: 25 }); // G_Ticker hands it the cmd
   });
 
   it('is deterministic: the same ticcmds always end on the same bits', () => {
@@ -93,35 +112,34 @@ describe('Game with a level', () => {
     };
     const a = play();
     const b = play();
-    expect(b.player).toEqual(a.player);
+    expect(playerState(b.player!)).toEqual(playerState(a.player!));
     // Pinned: if this changes, movement maths changed, and every recorded demo would desync.
     // (Lesson 32: before collision this ended at x ≈ -534, through the west wall.
     // Now the player stops against the walls, inside the west room.
     // Lesson 33: stopping dead left it at (16.8, 18.9); sliding carries it into
     // the room’s south-west corner, under 0.03 units off each wall.
     // Lesson 34: the same x and y: the run never leaves the west room's flat
-    // floor. Now with feet, eyes and box heights too.)
+    // floor. Now with feet, eyes and box heights too.
+    // Lesson 35b: unchanged, now that the thinker list moves the player's body.)
     expect(a.gametic).toBe(175);
-    expect(a.player!.angle).toBe(0xdc400000); // 90° + (5 × 320 + 30 × 1280) << 16
-    expect(a.player).toEqual({
+    expect(a.player!.mo.angle).toBe(0xdc400000); // 90° + (5 × 320 + 30 × 1280) << 16
+    expect(playerState(a.player!)).toEqual({
       x: 1050345,
       y: 1050339,
       z: 0,
-      radius: toFixed(16),
-      height: toFixed(56),
       angle: 0xdc400000,
       momx: 0,
       momy: 0,
       momz: 0,
       floorz: 0,
       ceilingz: toFixed(128),
-      flags: MF_DROPOFF,
       viewz: toFixed(41),
       viewheight: toFixed(41),
       deltaviewheight: 0,
       bob: 0,
     });
-    expect(a.player!.x).toBeGreaterThanOrEqual(toFixed(16)); // the box stays inside x = 0
+    expect([a.player!.mo.radius, a.player!.mo.height, a.player!.mo.flags & MF_DROPOFF]).toEqual([toFixed(16), toFixed(56), MF_DROPOFF]);
+    expect(a.player!.mo.x).toBeGreaterThanOrEqual(toFixed(16)); // the box stays inside x = 0
   });
 });
 
@@ -153,10 +171,10 @@ describe('Game: the map things and the thinker list (Lesson 35a)', () => {
     expect(game.skill).toBe(sk_medium);
     expect(game.world).toBeNull();
     game.loadLevel(withThings());
-    expect(game.world!.thinkers.size).toBe(1); // the barrel
+    expect(game.world!.thinkers.size).toBe(2); // the player's body and the barrel
     for (const [skill, count, kills, items] of [
-      [sk_easy, 2, 0, 1],
-      [sk_hard, 3, 2, 0],
+      [sk_easy, 3, 0, 1],
+      [sk_hard, 4, 2, 0],
     ] as const) {
       game.skill = skill;
       game.loadLevel(withThings());
@@ -164,7 +182,7 @@ describe('Game: the map things and the thinker list (Lesson 35a)', () => {
     }
   });
 
-  it('runs every thinker once a tic, after the player, and not before a level is loaded', () => {
+  it('runs every thinker once a tic, after the player thinks, and not before a level is loaded', () => {
     const game = new Game();
     const order: string[] = [];
     game.tick(emptyTicCmd());
@@ -172,11 +190,30 @@ describe('Game: the map things and the thinker list (Lesson 35a)', () => {
     game.world!.thinkers.add(
       new (class extends Thinker {
         override think(): void {
-          order.push(`thinker sees player y=${game.player!.y}`);
+          order.push(`thinker sees player y=${game.player!.mo.y}`);
         }
       })(),
     );
     game.tick({ ...emptyTicCmd(), forwardmove: 25 });
-    expect(order).toEqual([`thinker sees player y=${toFixed(64) + 51199}`]); // the player moved first (P_Ticker)
+    // Added after the player's body, so it runs after the body has moved.
+    expect(order).toEqual([`thinker sees player y=${toFixed(64) + 51199}`]);
+  });
+
+  it('P_Ticker’s order: the player thinks (thrust) first, but the body moves in its turn in the thinker list', () => {
+    // A barrel listed in THINGS before the player 1 start thinks before the
+    // player's body: it sees this tic's thrust (momentum) but not yet the move.
+    const level = loadLevel(
+      Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, things: [{ x: 32, y: 32, type: 2035 }, ...TWO_ROOM_MAP.things] }))),
+      'MAP01',
+    );
+    const game = new Game();
+    game.loadLevel(level);
+    const [barrel, body] = [...game.world!.thinkers];
+    expect(body).toBe(game.player!.mo);
+    const seen: number[][] = [];
+    barrel!.think = () => seen.push([game.player!.mo.y, game.player!.mo.momy]);
+    game.tick({ ...emptyTicCmd(), forwardmove: 25 });
+    expect(seen).toEqual([[toFixed(64), 51199]]);
+    expect(game.player!.mo.y).toBe(toFixed(64) + 51199);
   });
 });

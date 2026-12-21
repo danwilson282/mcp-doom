@@ -11,10 +11,11 @@ import { finecosine, finesine } from '../math/tables';
 import { CLIPANGLE, pointInSubsector, renderBspNode } from '../render/bsp';
 import { BOTTOM, clipFline, drawFline, type FLine, LEFT, RIGHT, TOP } from '../render/drawLine';
 import type { Framebuffer } from '../render/Framebuffer';
-import { type Player, PLAYERRADIUS } from '../sim/player';
+import type { Mobj } from '../sim/Mobj';
+import { PLAYERRADIUS } from '../sim/player';
 
-/** What the automap reads from the player: where they are and which way they face. */
-export type MapPlayer = Pick<Player, 'x' | 'y' | 'angle'>;
+/** What the automap reads from the player's body (`player.mo`): where they are and which way they face. */
+export type MapPlayer = Pick<Mobj, 'x' | 'y' | 'angle'>;
 
 // Colours: the first index of a ramp in the IWAD palette (Lesson 12's swatch:
 // 16 shades per row). am_map.c names the ramps, then what each is used for.

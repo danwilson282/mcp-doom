@@ -13,9 +13,10 @@ import { skyTextureNum } from '../src/core/render/sky';
 import { initSprites } from '../src/core/render/sprites';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
-import { placePlayer, type Player } from '../src/core/sim';
+import { placePlayer, type PlayerState, playerState } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
 import { Wad } from '../src/core/wad/Wad';
+import { sk_medium } from '../src/core/game/skill';
 import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -60,27 +61,27 @@ test.describe('steps, falls and the view bob on MAP01', () => {
   if (renderer && wad) renderer.sprites = initSprites(wad, sprnames);
 
   /** The same walk in Node: the player after each tic. */
-  function simulate(): Player[] {
+  function simulate(): PlayerState[] {
     const game = new Game();
     const level = loadLevel(wad!, 'MAP01');
     game.loadLevel(level);
     // What the shell's setPlayer does: teleport onto the floor there, at rest.
-    Object.assign(game.player!, placePlayer(level, TOP.x * FRACUNIT, TOP.y * FRACUNIT, TOP.angle));
+    placePlayer(level, game.player!, TOP.x * FRACUNIT, TOP.y * FRACUNIT, TOP.angle);
     const builder = new TicCmdBuilder();
-    const after: Player[] = [];
+    const after: PlayerState[] = [];
     for (let tic = 0; tic < TICS; tic++) {
       game.tick(builder.build(keysAt(tic)));
-      after.push({ ...game.player! });
+      after.push(playerState(game.player!));
     }
     return after;
   }
 
   /** The 3D frame from where `player`'s eyes are, as the shell draws it. */
-  function frameHash(player: Player): number {
+  function frameHash(player: PlayerState): number {
     const level = loadLevel(wad!, 'MAP01');
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    renderer!.renderFrame(withMapThings(level), setupFrame(player, player.viewz), fb);
+    renderer!.renderFrame(withMapThings(level, sk_medium, player), setupFrame(player, player.viewz), fb);
     return fb.hash();
   }
 
@@ -118,7 +119,7 @@ test.describe('steps, falls and the view bob on MAP01', () => {
     // (Lesson 34's screenshots aren't re-saved: since Lesson 35a the things are skill 3's only.)
 
     // Drive the keyboard, one tic at a time, reading the player after each.
-    const seen: Player[] = [];
+    const seen: PlayerState[] = [];
     let held: string[] = [];
     for (let tic = 0; tic < TICS; tic++) {
       const keys = keysAt(tic);

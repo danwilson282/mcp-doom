@@ -53,7 +53,7 @@ test.describe('the first walls on MAP01', () => {
     const builder = new TicCmdBuilder();
     const keys = { ...noKeys(), turnLeft: true };
     for (let i = 0; i < turnTics; i++) game.tick(builder.build(keys));
-    const player = game.player!;
+    const player = game.player!.mo;
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);

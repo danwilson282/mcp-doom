@@ -2,8 +2,11 @@
 // shot or picked up. Our `mobj_t` (p_mobj.h): the parts built so far. Its
 // state machine (state, tics), health, target and the rest arrive with
 // the lessons that use them (36 on).
+import type { Level } from '../map/Level';
 import type { MapThing, Subsector } from '../map/types';
 import type { MobjInfo } from './mapThingInfo';
+import { mobjThinker } from './mobjMove';
+import type { Player } from './player';
 import { Thinker } from './thinkers';
 
 export class Mobj extends Thinker {
@@ -56,6 +59,19 @@ export class Mobj extends Thinker {
   /** The THINGS record it was spawned from, if any: kept for respawning. */
   spawnpoint: MapThing | null = null;
 
+  /**
+   * The player whose body this is, or null for every other thing. Shared
+   * code asks this to tell the two apart: only a player slides along walls,
+   * holds move keys, has eyes to bob.
+   */
+  player: Player | null = null;
+
+  /**
+   * The level it's in, set by `spawnMobj`: what its `think()` moves it
+   * through. (Vanilla's play code reads the level from globals.)
+   */
+  level!: Level;
+
   constructor(readonly info: MobjInfo) {
     super();
     this.sprite = info.sprite;
@@ -65,9 +81,8 @@ export class Mobj extends Thinker {
     this.flags = info.flags;
   }
 
-  /**
-   * One tic: vanilla's `P_MobjThinker`. Nothing moves on its own yet: moving
-   * (the player first) comes in Lesson 35b, animating in Lesson 36.
-   */
-  override think(): void {}
+  /** One tic: `P_MobjThinker`, which moves it by its momentum. Animating comes in Lesson 36. */
+  override think(): void {
+    mobjThinker(this);
+  }
 }
