@@ -13,6 +13,7 @@ describe('mobj flags (p_mobj.h)', () => {
       MF_SPAWNCEILING: 0x100,
       MF_NOGRAVITY: 0x200,
       MF_DROPOFF: 0x400,
+      MF_PICKUP: 0x800,
       MF_FLOAT: 0x4000,
       MF_SHADOW: 0x40000,
       MF_NOBLOOD: 0x80000,

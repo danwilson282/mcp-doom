@@ -8,7 +8,8 @@
  *
  * Built in: Lessons 15, 29 (`sprnames`), 30 (a temporary table of map
  * things' pictures), 32 (collision), 33 (sliding), 34 (heights), 35a (the
- * thinker list, mobjs, spawning and sector/blockmap links) and 35b–47.
+ * thinker list, mobjs, spawning and sector/blockmap links), 35b (the
+ * player as a mobj, moved by the thinker list) and 36–47.
  */
 
 export { blockLinesIterator } from './blockIter';
@@ -20,12 +21,16 @@ export {
   lineOpening,
   type LineSide,
   MAXSTEP,
-  type Mover,
+  type Moving,
   pointOnLineSide,
   type PositionCheck,
+  setThingPosition,
+  type ThingLinks,
+  thingLinks,
   tryMove,
+  unsetThingPosition,
 } from './map';
-export { MAP_THING_INFO, type MobjInfo } from './mapThingInfo';
+export { MAP_THING_INFO, type MobjInfo, MT_PLAYER_INFO } from './mapThingInfo';
 export { Mobj } from './Mobj';
 export {
   MF_AMBUSH,
@@ -38,30 +43,27 @@ export {
   MF_NOGRAVITY,
   MF_NOSECTOR,
   MF_NOTDMATCH,
+  MF_PICKUP,
   MF_SHADOW,
   MF_SHOOTABLE,
   MF_SOLID,
   MF_SPAWNCEILING,
   MF_SPECIAL,
 } from './mobjFlags';
-export { GRAVITY, type ViewHeight, zMovement, type ZMover } from './mobjMove';
-
+export { FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMovement } from './mobjMove';
 export {
   calcHeight,
-  FRICTION,
   MAXBOB,
-  MAXMOVE,
   movePlayer,
   placePlayer,
   type Player,
   PLAYERHEIGHT,
   PLAYERRADIUS,
+  type PlayerState,
+  playerState,
   playerThink,
-  spawnPlayer,
-  STOPSPEED,
   thrust,
   VIEWHEIGHT,
-  xyMovement,
 } from './player';
 export {
   countMapThings,
@@ -71,11 +73,10 @@ export {
   newWorld,
   ONCEILINGZ,
   ONFLOORZ,
-  setThingPosition,
   spawnMapThing,
   spawnMapThings,
   spawnMobj,
-  unsetThingPosition,
+  spawnPlayer,
   type World,
 } from './spawn';
 export { Thinker, ThinkerList } from './thinkers';

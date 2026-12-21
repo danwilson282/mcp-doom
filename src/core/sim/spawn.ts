@@ -1,18 +1,19 @@
-// Bringing map objects into the world and filing them where they can be
-// found. Our slice of p_mobj.c (P_SpawnMobj, P_SpawnMapThing) and p_maputl.c
-// (P_SetThingPosition, P_UnsetThingPosition).
+// Bringing map objects into the world. Our slice of p_mobj.c (P_SpawnMobj,
+// P_SpawnPlayer, P_SpawnMapThing). Filing them where they can be found is
+// in map.ts.
 import { sk_baby, sk_nightmare, type Skill } from '../game/skill';
+import { emptyTicCmd } from '../game/ticcmd';
 import type { Level } from '../map/Level';
-import { blockAt } from '../map/loadBlockmap';
 import { MTF_AMBUSH, MTF_NOTSINGLE } from '../map/loadThings';
 import type { MapThing } from '../map/types';
 import { ANG45 } from '../math/angle';
 import { FRACBITS } from '../math/fixed';
 import type { Random } from '../math/random';
-import { pointInSubsector } from '../render/bsp';
-import { MAP_THING_INFO, type MobjInfo } from './mapThingInfo';
+import { setThingPosition } from './map';
+import { MAP_THING_INFO, type MobjInfo, MT_PLAYER_INFO } from './mapThingInfo';
 import { Mobj } from './Mobj';
-import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOBLOCKMAP, MF_NOSECTOR, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
+import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
+import { type Player, VIEWHEIGHT } from './player';
 import { ThinkerList } from './thinkers';
 
 /** Most players in a game (doomdef.h). */
@@ -49,6 +50,10 @@ export interface World {
   playerstarts: (MapThing | null)[];
   /** Deathmatch starts (type 11), up to MAX_DEATHMATCH_STARTS. */
   deathmatchstarts: MapThing[];
+  /** Which of the four players are in the game (`playeringame`): only player 1 so far. */
+  playeringame: boolean[];
+  /** Each player, once spawned at their start (`players`, with `mo` set), or null. */
+  players: (Player | null)[];
 }
 
 /** An empty world on `level`: no thinkers, nothing spawned yet. */
@@ -64,83 +69,9 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     totalitems: 0,
     playerstarts: [null, null, null, null],
     deathmatchstarts: [],
+    playeringame: [true, false, false, false],
+    players: [null, null, null, null],
   };
-}
-
-/** The parts of the level that say where a thing is. */
-type Placing = Pick<Level, 'nodes' | 'subsectors' | 'blockmap' | 'blocklinks'>;
-
-/**
- * The index into `blocklinks` of the block (x, y) is in, or -1 off the grid.
- * Vanilla writes the shift and the range check out in both functions below.
- */
-function blockIndex(level: Placing, x: number, y: number): number {
-  const { bmapwidth, bmapheight } = level.blockmap;
-  const [bx, by] = blockAt(level.blockmap, x, y);
-  return bx >= 0 && bx < bmapwidth && by >= 0 && by < bmapheight ? by * bmapwidth + bx : -1;
-}
-
-/**
- * Files `thing` under where it now is: sets its subsector, then pushes it
- * onto the front of its sector's thing list (unless MF_NOSECTOR) and of its
- * block's (unless MF_NOBLOCKMAP). Our `P_SetThingPosition` (p_maputl.c).
- *
- * Only the centre counts: a thing straddling two sectors or blocks is
- * listed in one. So the renderer draws a thing only if the BSP walk reaches
- * the sector its centre is in, even when part of it pokes into a room in
- * view; and collision (Lesson 40) searches every block a box *plus* the
- * biggest thing radius could reach.
- *
- * To move a thing: `unsetThingPosition`, change x and y, `setThingPosition`.
- */
-export function setThingPosition(level: Placing, thing: Mobj): void {
-  const ss = pointInSubsector(level, thing.x, thing.y);
-  thing.subsector = ss;
-
-  if (!(thing.flags & MF_NOSECTOR)) {
-    const sec = ss.sector;
-    thing.sprev = null;
-    thing.snext = sec.thinglist;
-    if (sec.thinglist) sec.thinglist.sprev = thing;
-    sec.thinglist = thing;
-  }
-
-  if (!(thing.flags & MF_NOBLOCKMAP)) {
-    const block = blockIndex(level, thing.x, thing.y);
-    if (block >= 0) {
-      const head = level.blocklinks[block] ?? null;
-      thing.bprev = null;
-      thing.bnext = head;
-      if (head) head.bprev = thing;
-      level.blocklinks[block] = thing;
-    } else {
-      // Off the map's grid: in no block, so nothing will bump into it.
-      thing.bnext = thing.bprev = null;
-    }
-  }
-}
-
-/**
- * Takes `thing` out of its sector's and block's lists. Our
- * `P_UnsetThingPosition` (p_maputl.c). Its x and y must still be where
- * `setThingPosition` filed it: that's how the block is found when it's the
- * head of the block's list.
- */
-export function unsetThingPosition(level: Placing, thing: Mobj): void {
-  if (!(thing.flags & MF_NOSECTOR)) {
-    if (thing.snext) thing.snext.sprev = thing.sprev;
-    if (thing.sprev) thing.sprev.snext = thing.snext;
-    else thing.subsector.sector.thinglist = thing.snext;
-  }
-
-  if (!(thing.flags & MF_NOBLOCKMAP)) {
-    if (thing.bnext) thing.bnext.bprev = thing.bprev;
-    if (thing.bprev) thing.bprev.bnext = thing.bnext;
-    else {
-      const block = blockIndex(level, thing.x, thing.y);
-      if (block >= 0) level.blocklinks[block] = thing.bnext;
-    }
-  }
 }
 
 /**
@@ -153,6 +84,7 @@ export function unsetThingPosition(level: Placing, thing: Mobj): void {
  */
 export function spawnMobj(world: World, x: number, y: number, z: number, info: MobjInfo): Mobj {
   const mobj = new Mobj(info);
+  mobj.level = world.level;
   mobj.x = x;
   mobj.y = y;
   // VANILLA QUIRK: every spawn, even a lamp's or a bullet puff's, rolls
@@ -170,6 +102,35 @@ export function spawnMobj(world: World, x: number, y: number, z: number, info: M
 
   world.thinkers.add(mobj);
   return mobj;
+}
+
+/**
+ * Spawns a player at their start (THINGS type 1–4): an `MT_PLAYER` mobj on
+ * the floor there, joined to a new `Player` with the eyes VIEWHEIGHT up.
+ * Our `P_SpawnPlayer` (p_mobj.c). Players not in the game get nothing.
+ * Returns the player, or null.
+ *
+ * Like any spawn it rolls P_Random and joins the thinker list, in THINGS
+ * order, so the body moves in its turn among the other things.
+ *
+ * `viewz` is set here so a frame can be drawn before the first tic;
+ * vanilla leaves it to the first `P_CalcHeight`.
+ *
+ * Not built: carrying a player over from the last level (`G_PlayerReborn`,
+ * Lesson 48), health, weapons and their sprites (Lessons 40–42), the
+ * colour translations of players 2–4, the status bar's start (Lesson 50).
+ */
+export function spawnPlayer(world: World, mthing: MapThing): Player | null {
+  const n = mthing.type - 1;
+  if (!world.playeringame[n]) return null;
+
+  const mo = spawnMobj(world, mthing.x << FRACBITS, mthing.y << FRACBITS, ONFLOORZ, MT_PLAYER_INFO);
+  // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`, as for every map thing.
+  mo.angle = Math.imul(ANG45, Math.trunc(mthing.angle / 45)) >>> 0;
+  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0 };
+  mo.player = player;
+  world.players[n] = player;
+  return player;
 }
 
 /**
@@ -208,9 +169,10 @@ const isStart = (type: number): boolean => type === 11 || (type >= 1 && type <= 
  * Spawns one THINGS record, if it belongs in this game, and returns the
  * mobj (null if nothing was spawned). Our `P_SpawnMapThing` (p_mobj.c).
  *
- * In order: deathmatch starts and player starts are only remembered (the
- * player spawns from its start in Lesson 35b); multiplayer-only things are
- * skipped in single player; then the skill bits; then keys in deathmatch.
+ * In order: deathmatch starts are only remembered; player starts are
+ * remembered and, outside deathmatch, spawn that player (`spawnPlayer`),
+ * returning its body; multiplayer-only things are skipped in single player;
+ * then the skill bits; then keys in deathmatch.
  *
  * Not built: `-nomonsters`; the random start into the spawn state's
  * animation (`1 + P_Random() % tics`), which needs states (Lesson 36).
@@ -222,7 +184,8 @@ export function spawnMapThing(world: World, mthing: MapThing): Mobj | null {
   }
   if (mthing.type >= 1 && mthing.type <= 4) {
     world.playerstarts[mthing.type - 1] = mthing;
-    return null;
+    // In deathmatch, players spawn at random deathmatch starts instead (not built).
+    return world.deathmatch ? null : (spawnPlayer(world, mthing)?.mo ?? null);
   }
 
   const info = mapThingInfo(mthing, world);
@@ -250,11 +213,13 @@ export interface MapThingCounts {
 /**
  * What `spawnMapThings` would spawn from `things` at `skill`, counted
  * without spawning anything (and so without rolling P_Random). For the
- * shell's per-skill overlay; vanilla has no such function.
+ * shell's per-skill overlay; vanilla has no such function. The mobjs
+ * include player 1's body (outside deathmatch), as only player 1 plays.
  */
 export function countMapThings(things: readonly MapThing[], skill: Skill, netgame = false, deathmatch = false): MapThingCounts {
   const counts = { mobjs: 0, kills: 0, items: 0 };
   for (const mthing of things) {
+    if (mthing.type === 1 && !deathmatch) counts.mobjs++;
     const info = isStart(mthing.type) ? null : mapThingInfo(mthing, { skill, netgame, deathmatch });
     if (!info) continue;
     counts.mobjs++;

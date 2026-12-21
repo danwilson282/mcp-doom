@@ -19,6 +19,8 @@ import {
   MF_NOGRAVITY,
   MF_NOSECTOR,
   MF_NOTDMATCH,
+  MF_PICKUP,
+  MF_DROPOFF,
   MF_SHADOW,
   MF_SHOOTABLE,
   MF_SOLID,
@@ -493,3 +495,18 @@ export const MAP_THING_INFO: ReadonlyMap<number, MobjInfo> = new Map(
     ],
   ),
 );
+
+/**
+ * The player's type, `MT_PLAYER`: PLAY A, radius 16, height 56. It has no
+ * `doomednum` (vanilla's −1): no map places it; `spawnPlayer` spawns one at
+ * each player start.
+ */
+export const MT_PLAYER_INFO: MobjInfo = {
+  doomednum: -1,
+  name: 'MT_PLAYER',
+  sprite: sprnames.indexOf('PLAY'),
+  frame: 0,
+  radius: 16 * FRACUNIT,
+  height: 56 * FRACUNIT,
+  flags: MF_SOLID | MF_SHOOTABLE | MF_DROPOFF | MF_PICKUP | MF_NOTDMATCH,
+};

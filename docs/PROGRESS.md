@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 35b
+**Current lesson:** 36
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -45,7 +45,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 33 | Wall sliding | done | lesson/33-wall-sliding | 2026-12-20 | skipped |
 | 34 | Heights: steps, drops, gravity & view bob | done | lesson/34-heights-steps-drops-gravity-view-bob | 2026-12-20 | skipped |
 | 35a | Thinkers & map things as mobjs | done | lesson/35a-thinkers-map-things-as-mobjs | 2026-12-21 | skipped |
-| 35b | The player becomes a mobj | todo | | | |
+| 35b | The player becomes a mobj | done | lesson/35b-the-player-becomes-a-mobj | 2026-12-21 | skipped |
 | 36 | The state machine: states & mobjinfo | todo | | | |
 | 37 | Using lines & doors | todo | | | |
 | 38 | Lifts, floors, crushers, switches & walk-over triggers | todo | | | |
@@ -140,3 +140,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-21 · Lesson 35 split into 35a (thinkers, mobjs, spawning map things, sector/blockmap links, renderer from sector lists) and 35b (the player becomes a mobj, moved by the thinker list; `tryMove` relinks). Converting the player rewrites most of the player tests, so it gets its own lesson.
 - 2026-12-21 · Lesson 35a: map things are mobjs (`core/sim/thinkers.ts`: `Thinker`, `ThinkerList` with deferred removal; `core/sim/Mobj.ts`; `core/sim/spawn.ts`: `World` (vanilla's play globals, one per level), `newWorld`, `setThingPosition`/`unsetThingPosition`, `spawnMobj` (rolls `P_Random` for `lastlook`), `spawnMapThing`/`spawnMapThings` with skill, multiplayer and deathmatch filtering, `countMapThings`). `Sector.thinglist` and `Level.blocklinks` are type-only links from `core/map` to `Mobj`. `game/skill.ts` (`sk_baby`…`sk_nightmare`, `SKILLS`); `Game` gains `skill` (default 3), one `rng`, `world`; `tick` runs the thinkers after the player. TEMPORARY `mapThingSprites.ts` → `mapThingInfo.ts` (`MAP_THING_INFO`: name, spawn picture, radius, height, flags for all 118 placeable types; `mobjFlags.ts` gains 14 flags); Lesson 36 replaces it, and must add the spawn state's `1 + P_Random() % tics`. `renderFrame` lost its `things` parameter and walks `sector.thinglist` (`sectorThings`); `ThingLists` is gone. Shell: `?skill=1–5`, **K** next skill (reloads the map), **N** / `?mobjs=1` per-skill counts overlay (`drawMobjOverlay`); hook gains `world()`, `setSkill`, `setMobjOverlay`. `test/helpers/spawnThings.ts#withMapThings` for Node-side e2e frames. `Renderer.freedoom.test.ts` spawns every skill's things to keep Lessons 30–31's hashes (unchanged); `things`/`masked` e2e pins move to skill 3 (start 17 → 6); `masked`/`heights` specs no longer re-save Lessons 31/34's screenshots. New `e2e/mobjs.spec.ts`. MAP01: 115/115/121/128/128 mobjs per skill.
 - 2026-12-21 · Lesson 35a: quiz skipped; take it later with `/quiz 35a`.
+- 2026-12-21 · Lesson 35b: the player is a mobj (`core/sim/player.ts`: `Player` = `player_t` with `mo`, `cmd` and the eyes; `movePlayer(player)` reads `player.cmd`; `playerThink(player, leveltime)` is turn, thrust, eyes only; `placePlayer(level, player, …)` refiles; `playerState` snapshot (the debug hook's `player()`). `core/sim/mobjMove.ts`: `xyMovement(level, mo)` for any mobj (players slide, others stop dead; friction reads `mo.player.cmd`), `zMovement(mo)`, `mobjThinker` = `P_MobjThinker`, plus MAXMOVE/FRICTION/STOPSPEED. `Mobj` gains `player`, `level`, `think()`. `core/sim/map.ts`: `setThingPosition`/`unsetThingPosition` moved here; `tryMove(level, mobj, …)` refiles; `Mover`/`SlideMover` gone; `thingLinks` for the overlay. `core/sim/spawn.ts`: `spawnPlayer(world, mthing)` = `P_SpawnPlayer`, called from inside the THINGS loop (rolls `P_Random`, thinks in its THINGS place); `World.playeringame`/`players`; `MT_PLAYER_INFO`, `MF_PICKUP`. `Game.tick`: `player.cmd = cmd`, `playerThink`, then the thinkers. Every Lesson 15–34 pin unchanged (Game 175-tic, stairs, collision/slide/heights e2e, Lesson 30–31 sprite hashes). Counts include the player's body: MAP01 thinkers 116/116/122/129/129. Overlay (**N**) gains `PLAYER: SECTOR n LIST k` / `BLOCK bx/by LIST k`; hook gains `playerLinks()`. Test helpers `thingAt`/`playerAt`, `playerStart`, `withMapThings(level, skill, at)` (Node-side frames must move the body to the camera). `mobjs.spec` no longer re-saves Lesson 35a's screenshots; new `e2e/playerMobj.spec.ts`.
+- 2026-12-21 · Lesson 35b: quiz skipped; take it later with `/quiz 35b`.

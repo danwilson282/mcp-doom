@@ -50,7 +50,7 @@ test.describe('occlusion with solid segs on MAP01', () => {
     const level = loadLevel(wad!, 'MAP01');
     const game = new Game();
     game.loadLevel(level); // spawns the player and the map's things (Lesson 35a)
-    const player = game.player!;
+    const player = game.player!.mo;
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);

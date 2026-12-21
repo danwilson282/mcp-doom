@@ -1,36 +1,111 @@
-// Moving things up and down: gravity, landing, bumping the ceiling. Our
-// slice of p_mobj.c (P_ZMovement). Side-to-side movement is still
-// `xyMovement` in player.ts until there are map objects (Lesson 35).
-import { FRACUNIT } from '../math/fixed';
+// Moving map objects: momentum, friction, gravity, landing. Our slice of
+// p_mobj.c (P_XYMovement, P_ZMovement, P_MobjThinker). The same code moves
+// the player's body and every other mobj; where they differ, it asks
+// `mo.player`.
+import { FixedMul, FRACUNIT } from '../math/fixed';
+import { type Moving, slideMove, tryMove } from './map';
+import type { Mobj } from './Mobj';
 import { VIEWHEIGHT } from './player';
 
+/** Momentum cap on each axis (p_local.h): 30 map units per tic. */
+export const MAXMOVE = 30 * FRACUNIT;
+/** Momentum kept per tic on the ground (p_local.h): 0xe800 / 0x10000 = 0.90625. */
+export const FRICTION = 0xe800;
+/** Below this on both axes, with no move keys held, a thing stops dead (p_mobj.c). */
+export const STOPSPEED = 0x1000;
 /** How much faster a falling thing falls each tic (p_local.h): 1 map unit per tic, per tic. */
 export const GRAVITY = FRACUNIT;
 
-/** The slice of `mobj_t` vertical movement needs, all fixed. */
-export interface ZMover {
-  /** Feet. */
-  z: number;
-  /** Vertical momentum: how far `z` moves next tic. */
-  momz: number;
-  /** The floor and ceiling the box is between (`tryMove` keeps them up to date). */
-  floorz: number;
-  ceilingz: number;
-  height: number;
-}
-
-/** The slice of `player_t` that `zMovement` touches: the eyes' height above the feet. */
-export interface ViewHeight {
-  /** Eyes above the feet: VIEWHEIGHT (41) at rest, less just after a step up or a hard landing. */
-  viewheight: number;
-  /** How fast `viewheight` is getting back to VIEWHEIGHT; `calcHeight` applies it. */
-  deltaviewheight: number;
+/**
+ * One tic for any mobj: our `P_MobjThinker` (p_mobj.c), what its `think()`
+ * runs. Moves it sideways if it has momentum, then up or down if it's off
+ * its floor or has vertical momentum.
+ *
+ * Not built yet: stepping through its state's animation (Lesson 36),
+ * lost souls' charge (MF_SKULLFLY), and nightmare respawning.
+ */
+export function mobjThinker(mo: Mobj): void {
+  if (mo.momx || mo.momy) xyMovement(mo.level, mo);
+  if (mo.z !== mo.floorz || mo.momz) zMovement(mo);
 }
 
 /**
- * One tic of vertical movement for `mo`; `player` is its player's eyes, or
- * null for a thing that isn't a player. Our `P_ZMovement` (p_mobj.c). It
- * runs only when the thing is off its floor or moving up or down.
+ * Moves `mo` by its momentum, unless a wall is in the way, then applies
+ * friction. Our `P_XYMovement` (p_mobj.c).
+ *
+ * Each step goes through `tryMove`, which refiles the thing in its new
+ * sector's and block's lists. When a step is blocked, a player slides along
+ * the wall (`slideMove`); anything else stops dead.
+ *
+ * Not built yet: missiles exploding on walls (Lesson 43), lost souls
+ * (MF_SKULLFLY), corpses sliding off ledges (MF_CORPSE), the no-momentum
+ * cheat, and a player's run animation stopping with them (Lesson 36).
+ */
+export function xyMovement(level: Moving, mo: Mobj): void {
+  if (!mo.momx && !mo.momy) return;
+
+  mo.momx = clamp(mo.momx, MAXMOVE);
+  mo.momy = clamp(mo.momy, MAXMOVE);
+
+  let xmove = mo.momx;
+  let ymove = mo.momy;
+  do {
+    // Big moves go in two halves, so a step is never wider than the body
+    // and can't hop over a thin wall.
+    // VANILLA QUIRK: only positive moves are tested, and the first half uses
+    // C's `/ 2` (rounds toward zero) while the second uses `>> 1` (rounds
+    // down). An odd positive move over MAXMOVE/2 comes up 1/65536 short.
+    let ptryx: number;
+    let ptryy: number;
+    if (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2) {
+      ptryx = (mo.x + ((xmove / 2) | 0)) | 0;
+      ptryy = (mo.y + ((ymove / 2) | 0)) | 0;
+      xmove >>= 1;
+      ymove >>= 1;
+    } else {
+      ptryx = (mo.x + xmove) | 0;
+      ptryy = (mo.y + ymove) | 0;
+      xmove = ymove = 0;
+    }
+
+    if (!tryMove(level, mo, ptryx, ptryy)) {
+      if (mo.player) {
+        // VANILLA QUIRK: the slide works from the full momentum, even when
+        // it was only the second half that was blocked. And the loop then
+        // carries on with any half still to go, in the old direction, from
+        // wherever the slide left the player.
+        slideMove(level, mo);
+      } else {
+        // Not a player: stop. (The loop still tries any half to go, from here.)
+        mo.momx = mo.momy = 0;
+      }
+    }
+  } while (xmove || ymove);
+
+  // Friction, on the ground only: in the air you keep your speed.
+  if (mo.z > mo.floorz) return;
+  const cmd = mo.player?.cmd;
+  if (
+    mo.momx > -STOPSPEED &&
+    mo.momx < STOPSPEED &&
+    mo.momy > -STOPSPEED &&
+    mo.momy < STOPSPEED &&
+    (!cmd || (cmd.forwardmove === 0 && cmd.sidemove === 0))
+  ) {
+    mo.momx = 0;
+    mo.momy = 0;
+  } else {
+    mo.momx = FixedMul(mo.momx, FRICTION);
+    mo.momy = FixedMul(mo.momy, FRICTION);
+  }
+}
+
+const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -max : v);
+
+/**
+ * One tic of vertical movement for `mo`. Our `P_ZMovement` (p_mobj.c). It
+ * runs only when the thing is off its floor or moving up or down. If it's a
+ * player's body, `mo.player`'s eyes take part.
  *
  * In order:
  * 1. A player whose floor is now above their feet has just stepped up: the
@@ -46,7 +121,8 @@ export interface ViewHeight {
  * (MF_SKULLFLY) and missiles exploding on floors and ceilings (Lessons 36 on);
  * the hard landing's "oof" sound (Lesson 53).
  */
-export function zMovement(mo: ZMover, player: ViewHeight | null): void {
+export function zMovement(mo: Mobj): void {
+  const { player } = mo;
   // Smooth step up.
   if (player && mo.z < mo.floorz) {
     player.viewheight = (player.viewheight - (mo.floorz - mo.z)) | 0;

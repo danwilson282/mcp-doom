@@ -13,11 +13,12 @@ import { skyTextureNum } from '../src/core/render/sky';
 import { loadColormap } from '../src/core/render/palette';
 import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
-import { spawnPlayer, VIEWHEIGHT } from '../src/core/sim';
+import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
 import { Wad } from '../src/core/wad/Wad';
-import { withMapThings } from '../test/helpers/spawnThings';
+import { sk_medium } from '../src/core/game/skill';
+import { playerStart, withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
@@ -61,11 +62,11 @@ test.describe('textured walls on MAP01', () => {
     const level = loadLevel(wad!, 'MAP01');
     const player = spot.at
       ? { x: spot.at.x * FRACUNIT, y: spot.at.y * FRACUNIT, angle: spot.at.angle }
-      : spawnPlayer(level);
+      : playerStart(level);
     const view = setupFrame(player, pointInSubsector(level, player.x, player.y).sector.floorheight + VIEWHEIGHT);
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    renderer.renderFrame(withMapThings(level), view, fb);
+    renderer.renderFrame(withMapThings(level, sk_medium, player), view, fb);
     return fb.hash();
   }
 
@@ -87,7 +88,7 @@ test.describe('textured walls on MAP01', () => {
 
   test('textures change the frame: the start view differs from the flat-coloured one', () => {
     const level = loadLevel(wad!, 'MAP01');
-    const start = spawnPlayer(level);
+    const start = playerStart(level);
     const view = setupFrame(start, pointInSubsector(level, start.x, start.y).sector.floorheight + VIEWHEIGHT);
     const flat = new Framebuffer();
     new Renderer().renderFrame(level, view, flat);

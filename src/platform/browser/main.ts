@@ -23,7 +23,7 @@ import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { countMapThings, type MapThingCounts, placePlayer, type Player, sprnames } from '../../core/sim';
+import { countMapThings, type MapThingCounts, placePlayer, type Player, playerState, sprnames, thingLinks } from '../../core/sim';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
   type AutomapControls,
@@ -175,16 +175,16 @@ function spriteKeyDown(code: string): boolean {
   return true;
 }
 
-/** This frame's viewpoint (R_SetupFrame): from the player's eyes, `viewz`, which calcHeight set this tic. */
+/** This frame's viewpoint (R_SetupFrame): from the player's body, at the eyes, `viewz`, which calcHeight set this tic. */
 function viewFrom(player: Player): ViewSetup {
-  return setupFrame(player, player.viewz);
+  return setupFrame(player.mo, player.viewz);
 }
 
 /** Draws the current view into the framebuffer (core's job), then shows it. */
 function render(): void {
-  if (view === 'automap' && level && automap) drawAutomap(fb, level, automap, game.player);
+  if (view === 'automap' && level && automap) drawAutomap(fb, level, automap, game.player?.mo ?? null);
   else if (view === 'projection' && level && game.player) {
-    const room = pointInSubsector(level, game.player.x, game.player.y).sector;
+    const room = game.player.mo.subsector.sector;
     drawProjection(fb, viewTables, viewFrom(game.player), level, room);
   }
   else if (view === 'projection') fb.clear(0); // no map loaded
@@ -197,7 +197,10 @@ function render(): void {
       const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
       drawClipOverlay(fb, viewTables.viewheight, frameStats, totals, renderer.solidsegs, walkLimit ?? undefined);
     } else if (planesOn) drawPlaneOverlay(fb, viewTables.viewheight, frameStats);
-    else if (mobjOverlay) drawMobjOverlay(fb, viewTables.viewheight, game.skill, skillCounts, game.world?.thinkers.size ?? 0);
+    else if (mobjOverlay) {
+      const links = thingLinks(level, game.player.mo);
+      drawMobjOverlay(fb, viewTables.viewheight, game.skill, skillCounts, game.world?.thinkers.size ?? 0, links);
+    }
   }
   else if (view === '3d') fb.clear(0); // no map loaded
   else if (view === 'textures' && textures) drawTextureBrowser(fb, textures, textureNum);
@@ -470,7 +473,7 @@ function automapControls(): AutomapControls {
  */
 function runTic(): void {
   game.tick(cmdBuilder.build(input.keys()));
-  if (automap && view === 'automap') automapTicker(automap, game.player, automapControls());
+  if (automap && view === 'automap') automapTicker(automap, game.player?.mo ?? null, automapControls());
 }
 
 /** Our D_Display, called every display refresh: redraw only if the game moved on. */
@@ -585,21 +588,22 @@ installDebugHook({
     loop.resume();
   },
   runTics: (n) => loop.runTics(n),
-  player: () => (game.player ? { ...game.player } : null),
+  player: () => (game.player ? playerState(game.player) : null),
   setPlayer: (x, y, angle) => {
     if (!level || !game.player) return;
-    Object.assign(game.player, placePlayer(level, x * FRACUNIT, y * FRACUNIT, angle >>> 0));
+    placePlayer(level, game.player, x * FRACUNIT, y * FRACUNIT, angle >>> 0);
     render();
   },
   subsector: () => {
     if (!level || !game.player) return null;
-    const sub = pointInSubsector(level, game.player.x, game.player.y);
+    const sub = pointInSubsector(level, game.player.mo.x, game.player.mo.y);
     return { subsector: level.subsectors.indexOf(sub), sector: level.sectors.indexOf(sub.sector) };
   },
+  playerLinks: () => (level && game.player ? thingLinks(level, game.player.mo) : null),
   visitOrder: () => {
     if (!level || !game.player) return null;
     const order: number[] = [];
-    renderBspNode(level, game.player, (s) => order.push(s));
+    renderBspNode(level, game.player.mo, (s) => order.push(s));
     return order;
   },
   columnOf: (x, y) => {

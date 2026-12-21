@@ -17,6 +17,7 @@ import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
 import { Wad } from '../src/core/wad/Wad';
+import { sk_medium } from '../src/core/game/skill';
 import { withMapThings } from '../test/helpers/spawnThings';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -69,7 +70,7 @@ test.describe('lit walls on MAP01', () => {
     const r = new Renderer(renderer.tables, renderer.textures, lit ? renderer.colormaps : null, renderer.flats);
     r.skytexture = renderer.skytexture;
     r.sprites = renderer.sprites;
-    r.renderFrame(withMapThings(level), view, fb);
+    r.renderFrame(withMapThings(level, sk_medium, player), view, fb);
     return fb.hash();
   }
 

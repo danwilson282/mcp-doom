@@ -6,23 +6,24 @@ import { type Level, loadLevel } from '../map/Level';
 import { sk_baby, sk_easy, sk_hard, sk_medium, sk_nightmare, type Skill, SKILLS } from '../game/skill';
 import { MTF_AMBUSH, MTF_EASY, MTF_HARD, MTF_NORMAL, MTF_NOTSINGLE } from '../map/loadThings';
 import type { MapThing, Sector } from '../map/types';
-import { ANG45, ANG90, ANG180 } from '../math/angle';
+import { ANG45, ANG90, ANG180, ANG270 } from '../math/angle';
+import { emptyTicCmd } from '../game/ticcmd';
 import { FRACUNIT } from '../math/fixed';
 import { Random, rndtable } from '../math/random';
 import { Wad } from '../wad/Wad';
-import { MAP_THING_INFO, type MobjInfo } from './mapThingInfo';
+import { MAP_THING_INFO, type MobjInfo, MT_PLAYER_INFO } from './mapThingInfo';
 import { Mobj } from './Mobj';
-import { MF_AMBUSH, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
+import { setThingPosition, unsetThingPosition } from './map';
+import { MF_AMBUSH, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
+import { PLAYERHEIGHT, PLAYERRADIUS, VIEWHEIGHT } from './player';
 import {
   countMapThings,
   newWorld,
   ONCEILINGZ,
   ONFLOORZ,
-  setThingPosition,
   spawnMapThing,
   spawnMapThings,
   spawnMobj,
-  unsetThingPosition,
   type World,
 } from './spawn';
 
@@ -212,15 +213,24 @@ describe('spawnMapThing (P_SpawnMapThing)', () => {
     expect(spawnMapThing({ ...worldWith(), netgame: true, deathmatch: true }, key)).toBeNull();
   });
 
-  it('player starts (1–4) and deathmatch starts (11) are remembered, not spawned, whatever their skill bits', () => {
+  it('player starts (1–4) and deathmatch starts (11) are remembered whatever their skill bits; only players in the game spawn', () => {
     const world = worldWith();
+    const p1 = thing(1, 64, 64, { options: 0 });
     const p2 = thing(2, 10, 20, { options: 0 });
     const dm = thing(11, 30, 40);
-    expect(spawnMapThing(world, p2)).toBeNull();
+    expect(spawnMapThing(world, p2)).toBeNull(); // player 2 isn't playing
     expect(spawnMapThing(world, dm)).toBeNull();
-    expect(world.playerstarts).toEqual([null, p2, null, null]);
+    const body = spawnMapThing(world, p1);
+    expect(body?.info.name).toBe('MT_PLAYER');
+    expect(world.playerstarts).toEqual([p1, p2, null, null]);
     expect(world.deathmatchstarts).toEqual([dm]);
-    expect([...world.thinkers]).toEqual([]);
+    expect([...world.thinkers]).toEqual([body]);
+  });
+
+  it('in deathmatch a player start is only remembered: players spawn at deathmatch starts instead', () => {
+    const world = { ...worldWith(), deathmatch: true };
+    expect(spawnMapThing(world, thing(1))).toBeNull();
+    expect(world.players[0]).toBeNull();
   });
 
   it('counts the monsters (MF_COUNTKILL) and items (MF_COUNTITEM) for the end-of-level tally', () => {
@@ -234,6 +244,71 @@ describe('spawnMapThing (P_SpawnMapThing)', () => {
   });
 });
 
+describe('spawnPlayer (P_SpawnPlayer)', () => {
+  /** Spawns a world's things on the two-room map and returns player 1. */
+  function player1(things: MapThingSpec[]) {
+    const world = worldWith(things);
+    spawnMapThings(world);
+    return { world, p: world.players[0]! };
+  }
+
+  it('stands its body on the player 1 start, in fixed point, not moving: an MT_PLAYER mobj that points back at it', () => {
+    const { p } = player1([{ x: 64, y: -32, angle: 90, type: 1 }]);
+    expect([p.mo.x, p.mo.y, p.mo.angle]).toEqual([64 * F, -32 * F, ANG90]);
+    expect([p.mo.momx, p.mo.momy, p.mo.momz]).toEqual([0, 0, 0]);
+    expect(p.mo.info).toBe(MT_PLAYER_INFO);
+    expect([p.mo.radius, p.mo.height]).toEqual([PLAYERRADIUS, PLAYERHEIGHT]);
+    expect(p.mo.player).toBe(p);
+    expect(p.cmd).toEqual(emptyTicCmd());
+  });
+
+  it('uses the type-1 thing, not other players’ starts or monsters', () => {
+    const { world, p } = player1([
+      { x: 10, y: 10, angle: 0, type: 2 }, // player 2 start
+      { x: 20, y: 20, angle: 0, type: 3004 },
+      { x: 30, y: 40, angle: 180, type: 1 },
+    ]);
+    expect([p.mo.x, p.mo.y, p.mo.angle]).toEqual([30 * F, 40 * F, ANG180]);
+    expect(world.players.slice(1)).toEqual([null, null, null]);
+  });
+
+  it('snaps the facing down to a multiple of 45° (integer division)', () => {
+    const facing = (angle: number): number => player1([{ x: 0, y: 0, angle, type: 1 }]).p.mo.angle;
+    expect(facing(0)).toBe(0);
+    expect(facing(44)).toBe(0);
+    expect(facing(89)).toBe(ANG45);
+    expect(facing(270)).toBe(ANG270);
+    expect(facing(359)).toBe((7 * ANG45) >>> 0);
+  });
+
+  it('stands on the floor of the sector it starts in, eyes VIEWHEIGHT up, with MF_DROPOFF', () => {
+    // The east room of the two-room map: floor 24, ceiling 128.
+    const { p } = player1([{ x: 192, y: 64, angle: 0, type: 1 }]);
+    expect([p.mo.z, p.mo.floorz, p.mo.ceilingz]).toEqual([24 * F, 24 * F, 128 * F]);
+    expect([p.viewheight, p.deltaviewheight, p.viewz, p.bob]).toEqual([VIEWHEIGHT, 0, (24 + 41) * F, 0]);
+    expect(p.mo.flags & MF_DROPOFF).toBeTruthy();
+    expect([PLAYERHEIGHT, PLAYERRADIUS]).toEqual([56 * F, 16 * F]);
+  });
+
+  it('files the body like any mobj: in the thinker list, its sector’s thing list and its block’s', () => {
+    const { world, p } = player1([{ x: 192, y: 64, angle: 0, type: 1 }]);
+    expect([...world.thinkers]).toEqual([p.mo]);
+    expect(world.level.sectors[1]!.thinglist).toBe(p.mo);
+    expect(world.level.blocklinks[1]).toBe(p.mo); // x = 192 is in the second 128-wide block from x = −8
+  });
+
+  it('rolls P_Random like any spawn, in its THINGS place: one more thing before a monster shifts its roll', () => {
+    const imp = { x: 32, y: 32, angle: 0, type: 3001 };
+    const without = worldWith([imp]);
+    spawnMapThings(without);
+    const withPlayer = worldWith([{ x: 64, y: 64, angle: 0, type: 1 }, imp]);
+    spawnMapThings(withPlayer);
+    expect([without.rng.state.prndindex, withPlayer.rng.state.prndindex]).toEqual([1, 2]);
+    const lastlook = (w: World) => [...w.thinkers].map((t) => (t instanceof Mobj ? t.lastlook : -1)).at(-1);
+    expect([lastlook(without), lastlook(withPlayer)]).toEqual([rndtable[1]! % 4, rndtable[2]! % 4]);
+  });
+});
+
 describe('spawnMapThings (P_LoadThings)', () => {
   it("spawns the level's things in THINGS order", () => {
     const world = worldWith([
@@ -242,9 +317,10 @@ describe('spawnMapThings (P_LoadThings)', () => {
       { x: 96, y: 96, angle: 0, type: 2028 },
     ]);
     spawnMapThings(world);
-    expect([...world.thinkers].map((t) => (t instanceof Mobj ? t.info.name : '?'))).toEqual(['MT_BARREL', 'MT_MISC31']);
+    // The player's body is spawned in its THINGS place, so it thinks first here.
+    expect([...world.thinkers].map((t) => (t instanceof Mobj ? t.info.name : '?'))).toEqual(['MT_PLAYER', 'MT_BARREL', 'MT_MISC31']);
     expect(world.playerstarts[0]).toMatchObject({ x: 32, y: 32 });
-    expect(sectorList(world.level.sectors[0]!)).toEqual([96, 64]);
+    expect(sectorList(world.level.sectors[0]!)).toEqual([96, 64, 32]);
   });
 });
 
@@ -266,6 +342,8 @@ describe('countMapThings: what spawnMapThings would make, without spawning', () 
         expect(countMapThings(world.level.things, skill, netgame)).toEqual(real);
       }
     }
-    expect(SKILLS.map((skill) => countMapThings(levelWith(things).things, skill).mobjs)).toEqual([2, 2, 2, 3, 3]);
+    // Each count includes player 1's body.
+    expect(SKILLS.map((skill) => countMapThings(levelWith(things).things, skill).mobjs)).toEqual([3, 3, 3, 4, 4]);
+    expect(countMapThings(levelWith(things).things, sk_medium, true, true).mobjs).toBe(2); // deathmatch: the bonus and the barrel; no player from its start, no key
   });
 });

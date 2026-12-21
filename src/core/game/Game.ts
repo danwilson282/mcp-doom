@@ -3,7 +3,7 @@
 // when a tic is due, the game never asks the clock.
 import type { Level } from '../map/Level';
 import { Random } from '../math/random';
-import { type Player, playerThink, spawnPlayer } from '../sim/player';
+import { type Player, playerThink } from '../sim/player';
 import { newWorld, spawnMapThings, type World } from '../sim/spawn';
 import { type Skill, sk_medium } from './skill';
 import { emptyTicCmd, type TicCmd } from './ticcmd';
@@ -30,34 +30,43 @@ export class Game {
   level: Level | null = null;
   /** The level's thinkers and spawned things, or null before a level is loaded. */
   world: World | null = null;
-  /** Player 1, spawned when a level loads. */
+  /** Player 1, spawned when a level loads (its body is `player.mo`, in the world's thinker list). */
   player: Player | null = null;
   /** Tics run in this level (`leveltime`): restarts at 0 for each level. The view bob's clock. */
   leveltime = 0;
 
   /**
    * Starts a level: our `G_DoLoadLevel` → `P_SetupLevel`, which empties the
-   * thinker list and spawns the player and the map's things from THINGS.
-   * `level` must be freshly loaded: spawning links things into its sectors.
+   * thinker list and spawns the map's things from THINGS, the player among
+   * them, at their start. `level` must be freshly loaded: spawning links
+   * things into its sectors. Throws if the map has no player 1 start, or
+   * (vanilla's error) a thing type it doesn't know; then `player` is
+   * whatever was spawned before the error, maybe null.
    */
   loadLevel(level: Level): void {
     this.level = level;
     this.leveltime = 0;
     this.player = null; // nothing of the last level survives a failed spawn
-    this.world = null;
-    this.player = spawnPlayer(level);
     this.world = newWorld(level, this.skill, this.rng);
-    spawnMapThings(this.world);
+    try {
+      spawnMapThings(this.world);
+    } finally {
+      this.player = this.world.players[0] ?? null;
+    }
+    if (!this.player) throw new Error('map has no player 1 start (THINGS type 1)');
   }
 
   /**
-   * Runs one tic with this input: `G_Ticker` → `P_Ticker`, which lets each
-   * player think, then runs the thinker list.
+   * Runs one tic with this input: `G_Ticker`, which hands the player its
+   * cmd, → `P_Ticker`, which lets each player think (turn, thrust, eyes),
+   * then runs the thinker list, where every mobj moves: the player's body
+   * in its turn among them.
    */
   tick(cmd: TicCmd): void {
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
-    if (this.level && this.player && this.world) {
-      playerThink(this.level, this.player, this.cmd, this.leveltime);
+    if (this.player && this.world) {
+      this.player.cmd = this.cmd;
+      playerThink(this.player, this.leveltime);
       this.world.thinkers.run(); // P_RunThinkers
       this.leveltime++; // P_Ticker, after the thinkers
     }

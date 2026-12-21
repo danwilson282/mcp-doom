@@ -53,7 +53,7 @@ test.describe('with freedoom2.wad', () => {
     const game = new Game();
     game.loadLevel(level);
     const fb = new Framebuffer();
-    drawAutomap(fb, level, view, game.player);
+    drawAutomap(fb, level, view, game.player!.mo);
     return fb.hash();
   }
 

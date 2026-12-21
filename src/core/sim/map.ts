@@ -1,9 +1,10 @@
-// Moving things around the map without walking through walls. Our slice of
-// p_map.c (P_CheckPosition, PIT_CheckLine, P_TryMove, P_SlideMove) and of
-// p_maputl.c (P_PointOnLineSide, P_BoxOnLineSide, P_LineOpening,
-// P_AproxDistance).
+// Moving things around the map without walking through walls, and filing
+// them where they can be found. Our slice of p_map.c (P_CheckPosition,
+// PIT_CheckLine, P_TryMove, P_SlideMove) and of p_maputl.c
+// (P_PointOnLineSide, P_BoxOnLineSide, P_LineOpening, P_AproxDistance,
+// P_SetThingPosition, P_UnsetThingPosition).
 import type { Level } from '../map/Level';
-import { MAPBLOCKSHIFT } from '../map/loadBlockmap';
+import { blockAt, MAPBLOCKSHIFT } from '../map/loadBlockmap';
 import type { Line } from '../map/types';
 import { ML_BLOCKING, ML_TWOSIDED, SlopeType } from '../map/types';
 import { ANG180, ANGLETOFINESHIFT } from '../math/angle';
@@ -14,7 +15,8 @@ import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { blockLinesIterator } from './blockIter';
 import { traceLines } from './lineTrace';
-import { MF_DROPOFF } from './mobjFlags';
+import type { Mobj } from './Mobj';
+import { MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
 
 /** Which side of a line something is on: 0 front (right of v1 → v2), 1 back. */
 export type LineSide = 0 | 1;
@@ -116,24 +118,114 @@ export function lineOpening(line: Pick<Line, 'sidenum' | 'frontsector' | 'backse
   return { opentop, openbottom, openrange: (opentop - openbottom) | 0, lowfloor };
 }
 
+
+/** The parts of the level that say where a thing is. */
+type Placing = Pick<Level, 'nodes' | 'subsectors' | 'blockmap' | 'blocklinks'>;
+
 /**
- * Something that moves and collides: a square `radius` out from (x, y) on
- * each side, from its feet at `z` up `height`, all fixed. The slice of
- * vanilla's `mobj_t` moving needs.
+ * The index into `blocklinks` of the block (x, y) is in, or -1 off the grid.
+ * Vanilla writes the shift and the range check out in both functions below.
  */
-export interface Mover {
-  x: number;
-  y: number;
-  /** Height of its feet above (or below) height 0. */
-  z: number;
-  radius: number;
-  height: number;
-  /** The highest floor and lowest ceiling under its box where it stands: what `checkPosition` found there. */
-  floorz: number;
-  ceilingz: number;
-  /** `MF_*` bits (mobjFlags.ts). */
-  flags: number;
+function blockIndex(level: Placing, x: number, y: number): number {
+  const { bmapwidth, bmapheight } = level.blockmap;
+  const [bx, by] = blockAt(level.blockmap, x, y);
+  return bx >= 0 && bx < bmapwidth && by >= 0 && by < bmapheight ? by * bmapwidth + bx : -1;
 }
+
+/**
+ * Files `thing` under where it now is: sets its subsector, then pushes it
+ * onto the front of its sector's thing list (unless MF_NOSECTOR) and of its
+ * block's (unless MF_NOBLOCKMAP). Our `P_SetThingPosition` (p_maputl.c).
+ *
+ * Only the centre counts: a thing straddling two sectors or blocks is
+ * listed in one. So the renderer draws a thing only if the BSP walk reaches
+ * the sector its centre is in, even when part of it pokes into a room in
+ * view; and collision (Lesson 40) searches every block a box *plus* the
+ * biggest thing radius could reach.
+ *
+ * To move a thing: `unsetThingPosition`, change x and y, `setThingPosition`.
+ */
+export function setThingPosition(level: Placing, thing: Mobj): void {
+  const ss = pointInSubsector(level, thing.x, thing.y);
+  thing.subsector = ss;
+
+  if (!(thing.flags & MF_NOSECTOR)) {
+    const sec = ss.sector;
+    thing.sprev = null;
+    thing.snext = sec.thinglist;
+    if (sec.thinglist) sec.thinglist.sprev = thing;
+    sec.thinglist = thing;
+  }
+
+  if (!(thing.flags & MF_NOBLOCKMAP)) {
+    const block = blockIndex(level, thing.x, thing.y);
+    if (block >= 0) {
+      const head = level.blocklinks[block] ?? null;
+      thing.bprev = null;
+      thing.bnext = head;
+      if (head) head.bprev = thing;
+      level.blocklinks[block] = thing;
+    } else {
+      // Off the map's grid: in no block, so nothing will bump into it.
+      thing.bnext = thing.bprev = null;
+    }
+  }
+}
+
+/**
+ * Takes `thing` out of its sector's and block's lists. Our
+ * `P_UnsetThingPosition` (p_maputl.c). Its x and y must still be where
+ * `setThingPosition` filed it: that's how the block is found when it's the
+ * head of the block's list.
+ */
+export function unsetThingPosition(level: Placing, thing: Mobj): void {
+  if (!(thing.flags & MF_NOSECTOR)) {
+    if (thing.snext) thing.snext.sprev = thing.sprev;
+    if (thing.sprev) thing.sprev.snext = thing.snext;
+    else thing.subsector.sector.thinglist = thing.snext;
+  }
+
+  if (!(thing.flags & MF_NOBLOCKMAP)) {
+    if (thing.bnext) thing.bnext.bprev = thing.bprev;
+    if (thing.bprev) thing.bprev.bnext = thing.bnext;
+    else {
+      const block = blockIndex(level, thing.x, thing.y);
+      if (block >= 0) level.blocklinks[block] = thing.bnext;
+    }
+  }
+}
+
+/** Where a thing is filed: its sector (by index) and block, and how many things are in each list, itself included. */
+export interface ThingLinks {
+  sector: number;
+  sectorThings: number;
+  /** Its block's column and row, or null off the grid. */
+  block: { bx: number; by: number } | null;
+  blockThings: number;
+}
+
+/**
+ * Where `thing` is filed now, for the shell's debug overlay: what
+ * `setThingPosition` last did with it. Not in vanilla.
+ */
+export function thingLinks(level: Placing & Pick<Level, 'sectors'>, thing: Mobj): ThingLinks {
+  const sector = thing.subsector.sector;
+  let sectorThings = 0;
+  for (let mo = sector.thinglist; mo; mo = mo.snext) sectorThings++;
+  const index = blockIndex(level, thing.x, thing.y);
+  let blockThings = 0;
+  if (index >= 0) for (let mo = level.blocklinks[index] ?? null; mo; mo = mo.bnext) blockThings++;
+  const { bmapwidth } = level.blockmap;
+  return {
+    sector: level.sectors.indexOf(sector),
+    sectorThings,
+    block: index >= 0 ? { bx: index % bmapwidth, by: Math.trunc(index / bmapwidth) } : null,
+    blockThings,
+  };
+}
+
+/** The parts of the level a move reads and writes: the lines to hit, and the lists to refile the thing in. */
+export type Moving = Pick<Level, 'blockmap' | 'blocklinks' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>;
 
 /**
  * The biggest step up a thing can take, and the biggest drop a thing without
@@ -160,7 +252,7 @@ export interface PositionCheck {
  * Could a thing of this `radius` stand at (x, y)? Null if a line blocks it,
  * otherwise the floor and ceiling it would have. Our `P_CheckPosition`
  * (p_map.c), lines only: vanilla first tests the thing against other things
- * (`PIT_CheckThing`), which needs map objects (Lesson 35 on). The
+ * (`PIT_CheckThing`), which comes with items and solid things (Lesson 40). The
  * walk-over-line list (`spechit`) comes with triggers in Lesson 38.
  *
  * The box covers at most 2×2 blocks for a player (32 units wide, blocks 128),
@@ -243,18 +335,14 @@ function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): bo
  * - unless it has MF_DROPOFF, its box doesn't hang over a drop of more
  *   than 24 units.
  *
- * Then it moves, taking the new spot's floor and ceiling. Its `z` isn't
+ * Then it moves, taking the new spot's floor and ceiling, and is refiled
+ * in the sector and block lists under its new centre (unset, move, set), so
+ * the renderer and collision find it where it now is. Its `z` isn't
  * touched: stepping up or falling is `zMovement`'s job, later in the tic.
- * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on),
- * relinking the thing into the blockmap's thing lists (Lesson 35) and
- * walk-over lines it crossed (Lesson 38).
+ * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on), other
+ * things in the way (Lesson 40) and walk-over lines it crossed (Lesson 38).
  */
-export function tryMove(
-  level: Pick<Level, 'blockmap' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>,
-  thing: Mover,
-  x: number,
-  y: number,
-): boolean {
+export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boolean {
   const tm = checkPosition(level, thing.radius, x, y);
   if (!tm) return false;
 
@@ -263,10 +351,13 @@ export function tryMove(
   if (tm.floorz - thing.z > MAXSTEP) return false; // too big a step up
   if (!(thing.flags & MF_DROPOFF) && tm.floorz - tm.dropoffz > MAXSTEP) return false; // don't stand over a dropoff
 
+  // The move is OK: refile the thing under its new spot.
+  unsetThingPosition(level, thing);
   thing.floorz = tm.floorz;
   thing.ceilingz = tm.ceilingz;
   thing.x = x;
   thing.y = y;
+  setThingPosition(level, thing);
   return true;
 }
 
@@ -317,11 +408,6 @@ export function hitSlideLine(
   return [FixedMul(newlen, finecosine[fine]!), FixedMul(newlen, finesine[fine]!)];
 }
 
-/** A `Mover` with momentum, fixed map units per tic: what sliding needs (vanilla's `mobj_t` momx, momy). */
-export interface SlideMover extends Mover {
-  momx: number;
-  momy: number;
-}
 
 /**
  * Called when a step is blocked: moves `thing` as far as it can along its
@@ -336,10 +422,7 @@ export interface SlideMover extends Mover {
  * traces found no wall at all, it "stairsteps": tries the move's y part
  * alone, then its x part alone.
  */
-export function slideMove(
-  level: Pick<Level, 'blockmap' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>,
-  thing: SlideMover,
-): void {
+export function slideMove(level: Moving, thing: Mobj): void {
   const stairstep = (): void => {
     if (!tryMove(level, thing, thing.x, (thing.y + thing.momy) | 0)) {
       tryMove(level, thing, (thing.x + thing.momx) | 0, thing.y);

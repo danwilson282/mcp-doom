@@ -73,18 +73,18 @@ test.describe('the subsector highlight on MAP01', () => {
       for (const [, k] of step.keys) keys[k] = true;
       for (let i = 0; i < step.tics; i++) {
         game.tick(builder.build(keys));
-        automapTicker(view, game.player, NO_CONTROLS);
+        automapTicker(view, game.player!.mo, NO_CONTROLS);
       }
     }
     toggleSubsectorHighlight(view);
     // The zoom tics are game tics too: the player may still be gliding.
     for (let i = 0; i < ZOOM_TICS; i++) {
       game.tick(builder.build(noKeys()));
-      automapTicker(view, game.player, { ...NO_CONTROLS, zoomMul: M_ZOOMIN });
+      automapTicker(view, game.player!.mo, { ...NO_CONTROLS, zoomMul: M_ZOOMIN });
     }
     const fb = new Framebuffer();
-    drawAutomap(fb, level, view, game.player);
-    const sub = pointInSubsector(level, game.player!.x, game.player!.y);
+    drawAutomap(fb, level, view, game.player!.mo);
+    const sub = pointInSubsector(level, game.player!.mo.x, game.player!.mo.y);
     return {
       where: { subsector: level.subsectors.indexOf(sub), sector: level.sectors.indexOf(sub.sector) },
       hash: fb.hash(),

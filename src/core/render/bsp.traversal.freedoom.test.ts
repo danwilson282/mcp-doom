@@ -4,7 +4,7 @@ import { leavesFromRoot } from '../../../test/helpers/bspWalk';
 import { describeIfWad } from '../../../test/helpers/describeIfWad';
 import { type Level, loadLevel } from '../map/Level';
 import { ANG45 } from '../math/angle';
-import { spawnPlayer } from '../sim/player';
+import { playerStart } from '../../../test/helpers/spawnThings';
 import { listMaps } from '../wad/namespaces';
 import { Wad } from '../wad/Wad';
 import { pointInSubsector, renderBspNode, type Viewer } from './bsp';
@@ -22,7 +22,7 @@ describeIfWad('freedoom2.wad', 'renderBspNode on freedoom2.wad', (wadPath) => {
   it('on every map, from the start at 8 facings: your own subsector first, every visit a real leaf, none twice', () => {
     for (const map of listMaps(wad)) {
       const level = loadLevel(wad, map);
-      const start = spawnPlayer(level);
+      const start = playerStart(level);
       const leaves = new Set(leavesFromRoot(level));
       const here = level.subsectors.indexOf(pointInSubsector(level, start.x, start.y));
       for (let turn = 0; turn < 8; turn++) {
@@ -38,7 +38,7 @@ describeIfWad('freedoom2.wad', 'renderBspNode on freedoom2.wad', (wadPath) => {
 
   it('MAP01 from the start: a stable visit order (any change to traversal or culling changes this hash)', () => {
     const level = loadLevel(wad, 'MAP01');
-    const order = visitOrder(level, spawnPlayer(level));
+    const order = visitOrder(level, playerStart(level));
     expect(order.length).toBe(518); // of 698
     expect(fnv1a(new Uint8Array(Uint16Array.from(order).buffer))).toBe(1300579660);
   });

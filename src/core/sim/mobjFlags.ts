@@ -21,6 +21,8 @@ export const MF_SPAWNCEILING = 0x100;
 export const MF_NOGRAVITY = 0x200;
 /** May step off ledges taller than 24 units. The player has it; monsters don't, so they stay on their side of a cliff. */
 export const MF_DROPOFF = 0x400;
+/** Picks up the items it touches: the player (Lesson 40). */
+export const MF_PICKUP = 0x800;
 /** Flies: can move up and down on its own (cacodemons, lost souls, pain elementals). */
 export const MF_FLOAT = 0x4000;
 /** Drawn as a shimmering smudge: the spectre. */

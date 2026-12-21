@@ -57,12 +57,13 @@ describeIfWad('freedoom2.wad', 'spawning map things (freedoom2.wad)', (wadPath) 
     // Skills 1–2 share the easy bit, 4–5 the hard bit.
     expect(rows[0]).toEqual({ ...rows[1], skill: 1 });
     expect(rows[3]).toEqual({ ...rows[4], skill: 4 });
+    // Each count includes the player's body (Lesson 35b): 115/115/121/128/128 map things before.
     expect(rows.map((r) => [r.mobjs, r.kills, r.items])).toEqual([
-      [115, 11, 32],
-      [115, 11, 32],
-      [121, 18, 32],
-      [128, 28, 32],
-      [128, 28, 32],
+      [116, 11, 32],
+      [116, 11, 32],
+      [122, 18, 32],
+      [129, 28, 32],
+      [129, 28, 32],
     ]);
   });
 });
