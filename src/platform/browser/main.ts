@@ -37,7 +37,9 @@ import {
   M_ZOOMOUT,
   toggleFollow,
   toggleSubsectorHighlight,
+  toggleTraceOverlay,
   toggleVisitOrder,
+  traceAhead,
   zoomOutFull,
 } from '../../core/ui/automap';
 import { playerPalette } from '../../core/ui/screenFlash';
@@ -566,7 +568,7 @@ function togglePause(): void {
  * The automap's key handling, as in vanilla's AM_Responder. Zoom (= -) and,
  * with follow off, pan (arrows) are held keys, applied once per tic by
  * automapTicker. 0 (whole map), F (follow), R (reveal: vanilla's IDDT cheat), and our debug views B
- * (sector/subsector highlight) and O (BSP visit order) act at once. Returns true if the automap took the key, so the
+ * (sector/subsector highlight), O (BSP visit order) and T (a trace ahead, Lesson 41) act at once. Returns true if the automap took the key, so the
  * game doesn't see it.
  */
 function automapKeyDown(code: string): boolean {
@@ -583,6 +585,9 @@ function automapKeyDown(code: string): boolean {
     render();
   } else if (code === 'KeyO') {
     toggleVisitOrder(automap);
+    render();
+  } else if (code === 'KeyT') {
+    toggleTraceOverlay(automap);
     render();
   } else if (ZOOM_IN_KEYS.includes(code) || ZOOM_OUT_KEYS.includes(code)) {
     automapKeys.add(code);
@@ -699,6 +704,20 @@ installDebugHook({
   },
   setSprite,
   setAutomapReveal,
+  setTraceOverlay: (on) => {
+    if (!automap || automap.showTrace === on) return;
+    toggleTraceOverlay(automap);
+    render();
+  },
+  trace: () => {
+    const mo = game.player?.mo;
+    if (!level || !mo) return null;
+    return traceAhead(level, mo).hits.map((ic) =>
+      'line' in ic
+        ? { kind: 'line', line: level!.lines.indexOf(ic.line), frac: ic.frac }
+        : { kind: 'thing', type: ic.thing.type, x: ic.thing.x / FRACUNIT, y: ic.thing.y / FRACUNIT, frac: ic.frac },
+    );
+  },
   givePower: (power) => {
     if (!game.player || !isPowerType(power)) return;
     givePower(game.player, power);

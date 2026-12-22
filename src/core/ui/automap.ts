@@ -10,8 +10,10 @@ import { FixedDiv, FixedMul, FRACBITS, FRACUNIT, MAXINT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
 import { CLIPANGLE, pointInSubsector, renderBspNode } from '../render/bsp';
 import { BOTTOM, clipFline, drawFline, type FLine, LEFT, RIGHT, TOP } from '../render/drawLine';
+import { drawDebugText, GLYPH_HEIGHT, textWidth } from '../render/debugText';
 import type { Framebuffer } from '../render/Framebuffer';
 import type { Mobj } from '../sim/Mobj';
+import { type Divline, type Intercept, pathTraverse, PT_ADDLINES, PT_ADDTHINGS } from '../sim/pathTraverse';
 import { PLAYERRADIUS } from '../sim/player';
 
 /** What the automap reads from the player's body (`player.mo`): where they are and which way they face. */
@@ -55,6 +57,11 @@ export const SUBSECTOR_HIGHLIGHT = GREENS + 7;
  */
 export const VISIT_RAMP: readonly number[] = [160, 161, 162, 163, 164, 165, 166, 167];
 export const CULLED_COLOR = GRAYS + 10;
+/** The trace overlay (T): lines it crosses in bright green, each thing's tested diagonal in blue. */
+export const TRACE_LINE_COLOR = GREENS;
+export const TRACE_THING_COLOR = 256 - 4 * 16 + 8;
+/** How far the trace overlay looks ahead: 2048 map units, as far as a bullet goes (`MISSILERANGE`, Lesson 42). */
+export const TRACE_RANGE = 2048 * FRACUNIT;
 
 /** The line special for a walk-over teleporter, drawn in a darker red. */
 const TELEPORT_SPECIAL = 39;
@@ -101,6 +108,8 @@ export interface AutomapView {
   showSubsector: boolean;
   /** Debug view, not in vanilla: colour subsectors by BSP visit order from the player (O). */
   showVisitOrder: boolean;
+  /** Debug view, not in vanilla: trace TRACE_RANGE ahead of the player and number what it crosses (T). */
+  showTrace: boolean;
 }
 
 /** Map-space points and lines (`mpoint_t`, `mline_t`): 16.16 fixed. */
@@ -185,6 +194,7 @@ export function createAutomapView(level: Level, fw: number, fh: number): Automap
     oldLocY: 0,
     showSubsector: false,
     showVisitOrder: false,
+    showTrace: false,
   };
 
   // AM_initVariables: size the window, centre it, then clamp it.
@@ -279,6 +289,32 @@ export function toggleSubsectorHighlight(view: AutomapView): void {
 /** The O key: the visit-order heatmap on or off. A debug view, not vanilla. */
 export function toggleVisitOrder(view: AutomapView): void {
   view.showVisitOrder = !view.showVisitOrder;
+}
+
+/** The T key: the trace overlay on or off. A debug view, not vanilla. */
+export function toggleTraceOverlay(view: AutomapView): void {
+  view.showTrace = !view.showTrace;
+}
+
+/**
+ * What a trace TRACE_RANGE straight ahead of `from` crosses, lines and
+ * things, nearest first, as `pathTraverse` hands them out, and the trace
+ * itself. `from`'s own body is left out, as a shot leaves out its shooter.
+ * The trace overlay draws this; the debug hook reports it.
+ */
+export function traceAhead(level: Level, from: MapPlayer): { trace: Divline; hits: Intercept[] } {
+  const fine = toFineIndex(from.angle);
+  // As P_LineAttack builds its end point: whole units times a fixed cosine.
+  const x2 = (from.x + (TRACE_RANGE / FRACUNIT) * finecosine[fine]!) | 0;
+  const y2 = (from.y + (TRACE_RANGE / FRACUNIT) * finesine[fine]!) | 0;
+  const hits: Intercept[] = [];
+  let trace: Divline = { x: from.x, y: from.y, dx: (x2 - from.x) | 0, dy: (y2 - from.y) | 0 };
+  pathTraverse(level, from.x, from.y, x2, y2, PT_ADDLINES | PT_ADDTHINGS, (ic, t) => {
+    trace = { ...t };
+    if (!('thing' in ic) || ic.thing !== from) hits.push(ic);
+    return true; // never stop: show everything in range
+  });
+  return { trace, hits };
 }
 
 /**
@@ -409,6 +445,8 @@ export function drawAutomap(
     if (fl) drawFline(fb, fl, color); // AM_drawMline
   }
 
+  if (view.showTrace && player) drawTrace(fb, level, view, player);
+
   // AM_drawPlayers, single player. (Vanilla draws a different arrow, with
   // "IDDT" fletching, while cheating; we keep the plain one either way.)
   if (player) drawLineCharacter(fb, view, PLAYER_ARROW, player.angle, WHITE, player.x, player.y);
@@ -481,6 +519,52 @@ function drawVisitOrder(fb: Framebuffer, level: Level, view: AutomapView, player
     const fl = clipMline(view, player, end);
     if (fl) drawFline(fb, fl, WHITE);
   }
+}
+
+/**
+ * Debug view: the trace ahead of the player (`traceAhead`) in white, every
+ * line it crosses redrawn in TRACE_LINE_COLOR, every thing it passes
+ * through as its box with the diagonal `pathTraverse` tested in
+ * TRACE_THING_COLOR, and at each crossing a dot and its place in the order:
+ * 1 is handed out first.
+ */
+function drawTrace(fb: Framebuffer, level: Level, view: AutomapView, player: MapPlayer): void {
+  const { trace, hits } = traceAhead(level, player);
+  const draw = (a: MPoint, b: MPoint, color: number): void => {
+    const fl = clipMline(view, a, b);
+    if (fl) drawFline(fb, fl, color);
+  };
+  draw(trace, { x: (trace.x + trace.dx) | 0, y: (trace.y + trace.dy) | 0 }, WHITE);
+
+  for (const ic of hits) {
+    if ('line' in ic) {
+      draw(ic.line.v1, ic.line.v2, TRACE_LINE_COLOR);
+      continue;
+    }
+    const { x, y, radius: r } = ic.thing;
+    const [left, right, bottom, top] = [(x - r) | 0, (x + r) | 0, (y - r) | 0, (y + r) | 0];
+    draw({ x: left, y: bottom }, { x: right, y: bottom }, TSWALLCOLORS);
+    draw({ x: right, y: bottom }, { x: right, y: top }, TSWALLCOLORS);
+    draw({ x: right, y: top }, { x: left, y: top }, TSWALLCOLORS);
+    draw({ x: left, y: top }, { x: left, y: bottom }, TSWALLCOLORS);
+    // The same choice PIT_AddThingIntercepts makes.
+    if ((trace.dx ^ trace.dy) > 0) draw({ x: left, y: top }, { x: right, y: bottom }, TRACE_THING_COLOR);
+    else draw({ x: left, y: bottom }, { x: right, y: top }, TRACE_THING_COLOR);
+  }
+
+  // The crossings, numbered in the order they're handed out.
+  hits.forEach((ic, i) => {
+    const fx = cxmtof(view, (trace.x + FixedMul(trace.dx, ic.frac)) | 0);
+    const fy = cymtof(view, (trace.y + FixedMul(trace.dy, ic.frac)) | 0);
+    if (fx < 1 || fy < 1 || fx >= view.fw - 1 || fy >= view.fh - 1) return;
+    fb.fillRect(fx - 1, fy - 1, 3, 3, WHITE);
+    // The number just to the right, on black so the lines under it don't hide it.
+    const label = String(i + 1);
+    const lx = Math.min(fx + 3, view.fw - textWidth(label) - 2);
+    const ly = Math.min(Math.max(fy - 3, 0), view.fh - GLYPH_HEIGHT - 2);
+    fb.fillRect(lx, ly, textWidth(label) + 2, GLYPH_HEIGHT + 2, BACKGROUND);
+    drawDebugText(fb, lx + 1, ly + 1, label, WHITE);
+  });
 }
 
 /** The bounding box of a sector's lines, fixed. (Vanilla precomputes it in `P_GroupLines`.) */
