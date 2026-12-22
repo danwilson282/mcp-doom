@@ -24,6 +24,11 @@ export class Game {
   /** How hard the game is (`gameskill`): which map things the next `loadLevel` spawns. */
   skill: Skill = sk_medium;
   /**
+   * Leave the monsters out of the levels it loads (`nomonsters`, vanilla's
+   * `-nomonsters` switch): for trying a map's mechanics without being chased.
+   */
+  nomonsters = false;
+  /**
    * The sim's random numbers, one stream for the whole game. Vanilla clears
    * it only for a new game (`G_InitNew`), not per level.
    */
@@ -62,6 +67,7 @@ export class Game {
     this.level = level;
     this.player = null; // nothing of the last level survives a failed spawn
     this.world = newWorld(level, this.skill, this.rng);
+    this.world.nomonsters = this.nomonsters;
     if (textureheight) this.world.textureheight = textureheight;
     try {
       spawnMapThings(this.world);

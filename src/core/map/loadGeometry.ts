@@ -56,6 +56,9 @@ export function loadSectors(lump: Uint8Array<ArrayBuffer>): Sector[] {
     lines: [],
     blockbox: [-1, 0, 0, -1], // no blocks until groupLines
     specialdata: null,
+    soundtarget: null,
+    soundtraversed: 0,
+    validcount: 0,
   }));
 }
 

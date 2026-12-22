@@ -13,12 +13,28 @@
  * mobjinfo tables, the state machine), 37 (using lines; doors, the
  * shared plane mover and re-fitting things under it), 38a (lifts and
  * walk-over lines), 38b–40d, 41 (`pathTraverse`: lines and things along a trace), 42a (the weapon psprites),
- * 42b (hitscan: autoaim, bullets, puffs and blood) to 47.
+ * 42b (hitscan: autoaim, bullets, puffs and blood), 43a–44, 45 (monsters
+ * look, hear and chase) to 47.
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
 export { type Aim, aimLineAttack, type AttackWorld, type HitscanWorld, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
 export { blockLinesIterator, blockThingsIterator } from './blockIter';
+export {
+  A_Chase,
+  A_FaceTarget,
+  A_Look,
+  DI_EAST,
+  DI_NODIR,
+  type LookWorld,
+  lookForPlayers,
+  monsterStatus,
+  type MonsterStatus,
+  move,
+  newChaseDir,
+  noiseAlert,
+  tryWalk,
+} from './enemy';
 export {
   infoForDoomednum,
   MT_PLAYER,

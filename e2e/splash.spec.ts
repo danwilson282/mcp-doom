@@ -33,24 +33,27 @@ const bam = (deg: number): number => Math.round((deg / 360) * 2 ** 32) >>> 0;
  * (912, 24), all within 54 units of each other. A rocket straight into them
  * would catch all three in its own blast at once; this one doesn't.
  *
- * The player stands at (760, 0) facing 63° and fires on tic 45 (the rocket
- * launcher, given before tic 0, is ready then). The rocket, out on tic 53,
- * passes north of the barrels and bursts on the wall at (840, 204) on tic 64:
- * 116 − 10 = 106 units from the north barrel, 22 damage, which kills it (20
- * health) and shoves it south. The others are out of that blast's reach.
- * 15 tics later (S_BEXP, S_BEXP2, S_BEXP3) the north barrel's own A_Explode
- * kills the other two at once (tic 79), and they burst on tics 92 and 94.
+ * With -nomonsters (`?nomonsters=1`): since Lesson 45 the zombies here wake
+ * and walk about, and a rocket's path would depend on where they wander.
  *
- * On tic 56, with the rocket out, the player turns to face the room (35°),
- * so the screenshots show the chain. Each check reads the world before that
- * tic runs.
+ * The player stands at (800, −160) facing 111° and fires on tic 45 (the
+ * rocket launcher, given before tic 0, is ready then). The rocket, out on
+ * tic 53, bursts on the wall at (750, −29) on tic 60: 117 − 10 = 107 units
+ * from the north barrel, 21 damage, which kills it (20 health). The middle
+ * barrel, 112 units off, takes 16 and lives; the east one is out of reach.
+ * 14 tics later (S_BEXP, S_BEXP2, S_BEXP3) the north barrel's own A_Explode
+ * kills the other two at once (tic 74), and they burst on tics 86 and 89.
+ *
+ * On tic 56, with the rocket out, the player turns to face the barrels
+ * (72°), so the screenshots show the chain. Each check reads the world
+ * before that tic runs.
  */
-const START = { x: 760, y: 0, angle: bam(63) };
-const TURN = { at: 56, angle: bam(35) };
+const START = { x: 800, y: -160, angle: bam(111) };
+const TURN = { at: 56, angle: bam(72) };
 const FIRE_AT = 45;
-const CHECKS = { first: 66, chain: 81 } as const;
+const CHECKS = { first: 62, chain: 76 } as const;
 /** The script runs on past the checks until the last barrel has gone off. */
-const LAST_TIC = 95;
+const LAST_TIC = 90;
 const BARRELS = { north: [864, 88], middle: [872, 40], east: [912, 24] } as const;
 type BarrelName = keyof typeof BARRELS;
 
@@ -87,6 +90,7 @@ test.describe('splash damage on MAP01: a rocket sets off the barrels', () => {
   function simulate(): Run {
     const level = loadLevel(wad!, 'MAP01');
     const game = new Game();
+    game.nomonsters = true;
     // The shell animates walls and floors (Lesson 39a): so does core, from fresh tables.
     game.pics = initPicAnimation(renderer!.textures, renderer!.flats);
     renderer!.translation = game.pics.translation;
@@ -121,7 +125,7 @@ test.describe('splash damage on MAP01: a rocket sets off the barrels', () => {
   }
 
   async function open(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&view=3d&nomonsters=1');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate(([x, y, angle]) => window.__mcpDoom!.setPlayer(x, y, angle), [START.x, START.y, START.angle] as const);
@@ -145,15 +149,15 @@ test.describe('splash damage on MAP01: a rocket sets off the barrels', () => {
   test('core: the rocket kills one barrel, and that barrel’s blast kills the other two', () => {
     const run = simulate();
     console.log((Object.keys(BARRELS) as BarrelName[]).map((b) => `${b.padEnd(6)} died ${run.died[b]}  A_Explode ${run.exploded[b]}`).join('\n'));
-    // The rocket bursts on tic 64 and kills only the north barrel.
-    expect(run.died.north).toBe(64);
-    // 15 tics later (one roll of 0–3 off S_BEXP: 0 this time) it goes off...
-    expect(run.exploded.north).toBe(79);
+    // The rocket bursts on tic 60 and kills only the north barrel.
+    expect(run.died.north).toBe(60);
+    // 14 tics later (one roll of 0–3 off S_BEXP: 1 this time) it goes off...
+    expect(run.exploded.north).toBe(74);
     // ...and that's what kills the other two, the same tic.
-    expect(run.died.middle).toBe(79);
-    expect(run.died.east).toBe(79);
+    expect(run.died.middle).toBe(74);
+    expect(run.died.east).toBe(74);
     // They go off in their turn, their death frames' rolls apart.
-    expect([run.exploded.middle, run.exploded.east].sort()).toEqual([92, 94]);
+    expect([run.exploded.middle, run.exploded.east].sort()).toEqual([86, 89]);
   });
 
   test('the browser shows the same frames as core', async ({ page }) => {

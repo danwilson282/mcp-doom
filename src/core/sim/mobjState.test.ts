@@ -33,8 +33,9 @@ afterEach(() => {
 describe('setMobjState (P_SetMobjState)', () => {
   it("puts the thing in the state: the state's number, tics and picture", () => {
     const mo = spawnAt(emptyWorld(), 3001); // an imp, standing
-    expect(setMobjState(mo, stateNum('S_TROO_RUN1'))).toBe(true);
-    expect([mo.state, mo.tics, picture(mo)]).toEqual([stateNum('S_TROO_RUN1'), 3, 'TROO A']);
+    // Its flinch: a state with no action (its walk's A_Chase would send it straight back to standing, with no one to chase).
+    expect(setMobjState(mo, stateNum('S_TROO_PAIN'))).toBe(true);
+    expect([mo.state, mo.tics, picture(mo)]).toEqual([stateNum('S_TROO_PAIN'), 2, 'TROO H']);
   });
 
   it("runs the state's action once, with the thing", () => {

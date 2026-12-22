@@ -23,7 +23,7 @@ import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { countMapThings, givePower, giveWeapon, isPowerType, isWeaponType, type MapThingCounts, placePlayer, type Player, playerSpritesView, playerState, playerStats, pw_allmap, S_NULL, sprnames, states, thingLinks } from '../../core/sim';
+import { countMapThings, givePower, giveWeapon, isPowerType, isWeaponType, type MapThingCounts, monsterStatus, placePlayer, type Player, playerSpritesView, playerState, playerStats, pw_allmap, S_NULL, sprnames, states, thingLinks } from '../../core/sim';
 import { initPicAnimation } from '../../core/sim/specials/animations';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
@@ -90,6 +90,8 @@ const params = new URLSearchParams(location.search);
 const game = new Game();
 // ?skill=1–5 picks the skill (default 3, Hurt me plenty); K steps through them.
 game.skill = SKILLS[Number(params.get('skill')) - 1] ?? game.skill;
+// ?nomonsters=1: vanilla's -nomonsters, a level with no monsters in it.
+game.nomonsters = params.get('nomonsters') === '1';
 let view: View = VIEWS.find((v) => v === params.get('view')) ?? 'automap';
 
 // --- The level being played, and what the automap is looking at ---
@@ -739,6 +741,7 @@ installDebugHook({
     if (!level || !mo) return null;
     return sightLines(level, mo).map(({ monster, sees }) => ({ type: monster.type, x: monster.x / FRACUNIT, y: monster.y / FRACUNIT, sees }));
   },
+  monsters: () => (game.world ? monsterStatus(game.world.thinkers) : null),
   givePower: (power) => {
     if (!game.player || !isPowerType(power)) return;
     givePower(game.player, power);

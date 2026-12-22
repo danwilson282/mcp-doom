@@ -23,6 +23,7 @@ describe('mobj flags (p_mobj.h)', () => {
       MF_SHADOW: 0x40000,
       MF_NOBLOOD: 0x80000,
       MF_CORPSE: 0x100000,
+      MF_INFLOAT: 0x200000,
       MF_COUNTKILL: 0x400000,
       MF_COUNTITEM: 0x800000,
       MF_SKULLFLY: 0x1000000,

@@ -15,7 +15,7 @@ import { SKYFLATNAME } from '../render/sky';
 import { mobjinfo, mobjType, stateNum } from './info';
 import { blockThingsIterator } from './blockIter';
 import { lineOpening } from './map';
-import type { Mobj } from './Mobj';
+import type { Mobj, MobjWorld } from './Mobj';
 import { damageMobj } from './interaction';
 import { MF_NOBLOOD, MF_SHOOTABLE } from './mobjFlags';
 import { setMobjState } from './mobjState';
@@ -25,7 +25,7 @@ import { spawnMobj, type World } from './spawn';
 import { shootSpecialLine, type ShootWorld } from './specials/shoot';
 
 /** What a shot needs of the world: the level to trace through, dice, and the thinker list for its puffs. */
-export type AttackWorld = Pick<World, 'level' | 'rng' | 'thinkers'>;
+export type AttackWorld = MobjWorld;
 
 /** What a hitscan shot needs: an attack's world, and what the gun lines it crosses need to move doors and floors and flip switches. */
 export type HitscanWorld = AttackWorld & ShootWorld;

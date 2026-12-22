@@ -15,7 +15,7 @@ import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, mobjType, sprname
 import { Mobj } from './Mobj';
 import { maxammo, wp_nochange, wp_pistol } from './items';
 import { setThingPosition, unsetThingPosition } from './map';
-import { MF_AMBUSH, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
+import { MF_AMBUSH, MF_COUNTKILL, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
 import { PLAYERRADIUS, VIEWHEIGHT } from './player';
 import {
   countMapThings,
@@ -236,6 +236,15 @@ describe('spawnMapThing (P_SpawnMapThing)', () => {
     const key = thing(5);
     expect(spawnMapThing({ ...worldWith(), netgame: true }, key)).not.toBeNull();
     expect(spawnMapThing({ ...worldWith(), netgame: true, deathmatch: true }, key)).toBeNull();
+  });
+
+  it('-nomonsters: no monsters (MF_COUNTKILL), and no lost souls (which don’t count as kills); everything else as usual', () => {
+    const world = { ...worldWith(), nomonsters: true };
+    expect(spawnMapThing(world, thing(3001))).toBeNull(); // imp
+    expect(spawnMapThing(world, thing(3006))).toBeNull(); // lost soul
+    expect(mobjinfo[mobjType('MT_SKULL')]!.flags & MF_COUNTKILL).toBe(0);
+    expect(spawnMapThing(world, thing(2035))).not.toBeNull(); // barrel
+    expect(spawnMapThing(worldWith(), thing(3006))).not.toBeNull();
   });
 
   it('player starts (1–4) and deathmatch starts (11) are remembered whatever their skill bits; only players in the game spawn', () => {

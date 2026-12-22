@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 45
+**Current lesson:** 46
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -67,7 +67,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 43b | Splash damage & barrels | done | lesson/43b-splash-damage-barrels | 2026-12-22 | skipped |
 | 43c | The chainsaw & gun-activated lines | done | lesson/43c-chainsaw-gun-lines | 2026-12-22 | skipped |
 | 44 | Line of sight | done | lesson/44-line-of-sight | 2026-12-22 | skipped |
-| 45 | Monster AI I: look, wake & chase | todo | | | |
+| 45 | Monster AI I: look, wake & chase | done | lesson/45-monster-ai-look-wake-chase | 2026-12-22 | skipped |
 | 46 | Monster AI II: attacks, pain, death & infighting | todo | | | |
 | 47 | Damage, player death & restart | todo | | | |
 | 48 | Level flow & skill | todo | | | |
@@ -204,3 +204,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 43c: quiz skipped; take it later with /quiz 43c.
 - 2026-12-22 · Lesson 44: line of sight. `sim/sight.ts` replaces 43b's stand-in: `divlineSide` (= `P_DivlineSide`: 0/1/2, whole-unit cross product; VANILLA QUIRK: horizontal lines test `x == node->y` for "on", so a due-east trace at y = 64 misses lines with ends at x = 64), `SightTrace` (p_sight.c's globals; slopes are heights at the far end of the trace), `crossSubsector` (`validcount` once per line; both-ways straddle test; one-sided → false; same floor and ceiling → skip; `openbottom >= opentop` → false; floor/ceiling clip only if that height differs; `topslope <= bottomslope` → false), `crossBSPNode` (looker's side first, on = front; target on same side → done), `checkSight(level, t1, t2)` (REJECT before `validcount++`; eyes at z + height − height/4; root `nodes.length − 1`, no nodes → subsector 0; things never block). `interceptVector` reused as `P_InterceptVector2`. `test/helpers/rowMap.ts`: `rowBsp` (a BSP for a corridor of rooms). Automap debug view S: `sightLines` (living MF_COUNTKILL things, sector order, monster looking), `drawSight`, `SIGHT_SEES_COLOR`/`SIGHT_BLIND_COLOR`; hook `setSightOverlay`/`sight()`; `e2e/sight.spec.ts` (MAP01 at (1040, −352): 6 of 18 see).
 - 2026-12-22 · Lesson 44: quiz skipped; take it later with `/quiz 44`.
+- 2026-12-22 · Lesson 45: monster AI I. `sim/enemy.ts`: `noiseAlert`/`recursiveSound` (Sector `soundtarget`, `soundtraversed`, `validcount`; shut lines stop it, two ML_SOUNDBLOCK lines do), `lookForPlayers` (lastlook round, 180° cone or within MELEERANGE behind; VANILLA QUIRK: lastlook 1 with one player misses the first look; an unspawned player is skipped), `A_Look` (sound target, ambush needs sight, see-sound set roll), `move`/`tryWalk` (xspeed/yspeed 47000, floaters rise/sink FLOATSPEED with `floatok`, blocked step uses spechit lines via the new `Level.useSpecialLine` hook = monsters open doors; `movecount = P_Random & 15`), `newChaseDir` (diagonal, axes + swap roll > 200, old dir, sweep by P_Random & 1, turnaround last), `A_Chase` without attacks (reactiontime, 45° turn, re-target all round or back to spawn state, MF_JUSTATTACKED, active-sound roll < 3), `A_FaceTarget` (shadow jitter, left roll first), `monsterStatus` (debug). `Mobj.movedir` (starts 0 = east) and `movecount`; `MF_INFLOAT`; `zMovement` float-to-target block, `FLOATSPEED` in mobjMove.ts; `tryMove`: `ML_BLOCKMONSTERS`, MF_FLOAT ignores dropoffs, `attemptMove` returns `floatok`/`floorz`/`spechit`. `MobjWorld` now has `players`/`playeringame`/`skill`; Attack/Damage/Crush/Teleport/DoorWorld build on it. `fireWeapon` makes the noise (every press and refire). Not built: attacks, `threshold`, netgame re-look, fastparm (46). Added vanilla `-nomonsters` (`World.nomonsters`, `Game.nomonsters`, shell `?nomonsters=1`): 43b's splash spec, whose rocket had hit a standing zombie at (832, 240), is re-scripted monster-free from (800, −160) at 111° (burst tic 60 on the wall, chain 74, bursts 86/89; screenshots regenerated, 43b notes updated). Regenerated because monsters now walk: `42b-barrel.png`, `40c-blue-door-open.png`, `43c-gun-door-opening.png`. `mobjState.test` now enters `S_TROO_PAIN` (a walk state's A_Chase would send a target-less imp back to standing). `corridor` moved to `test/helpers/rowMap.ts`. Hook `monsters()`. New `enemy.table.test.ts` (printed walk round a barrel) and `e2e/chase.spec.ts` (MAP01 (1680, −80): fire east tic 20, turn west tic 30; three zombies come, (1232, 192) → (1557, −82) by tic 350; screenshots `45-chase-corner.png`, `45-chase-close.png`, `45-chase-automap.png`).
+- 2026-12-22 · Lesson 45: quiz skipped; take it later with `/quiz 45`.

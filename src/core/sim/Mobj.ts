@@ -1,6 +1,6 @@
 // A map object: anything that stands in the level and can be drawn, moved,
 // shot or picked up. Our `mobj_t` (p_mobj.h): the parts built so far. Its
-// threshold, movedir and the rest arrive with the lessons that use them.
+// threshold and the rest arrive with the lessons that use them.
 import type { Level } from '../map/Level';
 import type { MapThing, Subsector } from '../map/types';
 import { type MobjInfo, states } from './info';
@@ -14,7 +14,7 @@ import { Thinker } from './thinkers';
  * acts: the level, the dice, and the thinker list for what it spawns.
  * Vanilla's play code reads all three from globals.
  */
-export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers'>;
+export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill'>;
 
 export class Mobj extends Thinker {
   // Where it is. Map values are 16.16 fixed; `angle` is BAM.
@@ -52,8 +52,9 @@ export class Mobj extends Thinker {
   health: number;
   /**
    * Tics before it may act: a player can't move or turn while it's above 0
-   * (a teleport sets 18); a monster waits this long before its first attack
-   * (Lesson 45). Starts at the type's `reactiontime`.
+   * (a teleport sets 18); a chasing monster counts it down (`A_Chase`) and
+   * waits until it's 0 before its first attack (Lesson 46). Starts at the
+   * type's `reactiontime`.
    *
    * Not built yet: on nightmare it starts at 0 (Lesson 48).
    */
@@ -82,12 +83,21 @@ export class Mobj extends Thinker {
   /**
    * Who this thing is after or came from: for a missile, whoever fired it
    * (so it can't hit them, and they get the blame for what it hurts). A
-   * monster's quarry arrives with Lesson 45.
+   * monster, who it's after: the player it saw or heard (`A_Look`).
    */
   target: Mobj | null = null;
 
   /**
-   * Which player a monster checks first when it looks for one (Lesson 45).
+   * Which way a monster is walking (`movedir`): one of the eight compass
+   * directions DI_EAST (0) … DI_SOUTHEAST (7), or DI_NODIR (8). Starts at 0,
+   * east, as vanilla's zeroed `mobj_t` does.
+   */
+  movedir = 0;
+  /** Steps left before a chasing monster picks a new direction (`movecount`). */
+  movecount = 0;
+
+  /**
+   * Which player a monster checks first when it looks for one (`lookForPlayers`).
    * Rolled at spawn, so spawning uses the RNG.
    */
   lastlook = 0;

@@ -12,8 +12,8 @@ import { SKYFLATNAME } from '../render/sky';
 import { Wad } from '../wad/Wad';
 import { mobjinfo, mobjType, stateNum } from './info';
 import type { Mobj } from './Mobj';
-import { MF_MISSILE, MF_NOGRAVITY } from './mobjFlags';
-import { FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMovement } from './mobjMove';
+import { MF_INFLOAT, MF_MISSILE, MF_NOGRAVITY } from './mobjFlags';
+import { FLOATSPEED, FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMovement } from './mobjMove';
 import { VIEWHEIGHT } from './player';
 import { newWorld, spawnMobj, type World } from './spawn';
 
@@ -311,6 +311,47 @@ describe('zMovement (P_ZMovement)', () => {
     expect(player.mo.momz).toBe(0);
     expect(player.viewheight).toBe(VIEWHEIGHT - toFixed(24)); // eyes still where they were: 17 up
     expect(player.deltaviewheight).toBe(toFixed(24) >> 3); // climbs back at 3 a tic, slowing (calcHeight)
+  });
+});
+
+describe('zMovement (P_ZMovement): a floating monster drifts towards its target’s height', () => {
+  /** A cacodemon (height 56) at (64, 64) with z `z`, after a target at (tx, 64) standing at `tz`, under a 1000 ceiling. */
+  function caco(z: number, tx: number, tz: number): Mobj {
+    const world = newWorld(twoRooms(), sk_medium, new Random());
+    const mo = spawnMobj(world, toFixed(64), toFixed(64), toFixed(z), mobjinfo[mobjType('MT_HEAD')]!);
+    mo.ceilingz = toFixed(1000);
+    mo.target = thingAt(world.level, tx, 64, { z: tz });
+    return mo;
+  }
+
+  it('the target’s middle well above (closer than 3× the height gap): rises FLOATSPEED (4)', () => {
+    // delta = target z + own height / 2 − z = 100 + 28 − 0 = 128; 3 × 128 = 384 > 64 away.
+    const mo = caco(0, 128, 100);
+    zMovement(mo);
+    expect(mo.z).toBe(FLOATSPEED);
+  });
+
+  it('well below: sinks; level with it, or far off: stays', () => {
+    const below = caco(200, 128, 0); // delta = 28 − 200 = −172: 516 > 64
+    zMovement(below);
+    expect(below.z).toBe(toFixed(200) - FLOATSPEED);
+    const level = caco(0, 128, -28); // delta = 0
+    zMovement(level);
+    expect(level.z).toBe(0);
+    const far = caco(0, 1000, 100); // 3 × 128 = 384 < 936 away
+    zMovement(far);
+    expect(far.z).toBe(0);
+  });
+
+  it('not while it’s rising or sinking to clear a step (MF_INFLOAT), and not with no target', () => {
+    const busy = caco(0, 128, 100);
+    busy.flags |= MF_INFLOAT;
+    zMovement(busy);
+    expect(busy.z).toBe(0);
+    const alone = caco(0, 128, 100);
+    alone.target = null;
+    zMovement(alone);
+    expect(alone.z).toBe(0);
   });
 });
 

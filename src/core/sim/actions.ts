@@ -2,13 +2,13 @@
 // Vanilla's `state_t` holds a C function pointer (`actionf_t`); our states
 // hold the function's name, and `setMobjState` looks it up here.
 //
-// Most behaviours don't exist yet, so most actions are stubs that do
-// nothing: a monster's `A_Look` never sees you, so it stands idling in its
-// spawn states. The lessons that build each behaviour swap the stub for the
-// real thing. The weapon actions (`A_WeaponReady` … `A_FireBFG`) aren't
+// Behaviours not built yet are stubs that do nothing: a monster chases
+// you but never attacks, since its attack states' actions are empty. The
+// lessons that build each behaviour swap the stub for the real thing. The weapon actions (`A_WeaponReady` … `A_FireBFG`) aren't
 // here: the player's psprites run them, with (player, psprite), from
 // their own registry (weapons.ts).
 import { A_BFGSpray, A_Explode } from './attack';
+import { A_Chase, A_FaceTarget, A_Look } from './enemy';
 import type { Mobj } from './Mobj';
 
 /** What a state runs when a mobj enters it: vanilla's `actionf_p1`. */
@@ -16,8 +16,6 @@ export type ActionFn = (mo: Mobj) => void;
 
 /** Every mobj action info.c names, still a stub, with the lesson that builds it. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 45: monsters look, wake and chase.
-  'A_Look', 'A_Chase', 'A_FaceTarget',
   // Lesson 46: monster attacks, pain and death.
   'A_Pain', 'A_Fall', 'A_XScream', 'A_Scream', 'A_PosAttack', 'A_SPosAttack', 'A_CPosAttack', 'A_CPosRefire',
   'A_TroopAttack', 'A_SargAttack', 'A_HeadAttack', 'A_BruisAttack', 'A_SkullAttack', 'A_SpidRefire',
@@ -40,7 +38,10 @@ const stub: ActionFn = () => {};
 export const actions: Record<string, ActionFn> = {
   ...Object.fromEntries(STUBBED_ACTIONS.map((name) => [name, stub])),
   A_BFGSpray,
+  A_Chase,
   A_Explode,
+  A_FaceTarget,
+  A_Look,
 };
 
 /** The action called `name`. Throws on one the registry doesn't have. */

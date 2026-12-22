@@ -1,5 +1,8 @@
+import { type Level, loadLevel } from '../../src/core/map/Level';
 import { ML_BLOCKING, ML_TWOSIDED } from '../../src/core/map/types';
-import type { MapLineDefSpec, MapSectorSpec, MapSideDefSpec, MapSpec } from './mapBuilder';
+import { Wad } from '../../src/core/wad/Wad';
+import { type MapLineDefSpec, mapLumps, type MapSectorSpec, type MapSideDefSpec, type MapSpec } from './mapBuilder';
+import { buildWad } from './wadBuilder';
 
 /** How wide each room in a `rowMap` is, in map units. */
 export const ROW_WIDTH = 64;
@@ -114,4 +117,18 @@ export function rowBsp(spec: MapSpec, rooms: number): MapSpec {
     });
   }
   return { ...spec, segs, subsectors, nodes };
+}
+
+/**
+ * A loaded corridor of rooms west to east, each 64 wide (room i's centre x
+ * is 64i + 32), with a real BSP tree (`rowBsp`). Floor 0 and ceiling 128
+ * unless given; `lines` overrides linedefs as in `rowMap`.
+ */
+export function corridor(
+  rooms: readonly Partial<MapSectorSpec>[],
+  opts: { lines?: Parameters<typeof rowMap>[1]; reject?: readonly (readonly [number, number])[] } = {},
+): Level {
+  const sectors = rooms.map((r) => ({ floor: 0, ceiling: 128, ...r }));
+  const spec = { ...rowBsp(rowMap(sectors, opts.lines), rooms.length), reject: opts.reject ?? [] };
+  return loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', spec))), 'MAP01');
 }

@@ -677,8 +677,8 @@ Every lesson below uses these fields:
 - **Concepts:** `A_Look` (sight cone, `P_LookForPlayers`, ambush flag); sound propagation through sectors (`P_NoiseAlert`, `P_RecursiveSound`, sound-blocking lines); `A_Chase`: 8-direction movement (`movedir`), `P_NewChaseDir` (pick a direction toward the target with fallbacks), `P_Move`/`P_TryWalk`, `movecount`; reaction time; why monsters "feel" alive with such a simple algorithm.
 - **You'll build:** `src/core/sim/enemy.ts` (`look`, `chase`, `newChaseDir`, `move`, `noiseAlert`).
 - **Tests:** Synthetic: a monster with line of sight wakes; noise wakes monsters in connected sectors but not past sound-blockers; chase direction selection toward the target; deterministic path regression.
-- **Observable outcome:** Firing wakes monsters, which chase you around corners. A test prints a monster's chase directions over N tics.
-- **Done when:** Firing in MAP01 wakes monsters, which then chase you around corners.
+- **Observable outcome:** 📸 Firing wakes monsters, which chase you around corners: one shot from (1680, −80) on MAP01, screenshots of a zombie turning the corner and arriving. A test prints a monster's chase directions over N tics.
+- **Done when:** Firing in MAP01 wakes monsters, which then chase you around corners. (Also added: vanilla's `-nomonsters`, `?nomonsters=1`, for specs about map mechanics.)
 - **Original refs:** `p_enemy.c` (`A_Look`, `A_Chase`, `P_NewChaseDir`, `P_Move`, `P_TryWalk`, `P_LookForPlayers`, `P_NoiseAlert`, `P_RecursiveSound`).
 - **Size:** M
 

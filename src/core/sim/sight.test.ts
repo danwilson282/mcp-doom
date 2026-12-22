@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
-import { rowBoundary, rowBsp, rowMap } from '../../../test/helpers/rowMap';
+import { corridor, rowBoundary } from '../../../test/helpers/rowMap';
 import { thingAt } from '../../../test/helpers/thingAt';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
@@ -153,19 +153,6 @@ describe('crossSubsector (P_CrossSubsector): every line of one subsector the tra
     expect(crossSubsector(level, EAST, trace(64, 64, 192, 64, 42, 114, 58))).toBe(false);
   });
 });
-
-/**
- * A corridor of rooms west to east, each 64 wide (room i's centre x is
- * 64i + 32), with a real BSP tree. Floor 0 and ceiling 128 unless given.
- */
-function corridor(
-  rooms: readonly Partial<{ floor: number; ceiling: number }>[],
-  opts: { lines?: Parameters<typeof rowMap>[1]; reject?: readonly (readonly [number, number])[] } = {},
-): Level {
-  const sectors = rooms.map((r) => ({ floor: 0, ceiling: 128, ...r }));
-  const spec = { ...rowBsp(rowMap(sectors, opts.lines), rooms.length), reject: opts.reject ?? [] };
-  return loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', spec))), 'MAP01');
-}
 
 /**
  * Room i's middle (x = 64i + 32, y = 40), standing on its floor: a
