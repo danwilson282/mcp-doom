@@ -10,6 +10,8 @@ import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { states } from './info';
 import { FRICTION } from './mobjMove';
+import type { DoorWorld } from './specials/doors';
+import { ThinkerList } from './thinkers';
 import {
   calcHeight,
   MAXBOB,
@@ -48,6 +50,8 @@ const openField = (): Level =>
 /** A player at the origin of the open field, standing still on a 0 floor under a 128 ceiling, facing `angle`. */
 const still = (angle = 0, spec: ThingSpec = {}): Player => playerAt(openField(), 0, 0, { angle, ...spec });
 const cmd = (fields: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...fields });
+/** What `playerThink` needs to start a door: the player's level and a thinker list of its own (these tests use none). */
+const noSpecials = (p: Player): DoorWorld => ({ level: p.mo.level, thinkers: new ThinkerList() });
 
 /**
  * One whole tic for `p`, as `Game.tick` runs it: hand it the cmd, let the
@@ -55,7 +59,7 @@ const cmd = (fields: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...fields 
  */
 function tic(p: Player, c: TicCmd, leveltime: number): void {
   p.cmd = c;
-  playerThink(p, leveltime);
+  playerThink(noSpecials(p), p, leveltime);
   p.mo.think();
 }
 
@@ -159,7 +163,7 @@ describe('a whole tic: playerThink (P_PlayerThink), then the body’s thinker (P
   it('playerThink turns and thrusts but doesn’t move the body: its thinker does, later in the tic', () => {
     const p = still();
     p.cmd = cmd({ angleturn: ANG90 >>> 16, forwardmove: 25 });
-    playerThink(p, 0);
+    playerThink(noSpecials(p), p, 0);
     expect(p.mo.angle).toBe(ANG90);
     expect([p.mo.x, p.mo.y, p.mo.momx, p.mo.momy]).toEqual([0, 0, -20, 51199]);
     p.mo.think();

@@ -1,0 +1,229 @@
+// Doors: a sector whose ceiling rises off its floor, waits and comes back
+// down. Our p_doors.c (vldoor_t, T_VerticalDoor, EV_DoDoor, EV_VerticalDoor).
+//
+// Not built yet: the doors sector specials start (close in 30 seconds, open
+// in 5 minutes: Lesson 39), walk-over door lines (Lesson 38), key checks
+// (Lesson 40) and the door sounds (Lesson 53).
+import type { Line, Sector } from '../../map/types';
+import { FRACUNIT } from '../../math/fixed';
+import type { Mobj } from '../Mobj';
+import type { World } from '../spawn';
+import { Thinker } from '../thinkers';
+import { movePlane } from './movePlane';
+import { findLowestCeilingSurrounding, sectorsWithTag } from './sectorUtils';
+
+/** How far a door moves each tic (p_spec.h): 2 map units. A blazing door goes 4 times as fast. */
+export const VDOORSPEED = 2 * FRACUNIT;
+/** How long a door waits open before closing (p_spec.h): 150 tics, about 4.3 seconds. */
+export const VDOORWAIT = 150;
+
+/**
+ * What a door does (`vldoor_e`). Vanilla also has `close30ThenOpen` and
+ * `raiseIn5Mins`, which arrive with the sector specials that start them.
+ */
+export type DoorType =
+  /** Open, wait, close. */
+  | 'normal'
+  /** Close and stay closed. */
+  | 'close'
+  /** Open and stay open. */
+  | 'open'
+  /** `normal`, four times as fast. */
+  | 'blazeRaise'
+  | 'blazeOpen'
+  | 'blazeClose';
+
+/** What a door needs from the world: the level it moves, and the thinker list it joins. */
+export type DoorWorld = Pick<World, 'level' | 'thinkers'>;
+
+/**
+ * A door at work on one sector's ceiling: our `vldoor_t` and its thinker
+ * function `T_VerticalDoor` (p_doors.c). It's filed in the sector's
+ * `specialdata` while it runs, and takes itself out when it's done.
+ */
+export class VerticalDoor extends Thinker {
+  /** Where the ceiling stops going up (fixed): 4 below the lowest ceiling around. */
+  topheight = 0;
+  /** Map units a tic (fixed). */
+  speed = VDOORSPEED;
+  /** 1 up, 0 waiting at the top, −1 down. */
+  direction: 1 | 0 | -1 = 1;
+  /** Tics to wait at the top. */
+  topwait = VDOORWAIT;
+  /** Tics left of the wait, counting down while `direction` is 0. */
+  topcountdown = 0;
+
+  constructor(
+    private readonly level: DoorWorld['level'],
+    readonly sector: Sector,
+    public type: DoorType,
+  ) {
+    super();
+  }
+
+  /** One tic: `T_VerticalDoor`. */
+  override think(): void {
+    switch (this.direction) {
+      case 0:
+        // Waiting at the top.
+        if (!--this.topcountdown) {
+          // Time to go back down. (`open` doors never wait, so only these two get here.)
+          if (this.type === 'blazeRaise' || this.type === 'normal') this.direction = -1;
+        }
+        break;
+
+      case -1: {
+        const res = movePlane(this.level, this.sector, this.speed, this.sector.floorheight, false, 'ceiling', -1);
+        if (res === 'pastdest') {
+          // Closed.
+          if (this.type === 'blazeRaise' || this.type === 'blazeClose' || this.type === 'normal' || this.type === 'close') {
+            this.finish();
+          }
+        } else if (res === 'crushed') {
+          // Something's in the way: back up, unless it's a door that only closes.
+          if (this.type !== 'blazeClose' && this.type !== 'close') this.direction = 1;
+        }
+        break;
+      }
+
+      case 1: {
+        const res = movePlane(this.level, this.sector, this.speed, this.topheight, false, 'ceiling', 1);
+        if (res === 'pastdest') {
+          if (this.type === 'blazeRaise' || this.type === 'normal') {
+            // Wait at the top.
+            this.direction = 0;
+            this.topcountdown = this.topwait;
+          } else {
+            // `open` and `blazeOpen` are done: the door stays open.
+            this.finish();
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  /** Done: free the sector for the next mover and leave the thinker list (`P_RemoveThinker`, which only marks). */
+  private finish(): void {
+    this.sector.specialdata = null;
+    this.removed = true;
+  }
+}
+
+/** Makes a door on `sector` and starts it: the `Z_Malloc` + `P_AddThinker` + `specialdata` lines both EV functions share. */
+function newDoor(world: DoorWorld, sector: Sector, type: DoorType): VerticalDoor {
+  const door = new VerticalDoor(world.level, sector, type);
+  world.thinkers.add(door);
+  sector.specialdata = door;
+  return door;
+}
+
+/**
+ * Starts a door of `type` on every sector tagged like `line` that isn't
+ * already moving: what a switch or a walk-over line does. Returns true if
+ * it started at least one (a switch only changes its texture then). Our
+ * `EV_DoDoor` (p_doors.c).
+ */
+export function evDoDoor(world: DoorWorld, line: Pick<Line, 'tag'>, type: DoorType): boolean {
+  let rtn = false;
+  for (const sec of sectorsWithTag(world.level.sectors, line.tag)) {
+    if (sec.specialdata) continue;
+    rtn = true;
+    const door = newDoor(world, sec, type);
+    // Where it opens to. (Vanilla works it out for closing doors too: it's
+    // the height a door reopens to if something gets in the way.)
+    door.topheight = (findLowestCeilingSurrounding(sec) - 4 * FRACUNIT) | 0;
+    switch (type) {
+      case 'blazeClose':
+        door.direction = -1;
+        door.speed = VDOORSPEED * 4;
+        break;
+      case 'close':
+        door.direction = -1;
+        break;
+      case 'blazeRaise':
+      case 'blazeOpen':
+        door.direction = 1;
+        door.speed = VDOORSPEED * 4;
+        break;
+      case 'normal':
+      case 'open':
+        door.direction = 1;
+        break;
+    }
+  }
+  return rtn;
+}
+
+/** Manual door specials whose door, used again, turns round (`open` doors are used up instead). */
+const RAISE_DOORS = new Set([1, 26, 27, 28, 117]);
+
+/**
+ * `thing` used the door `line` itself (the line's front): opens the sector
+ * behind it, or turns round the door already moving there. Our
+ * `EV_VerticalDoor` (p_doors.c).
+ *
+ * - 1 (and the key doors 26–28): open, wait, close. Used again while
+ *   closing, it reopens; used by a player while opening or waiting, it
+ *   closes at once (monsters never close doors).
+ * - 31 (and 32–34): open and stay open; the line's special is cleared, so
+ *   it can't be used again.
+ * - 117, 118: the blazing versions of 1 and 31, four times as fast.
+ *
+ * Not built yet: key doors check for the key (Lesson 40); until then they
+ * open like plain doors.
+ */
+export function evVerticalDoor(world: DoorWorld, line: Line, thing: Mobj): void {
+  // Only front sides can be used, so the door is the sector on the back.
+  // (Vanilla reads `sides[-1]` for a one-sided line here; a map that puts a
+  // door special on one is broken, so we just do nothing.)
+  const sec = line.backsector;
+  if (!sec) return;
+
+  // If the sector already has a door moving it, turn that door round.
+  if (sec.specialdata && RAISE_DOORS.has(line.special)) {
+    // VANILLA QUIRK: vanilla assumes any mover is a door and writes its
+    // direction (a lift would be bent out of shape). Only doors exist yet.
+    const door = sec.specialdata;
+    if (door instanceof VerticalDoor) {
+      if (door.direction === -1) {
+        door.direction = 1; // go back up
+      } else if (thing.player) {
+        door.direction = -1; // start going down immediately
+      }
+      // JDC: "bad guys never close doors"
+    }
+    return;
+  }
+  // VANILLA QUIRK: any other door special on a moving sector (31, 118 from
+  // a second line) starts a second thinker on the same ceiling, and
+  // `specialdata` only remembers the newest.
+
+  const door = newDoor(world, sec, 'normal');
+  switch (line.special) {
+    case 1:
+    case 26:
+    case 27:
+    case 28:
+      door.type = 'normal';
+      break;
+    case 31:
+    case 32:
+    case 33:
+    case 34:
+      door.type = 'open';
+      line.special = 0;
+      break;
+    case 117:
+      door.type = 'blazeRaise';
+      door.speed = VDOORSPEED * 4;
+      break;
+    case 118:
+      door.type = 'blazeOpen';
+      line.special = 0;
+      door.speed = VDOORSPEED * 4;
+      break;
+  }
+  // Find the top of the movement range.
+  door.topheight = (findLowestCeilingSurrounding(sec) - 4 * FRACUNIT) | 0;
+}

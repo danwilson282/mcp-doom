@@ -52,7 +52,7 @@ export function thingAt(level: Level, x: number, y: number, spec: ThingSpec = {}
  */
 export function playerAt(level: Level, x: number, y: number, spec: ThingSpec = {}): Player {
   const mo = thingAt(level, x, y, spec);
-  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0 };
+  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0, usedown: false };
   mo.player = player;
   return player;
 }

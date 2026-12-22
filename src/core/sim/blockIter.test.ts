@@ -5,7 +5,9 @@ import { buildWad } from '../../../test/helpers/wadBuilder';
 import { type Level, loadLevel } from '../map/Level';
 import type { Line } from '../map/types';
 import { Wad } from '../wad/Wad';
-import { blockLinesIterator } from './blockIter';
+import { thingAt } from '../../../test/helpers/thingAt';
+import { blockLinesIterator, blockThingsIterator } from './blockIter';
+import type { Mobj } from './Mobj';
 
 // TWO_ROOM_MAP's blockmap (see the fixture). The fixture's writer starts
 // every list with the node builder's 0, as real blockmaps do (Lesson 10):
@@ -60,5 +62,27 @@ describe('blockLinesIterator (P_BlockLinesIterator)', () => {
     const level = twoRooms();
     level.validcount++;
     expect(visit(level, [[-1, 0], [3, 0], [0, 2], [0, -1]])).toEqual({ lines: [], finished: true });
+  });
+});
+
+describe('blockThingsIterator (P_BlockThingsIterator)', () => {
+  it('hands out the things filed in one block, newest first, until told to stop', () => {
+    const level = twoRooms();
+    const a = thingAt(level, 20, 20);
+    const b = thingAt(level, 40, 40);
+    thingAt(level, 200, 20); // block (1, 0): not in block (0, 0)
+    const seen: Mobj[] = [];
+    expect(blockThingsIterator(level, 0, 0, (mo) => (seen.push(mo), true))).toBe(true);
+    expect(seen).toEqual([b, a]);
+    seen.length = 0;
+    expect(blockThingsIterator(level, 0, 0, (mo) => (seen.push(mo), false))).toBe(false);
+    expect(seen).toEqual([b]);
+  });
+
+  it('finds nothing off the grid', () => {
+    const level = twoRooms();
+    thingAt(level, 20, 20);
+    expect(blockThingsIterator(level, -1, 0, () => false)).toBe(true);
+    expect(blockThingsIterator(level, 3, 0, () => false)).toBe(true);
   });
 });

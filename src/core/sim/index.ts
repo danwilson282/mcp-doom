@@ -10,11 +10,12 @@
  * things' pictures), 32 (collision), 33 (sliding), 34 (heights), 35a (the
  * thinker list, mobjs, spawning and sector/blockmap links), 35b (the
  * player as a mobj, moved by the thinker list), 36 (the states and
- * mobjinfo tables, the state machine) and 37–47.
+ * mobjinfo tables, the state machine), 37 (using lines; doors, the
+ * shared plane mover and re-fitting things under it) and 38–47.
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
-export { blockLinesIterator } from './blockIter';
+export { blockLinesIterator, blockThingsIterator } from './blockIter';
 export {
   infoForDoomednum,
   MT_PLAYER,
@@ -34,6 +35,7 @@ export {
 } from './info';
 export {
   boxOnLineSide,
+  changeSector,
   checkPosition,
   type LineOpening,
   lineOpening,
@@ -43,6 +45,7 @@ export {
   pointOnLineSide,
   type PositionCheck,
   setThingPosition,
+  thingHeightClip,
   type ThingLinks,
   thingLinks,
   tryMove,
@@ -97,4 +100,16 @@ export {
   spawnPlayer,
   type World,
 } from './spawn';
+export {
+  type DoorType,
+  type DoorWorld,
+  evDoDoor,
+  evVerticalDoor,
+  VDOORSPEED,
+  VDOORWAIT,
+  VerticalDoor,
+} from './specials/doors';
+export { type MoveResult, movePlane, type Plane } from './specials/movePlane';
+export { findLowestCeilingSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
+export { USERANGE, useLines, useSpecialLine } from './specials/use';
 export { Thinker, ThinkerList } from './thinkers';

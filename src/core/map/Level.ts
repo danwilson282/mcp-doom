@@ -2,6 +2,7 @@ import { getMapLumps } from '../wad/namespaces';
 import type { Wad } from '../wad/Wad';
 import { loadNodes, loadSegs, loadSubsectors } from './loadBsp';
 import { type Blockmap, loadBlockmap } from './loadBlockmap';
+import { groupLines } from './groupLines';
 import { loadGeometry } from './loadGeometry';
 import { loadReject, type Reject } from './loadReject';
 import { loadThings } from './loadThings';
@@ -45,7 +46,8 @@ export interface Level extends MapGeometry {
  *
  * Every loader runs after the ones it points into: segs need lines and
  * sides, subsectors need segs, nodes need the subsector count, the
- * blockmap the line count and reject the sector count. (Vanilla loads the
+ * blockmap the line count and reject the sector count, and grouping each
+ * sector's lines needs the blockmap's grid. (Vanilla loads the
  * blockmap first, but it checks nothing, so it doesn't need to wait.)
  */
 export function loadLevel(wad: Wad, mapName: string): Level {
@@ -57,6 +59,7 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const things = loadThings(wad.lumpData(lumps.THINGS));
   const blockmap = loadBlockmap(wad.lumpData(lumps.BLOCKMAP), geometry.lines.length);
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
+  groupLines(geometry, blockmap);
   const blocklinks = new Array<Mobj | null>(blockmap.bmapwidth * blockmap.bmapheight).fill(null);
   return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0 };
 }

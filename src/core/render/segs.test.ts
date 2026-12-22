@@ -135,6 +135,9 @@ describe('classifyLine: solid, pass or skip (the two-sided branch of R_AddLine)'
     special: 0,
     tag: 0,
     thinglist: null,
+    lines: [],
+    blockbox: [-1, 0, 0, -1],
+    specialdata: null,
     ...extra,
   });
   /** A seg between `front` and `back` (null: one-sided), its front side's middle texture `mid`. */

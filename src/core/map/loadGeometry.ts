@@ -53,6 +53,9 @@ export function loadSectors(lump: Uint8Array<ArrayBuffer>): Sector[] {
     special: r.i16(),
     tag: r.i16(),
     thinglist: null,
+    lines: [],
+    blockbox: [-1, 0, 0, -1], // no blocks until groupLines
+    specialdata: null,
   }));
 }
 
