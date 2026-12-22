@@ -12,6 +12,7 @@ import {
   findSectorFromLineTag,
   findLowestCeilingSurrounding,
   findLowestFloorSurrounding,
+  findMinSurroundingLight,
   findNextHighestFloor,
   getNextSector,
   MAX_ADJOINING_SECTORS,
@@ -141,5 +142,27 @@ describe('sectorsWithTag (P_FindSectorFromLineTag)', () => {
   it('VANILLA QUIRK: tag 0 matches every untagged sector', () => {
     const level = doorLevel();
     expect([...sectorsWithTag(level.sectors, 0)]).toEqual([level.sectors[DOOR_SECTOR.west], level.sectors[DOOR_SECTOR.east]]);
+  });
+});
+
+/** Three rooms in a row with these light levels: the middle one is the one asked about. */
+const threeLights = (west: number, middle: number, east: number): Level =>
+  doorLevel(rowMap([west, middle, east].map((light) => ({ floor: 0, ceiling: 128, light }))));
+
+describe('findMinSurroundingLight (P_FindMinSurroundingLight)', () => {
+  it('is the darkest neighbour’s light', () => {
+    const level = threeLights(160, 200, 96);
+    expect(findMinSurroundingLight(level.sectors[1]!, 200)).toBe(96);
+  });
+
+  it('starts from the max it’s given: never brighter than that', () => {
+    const level = threeLights(255, 200, 240);
+    expect(findMinSurroundingLight(level.sectors[1]!, 200)).toBe(200);
+    expect(findMinSurroundingLight(level.sectors[1]!, 120)).toBe(120);
+  });
+
+  it('ignores one-sided walls: a room with no neighbours keeps its max', () => {
+    const level = doorLevel(rowMap([{ floor: 0, ceiling: 128, light: 200 }]));
+    expect(findMinSurroundingLight(level.sectors[0]!, 200)).toBe(200);
   });
 });

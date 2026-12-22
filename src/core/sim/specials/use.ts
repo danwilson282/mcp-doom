@@ -1,6 +1,7 @@
 // Pressing use: reaching out to the line in front of you and doing what its
 // special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
-// P_UseSpecialLine (p_switch.c), the door, lift, floor, stairs, ceiling and donut specials so far.
+// P_UseSpecialLine (p_switch.c), the door, lift, floor, stairs, ceiling,
+// donut and light specials so far.
 import type { Line } from '../../map/types';
 import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
@@ -15,6 +16,7 @@ import { evDoCeiling } from './ceilings';
 import type { SpecialWorld } from './crossing';
 import { evDoDoor, evVerticalDoor } from './doors';
 import { evBuildStairs, evDoDonut, evDoFloor } from './floors';
+import { evLightTurnOn } from './lights';
 import { evDoPlat } from './plats';
 import { changeSwitchTexture } from './switches';
 
@@ -70,7 +72,7 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * monster), true otherwise, even if the special did nothing. Our
  * `P_UseSpecialLine` (p_switch.c).
  *
- * Built so far, the door, lift, floor, stairs and ceiling specials:
+ * Built so far, the door, lift, floor, stairs, ceiling and light specials:
  *
  * | special | kind | does |
  * |---|---|---|
@@ -93,12 +95,13 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * | 20 | switch, once (S1) | raise to the next floor up, taking the flat, clearing the special (`raiseToNearestAndChange`) |
  * | 66, 67, 68 | switch, repeatable (SR) | the same three |
  * | 9 | switch, once (S1) | donut (`evDoDonut`) |
+ * | 138, 139 | switch, repeatable (SR) | tagged lights on (255) or very dark (35) (`evLightTurnOn`); always flips |
  *
  * A switch that worked flips its texture (`changeSwitchTexture`); one that
  * started nothing (its sectors were all busy) stays as it is, special and all.
+ * The light switches can't fail, so they always flip.
  *
- * Every other special does nothing yet: lights (Lesson 39b),
- * key-locked switches (Lesson 40), exits (Lesson 48).
+ * Every other special does nothing yet: key-locked switches (Lesson 40), exits (Lesson 48).
  */
 export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: LineSide): boolean {
   // Use the back sides of VERY SPECIAL lines... (vanilla's comment; only an
@@ -257,6 +260,14 @@ export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: L
       break;
     case 68:
       if (evDoPlat(world, line, 'raiseToNearestAndChange')) changeSwitchTexture(world, line, true);
+      break;
+    case 138: // Light Turn On
+      evLightTurnOn(world, line, 255);
+      changeSwitchTexture(world, line, true);
+      break;
+    case 139: // Light Turn Off
+      evLightTurnOn(world, line, 35);
+      changeSwitchTexture(world, line, true);
       break;
   }
   return true;

@@ -78,7 +78,8 @@ test.describe('using a switch on MAP01', () => {
     console.log(CHECKS.map((tic, i) => `tic ${String(tic).padStart(2)}  switch ${textures[i]}`).join('\n'));
     expect(textures).toEqual(['SW2COMP', 'SW1COMP', 'SW1COMP']);
     expect(hashes[1]).not.toBe(hashes[0]); // you can see it flip
-    expect(hashes[2]).toBe(hashes[1]); // and it doesn't flip back
+    // (It doesn't flip back: the textures say so. Since Lesson 39b the frame
+    // at tic 40 differs anyway: the pit below, sector 151, glows.)
   });
 
   test('pressing Space in the browser shows the same frames as core', async ({ page }) => {

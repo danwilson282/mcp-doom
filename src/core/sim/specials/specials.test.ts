@@ -11,6 +11,8 @@ import { Random } from '../../math/random';
 import { newPicTranslation } from '../../render/translation';
 import { Wad } from '../../wad/Wad';
 import { newWorld } from '../spawn';
+import { rowMap } from '../../../../test/helpers/rowMap';
+import { FASTDARK, FireFlicker, Glow, LightFlash, SLOWDARK, Strobe } from './lights';
 import { spawnSpecials, updateSpecials } from './specials';
 import type { Anim } from './animations';
 
@@ -24,6 +26,53 @@ describe('spawnSpecials', () => {
     expect(world.linespeciallist).toEqual([]);
     spawnSpecials(world);
     expect(world.linespeciallist).toEqual([world.level.lines[DOOR_LINE.westWall]]);
+  });
+});
+
+describe('spawnSpecials: the sector lights', () => {
+  /** One room per light special (lights 200, with dark 96 rooms between), plus a 9 that isn't a light. */
+  const SPECIALS = [1, 2, 3, 4, 8, 9, 12, 13, 17];
+  function lightWorld() {
+    const rooms = SPECIALS.flatMap((special) => [
+      { floor: 0, ceiling: 128, light: 96 },
+      { floor: 0, ceiling: 128, light: 200, special },
+    ]);
+    const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', rowMap([...rooms, { floor: 0, ceiling: 128, light: 96 }])))), 'MAP01');
+    return newWorld(level, sk_medium, new Random());
+  }
+  const describeThinker = (t: unknown): string => {
+    if (t instanceof Strobe) return `strobe dark ${t.darktime} count ${t.count}`;
+    if (t instanceof LightFlash) return `blink count ${t.count}`;
+    if (t instanceof Glow) return 'glow';
+    if (t instanceof FireFlicker) return 'flicker';
+    return 'other';
+  };
+
+  it('starts a light thinker for 1, 2, 3, 4, 8, 12, 13 and 17, in sector order, rolling P_Random as it goes', () => {
+    const world = lightWorld();
+    spawnSpecials(world);
+    const lit = [...world.thinkers].map((t) => {
+      const sector = t instanceof Strobe || t instanceof LightFlash || t instanceof Glow || t instanceof FireFlicker ? t.sector : null;
+      return `${sector ? world.level.sectors.indexOf(sector) : -1}: ${describeThinker(t)}`;
+    });
+    // P_Random: 8 for the blink, then 109, 220 and 222 for the three out-of-sync strobes.
+    expect(lit).toEqual([
+      '1: blink count 1', // (8 & 64) + 1
+      `3: strobe dark ${FASTDARK} count 6`, // 2: (109 & 7) + 1
+      `5: strobe dark ${SLOWDARK} count 5`, // 3: (220 & 7) + 1
+      `7: strobe dark ${FASTDARK} count 7`, // 4: (222 & 7) + 1
+      '9: glow',
+      `13: strobe dark ${SLOWDARK} count 1`, // 12: in sync
+      `15: strobe dark ${FASTDARK} count 1`, // 13: in sync
+      '17: flicker',
+    ]);
+  });
+
+  it('clears each light’s special, but keeps 4 (it hurts too) and anything that isn’t a light', () => {
+    const world = lightWorld();
+    spawnSpecials(world);
+    const specials = SPECIALS.map((_, k) => world.level.sectors[2 * k + 1]!.special);
+    expect(specials).toEqual([0, 0, 0, 4, 0, 9, 0, 0, 0]);
   });
 });
 

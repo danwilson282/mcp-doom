@@ -1,6 +1,6 @@
 // Walking over a line: what a walk-over ("W") special does when something
 // crosses it. Our P_CrossSpecialLine (p_spec.c), the door, lift, floor,
-// stairs, ceiling, crusher and teleport rows so far. `tryMove` finds the crossings; `newWorld` points the level's
+// stairs, ceiling, crusher, teleport and light rows so far. `tryMove` finds the crossings; `newWorld` points the level's
 // `crossSpecialLine` hook here.
 import type { Line } from '../../map/types';
 import type { LineSide, TeleportWorld } from '../map';
@@ -8,6 +8,7 @@ import type { Mobj } from '../Mobj';
 import { type CeilingWorld, evCeilingCrushStop, evDoCeiling } from './ceilings';
 import { evDoDoor } from './doors';
 import { evBuildStairs, evDoFloor, type FloorWorld } from './floors';
+import { evLightTurnOn, evStartLightStrobing, evTurnTagLightsOff } from './lights';
 import { evDoPlat, evStopPlat, type PlatWorld } from './plats';
 import { evTeleport } from './teleport';
 
@@ -37,7 +38,7 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * `side` (0 front, 1 back): does what the special says. Our
  * `P_CrossSpecialLine` (p_spec.c).
  *
- * Built so far, the door, lift, floor, stairs, ceiling, crusher and teleport specials:
+ * Built so far, the door, lift, floor, stairs, ceiling, crusher, teleport and light specials:
  *
  * | special | kind | does |
  * |---|---|---|
@@ -63,6 +64,10 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * | 30, 96 | W1, WR | raise by the shortest lower texture (`raiseToTexture`) |
  * | 39, 97 | W1, WR | teleport to the tagged sector's destination (`evTeleport`) |
  * | 125, 126 | W1, WR | the same, for monsters only |
+ * | 13, 35, 12 | once (W1) | tagged lights (`evLightTurnOn`): 255, 35 (very dark), the brightest neighbour's |
+ * | 81, 79, 80 | repeatable (WR) | the same |
+ * | 104 | once (W1) | tagged lights off: down to the darkest neighbour's (`evTurnTagLightsOff`) |
+ * | 17 | once (W1) | tagged lights strobe, slow and out of step (`evStartLightStrobing`) |
  *
  * A W1 line's special is cleared after it fires, whatever it did: unlike a
  * switch, it doesn't check whether a sector started. Either side works;
@@ -75,8 +80,7 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * VANILLA QUIRK: line 40 starts the ceiling first, which claims the sector
  * (`specialdata`), so the floor finds it busy and never moves.
  *
- * Not built yet: lights and
- * the door that closes for 30 seconds (16, 76: Lesson 39c), exits (Lesson 48).
+ * Not built yet: the door that closes for 30 seconds (16, 76: Lesson 39c), exits (Lesson 48).
  */
 export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide, thing: Mobj): void {
   // Triggers that other things can activate.
@@ -220,7 +224,37 @@ export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide
       }
       break;
 
+    case 12: // Light Turn On - brightest near
+      evLightTurnOn(world, line, 0);
+      line.special = 0;
+      break;
+    case 13: // Light Turn On 255
+      evLightTurnOn(world, line, 255);
+      line.special = 0;
+      break;
+    case 17: // Start Light Strobing
+      evStartLightStrobing(world, line);
+      line.special = 0;
+      break;
+    case 35: // Lights Very Dark
+      evLightTurnOn(world, line, 35);
+      line.special = 0;
+      break;
+    case 104: // Turn lights off in sector(tag)
+      evTurnTagLightsOff(world, line);
+      line.special = 0;
+      break;
+
     // RETRIGGERS (WR): all from here till end.
+    case 79: // Lights Very Dark
+      evLightTurnOn(world, line, 35);
+      break;
+    case 80: // Light Turn On - brightest near
+      evLightTurnOn(world, line, 0);
+      break;
+    case 81: // Light Turn On 255
+      evLightTurnOn(world, line, 255);
+      break;
     case 75:
       evDoDoor(world, line, 'close');
       break;

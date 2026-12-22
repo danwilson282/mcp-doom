@@ -18,6 +18,7 @@ import { setupFrame } from '../src/core/render/view';
 import { placePlayer, thingLinks, VIEWHEIGHT } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
 import { countMapThings, newWorld, spawnMapThings } from '../src/core/sim/spawn';
+import { spawnSpecials } from '../src/core/sim/specials/specials';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -48,6 +49,7 @@ test.describe('map things as mobjs, per skill, on MAP01', () => {
     const level = loadLevel(wad!, 'MAP01');
     const world = newWorld(level, skill, new Random());
     spawnMapThings(world);
+    spawnSpecials(world); // as Game#loadLevel does: since Lesson 39b, MAP01's 17 lights are thinkers too
     const player = { x: SPOT.x * FRACUNIT, y: SPOT.y * FRACUNIT, angle: SPOT.angle };
     // What setPlayer does: the player's body (Lesson 35b) moves to SPOT.
     placePlayer(level, world.players[0]!, player.x, player.y, player.angle);
@@ -86,12 +88,13 @@ test.describe('map things as mobjs, per skill, on MAP01', () => {
     }
     console.log(['skill  thinkers  vissprites in the hall', ...seen.map((r) => r.map((n) => String(n).padStart(5)).join('  '))].join('\n'));
     // Since Lesson 35b each thinker count includes the player's body; it stands at the eye, so it isn't drawn.
+    // Since Lesson 39b they include MAP01's 17 light thinkers.
     expect(seen.map(([, thinkers, vissprites]) => [thinkers, vissprites])).toEqual([
-      [116, 18],
-      [116, 18],
-      [122, 20],
-      [129, 24],
-      [129, 24],
+      [133, 18],
+      [133, 18],
+      [139, 20],
+      [146, 24],
+      [146, 24],
     ]);
   });
 
