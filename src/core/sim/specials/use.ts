@@ -101,7 +101,7 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * started nothing (its sectors were all busy) stays as it is, special and all.
  * The light switches can't fail, so they always flip.
  *
- * Every other special does nothing yet: key-locked switches (Lesson 40), exits (Lesson 48).
+ * Every other special does nothing yet: key-locked switches (Lesson 40c), exits (Lesson 48).
  */
 export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: LineSide): boolean {
   // Use the back sides of VERY SPECIAL lines... (vanilla's comment; only an

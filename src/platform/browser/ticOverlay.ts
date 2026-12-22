@@ -1,7 +1,8 @@
 // The tic overlay: a debug readout of the main loop, drawn as HTML over the
 // canvas (the engine's own font arrives with the HUD in Lesson 49). It shows
 // the sim clock, how fast it really runs, the cmd the keys produce, and the
-// secrets found so far (the status bar's own tally is Lesson 52's).
+// player's health, armour, items and secrets found so far (the status bar
+// itself is Lesson 50's, the end-of-level tally Lesson 52's).
 import type { TicCmd } from '../../core/game';
 
 /**
@@ -51,6 +52,8 @@ export interface OverlayState {
   frameRate: number | null;
   paused: boolean;
   cmd: TicCmd;
+  /** Player 1's health and armour points, and items found of the level's total: left out with no level. */
+  stats?: { health: number; armor: number; items: number; totalitems: number } | null;
   /** Player 1's secrets found, of the level's total: left out with no level. */
   secrets?: { found: number; total: number } | null;
 }
@@ -65,6 +68,10 @@ export function overlayText(s: OverlayState): string {
     `tics/s    ${rate}`,
     `cmd  fwd ${forwardmove} side ${sidemove} turn ${angleturn} btn ${buttons}`,
   ];
+  if (s.stats) {
+    const { health, armor, items, totalitems } = s.stats;
+    lines.push(`health    ${health}   armour ${armor}   items ${items}/${totalitems}`);
+  }
   if (s.secrets) lines.push(`secrets   ${s.secrets.found}/${s.secrets.total}`);
   return lines.join('\n');
 }

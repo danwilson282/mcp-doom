@@ -3,7 +3,7 @@
 // and the ones built so far are here; the rest arrive with the
 // behaviour that reads them.
 
-/** Can be picked up (items, keys, power-ups): touching it calls the pickup code (Lesson 40). */
+/** Can be picked up (items, keys, power-ups): touching it calls the pickup code (`touchSpecialThing`). */
 export const MF_SPECIAL = 0x1;
 /** Blocks other things (monsters, pillars, barrels, lamps). */
 export const MF_SOLID = 0x2;
@@ -23,7 +23,7 @@ export const MF_SPAWNCEILING = 0x100;
 export const MF_NOGRAVITY = 0x200;
 /** May step off ledges taller than 24 units. The player has it; monsters don't, so they stay on their side of a cliff. */
 export const MF_DROPOFF = 0x400;
-/** Picks up the items it touches: the player (Lesson 40). */
+/** Picks up the items it touches: the player. */
 export const MF_PICKUP = 0x800;
 /** Passes through walls and things: the boss brain's spawn cubes (MT_SPAWNSHOT) fly through the scenery. */
 export const MF_NOCLIP = 0x1000;

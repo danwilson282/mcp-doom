@@ -46,6 +46,13 @@ export interface Level extends MapGeometry {
    * until then, so a bare level's moves trigger nothing.
    */
   crossSpecialLine: ((line: Line, side: 0 | 1, thing: Mobj) => void) | null;
+  /**
+   * What happens when `toucher` (a thing that picks things up: the player)
+   * bumps into `special` (an item) during a move: vanilla's call from
+   * `PIT_CheckThing` to `P_TouchSpecialThing` (p_inter.c). Filled in by
+   * `newWorld`, like `crossSpecialLine`; null until then.
+   */
+  touchSpecialThing: ((special: Mobj, toucher: Mobj) => void) | null;
 }
 
 /**
@@ -69,5 +76,5 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
   groupLines(geometry, blockmap);
   const blocklinks = new Array<Mobj | null>(blockmap.bmapwidth * blockmap.bmapheight).fill(null);
-  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null };
+  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null };
 }

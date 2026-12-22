@@ -79,12 +79,16 @@ export { FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMoveme
 export {
   calcHeight,
   MAXBOB,
+  MAXHEALTH,
   movePlayer,
+  newPlayer,
   placePlayer,
   type Player,
   PLAYERRADIUS,
   type PlayerState,
   playerState,
+  type PlayerStats,
+  playerStats,
   playerThink,
   thrust,
   VIEWHEIGHT,
@@ -138,5 +142,5 @@ export {
 } from './specials/plats';
 export { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
 export { USERANGE, useLines, useSpecialLine } from './specials/use';
-export { type DamageWorld, damageMobj, killMobj } from './interaction';
+export { BONUSADD, type DamageWorld, damageMobj, giveArmor, giveBody, killMobj, touchSpecialThing } from './interaction';
 export { Thinker, ThinkerList } from './thinkers';

@@ -4,7 +4,7 @@
 // only.
 import type { TicCmd } from '../../core/game';
 import type { FrameStats } from '../../core/render';
-import type { PlayerState, ThingLinks } from '../../core/sim';
+import type { PlayerState, PlayerStats, ThingLinks } from '../../core/sim';
 import type { WadType } from '../../core/wad';
 
 /** What the shell knows about the WAD it loaded. */
@@ -61,6 +61,8 @@ export interface McpDoomDebugHook {
   runTics(n: number): void;
   /** A snapshot of the player: their body's position, heights, facing and momentum, and their eyes (fixed point, BAM), or null with no level. */
   player(): PlayerState | null;
+  /** The player's health, armour, items and secrets found, and pickup flash left, or null with no level. */
+  stats(): PlayerStats | null;
   /**
    * Put the player at (x, y), in whole map units, facing `angle` (BAM), at
    * rest with their feet on the floor there, and redraw. A debug teleport:

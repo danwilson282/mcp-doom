@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 40
+**Current lesson:** 40b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -56,7 +56,9 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 39a | Animated textures & scrolling walls | done | lesson/39a-animated-textures-scrolling-walls | 2026-12-22 | skipped |
 | 39b | Light effects | done | lesson/39b-light-effects | 2026-12-22 | skipped |
 | 39c | Damaging floors, secrets & timed doors | done | lesson/39c-damaging-floors-secrets-timed-doors | 2026-12-22 | skipped |
-| 40 | Items, pickups & player stats | todo | | | |
+| 40a | Touching things: solid things & health pickups | done | lesson/40a-solid-things-health-pickups | 2026-12-22 | skipped |
+| 40b | Ammo, weapons & power-ups | todo | | | |
+| 40c | Keys & locked doors | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
 | 42 | Player weapons I: psprites & hitscan | todo | | | |
 | 43 | Player weapons II: projectiles, splash & melee | todo | | | |
@@ -172,3 +174,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 39b: quiz skipped; take it later with /quiz 39b.
 - 2026-12-22 · Lesson 39c: damaging floors, secrets & timed doors. `sim/specials/sectorSpecials.ts` (`playerInSpecialSector`, p_spec.c: feet on the sector's floor only (`z === floorheight` quirk); 7/5/16/4/11 = 5/10/20/20/20 on `!(leveltime & 0x1f)`, first bite on tic 0; 9 → `secretcount++`, special cleared; unknown special throws like `I_Error`; suit leak on 16/4 noted for Lesson 40), called from `playerThink` after `calcHeight`. `doors.ts`: `close30ThenOpen`, `raiseIn5Mins`, direction 2, `spawnDoorCloseIn30` (topheight/topwait unset quirk: ours uses its own ceiling, VDOORWAIT), `spawnDoorRaiseIn5Mins`. `spawnSpecials` sector loop: 9 (`World.totalsecret`), 10, 14. Lines W1 16 / WR 76. `Player.secretcount`. Overlay line `secrets   n/N`; `WorldSummary.totalsecret`/`secretcount`. Real WAD: MAP03 nukage sector 163 at (2559, −67); MAP01 secrets 85 (secret door) (624, −608), 130 (1087, 472), 175 (472, −1352). New e2e `secrets.spec.ts`; `mobjs.spec` expects the new summary fields. No screenshots this lesson.
 - 2026-12-22 · Lesson 39c: quiz skipped; take it later with /quiz 39c.
+- 2026-12-22 · Lesson 40 split into 40a (solid things & health/armour pickups), 40b (ammo, weapons & power-ups) and 40c (keys & locked doors): one lesson held thing collision, the stats model, ~25 pickup kinds and lock checks.
+- 2026-12-22 · Lesson 40a: solid things & health pickups. `checkPosition(level, thing, x, y)` now takes the mover and tests things first (`checkThing` = `PIT_CheckThing`: box widened by MAXRADIUS, `blockdist`, skip self, no heights; a special touched by an MF_PICKUP mover via the new `Level.touchSpecialThing` hook, set by `newWorld`, blocks only if also solid; a thing block returns before any line test). `interaction.ts`: `touchSpecialThing` (reach window −8..height, dead don't pick up, dispatch by sprite name: ARM1/ARM2/BON1/BON2/SOUL/MEGA/STIM/MEDI; other built-later sprites in `NOT_BUILT`, unknown throws), `giveBody`, `giveArmor`, `BONUSADD` 6; `damageMobj` mirrors `player.health` (floor 0). `player.ts`: `health`/`armorpoints`/`armortype`/`bonuscount`/`itemcount`, `MAXHEALTH`, `newPlayer` (used by `spawnPlayer` and `playerAt`), `playerStats`, bonuscount countdown at the end of `playerThink`. `ui/screenFlash.ts` `playerPalette` (bonus part of ST_doPaletteStuff; palette 9 never shown). Shell: `followFlash` after each tic, overlay `health … armour … items n/N`, hook `stats()`. Megasphere's Doom II-only check not built (no gamemode). Real WAD: MAP01 armour bonus row at x −192, y −928..−1120 (sector 153); from (−120, −928) facing west, forward 8 tics → both of the first two touched on tic 11 (bonus 12, palette 11). Screenshots `40a-bonus-flash.png`, `40a-after-flash.png`.
+- 2026-12-22 · Lesson 40a: quiz skipped; take it later with /quiz 40a.

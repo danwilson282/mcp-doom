@@ -1,11 +1,10 @@
-import { emptyTicCmd } from '../../src/core/game/ticcmd';
 import type { Level } from '../../src/core/map/Level';
 import { toFixed } from '../../src/core/math/fixed';
 import { setThingPosition } from '../../src/core/sim/map';
 import { MT_PLAYER, mobjinfo } from '../../src/core/sim/info';
 import { Mobj } from '../../src/core/sim/Mobj';
 import { MF_DROPOFF } from '../../src/core/sim/mobjFlags';
-import { type Player, VIEWHEIGHT } from '../../src/core/sim/player';
+import { newPlayer, type Player } from '../../src/core/sim/player';
 
 /** What `thingAt` may change, in map units (flags and angle as they are). */
 export interface ThingSpec {
@@ -46,13 +45,11 @@ export function thingAt(level: Level, x: number, y: number, spec: ThingSpec = {}
 }
 
 /**
- * A player whose body is `thingAt(level, x, y, spec)`, with an empty cmd and
- * the eyes at rest VIEWHEIGHT above the feet. Like `spawnPlayer`, but
+ * A player whose body is `thingAt(level, x, y, spec)`, fresh from
+ * `newPlayer`: full health, an empty cmd, the eyes at rest VIEWHEIGHT above
+ * the feet. Like `spawnPlayer`, but
  * anywhere, with no world and no thinker list: tests run its tics by hand.
  */
 export function playerAt(level: Level, x: number, y: number, spec: ThingSpec = {}): Player {
-  const mo = thingAt(level, x, y, spec);
-  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0, usedown: false, secretcount: 0 };
-  mo.player = player;
-  return player;
+  return newPlayer(thingAt(level, x, y, spec));
 }
