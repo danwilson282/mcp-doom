@@ -8,9 +8,11 @@ import type { MapSpec } from '../../../../test/helpers/mapBuilder';
 import { FRACUNIT, toFixed } from '../../math/fixed';
 import { Random } from '../../math/random';
 import { Wad } from '../../wad/Wad';
+import { mobjinfo, mobjType } from '../info';
+import { type CardType, it_bluecard, it_blueskull, it_redcard, it_redskull, it_yellowcard, it_yellowskull } from '../items';
 import { placePlayer } from '../player';
-import { newWorld, spawnMapThings, type World } from '../spawn';
-import { evDoDoor, evVerticalDoor, spawnDoorCloseIn30, spawnDoorRaiseIn5Mins, VDOORSPEED, VDOORWAIT, VerticalDoor } from './doors';
+import { newWorld, spawnMapThings, spawnMobj, type World } from '../spawn';
+import { evDoDoor, evDoLockedDoor, evVerticalDoor, spawnDoorCloseIn30, spawnDoorRaiseIn5Mins, VDOORSPEED, VDOORWAIT, VerticalDoor } from './doors';
 
 /** The door map with its things spawned (the player in the west room), ready to tick. */
 function doorWorld(spec: MapSpec = doorMap()): World {
@@ -207,5 +209,116 @@ describe('timed doors', () => {
     expect(units(sec.ceilingheight)).toBe(100);
     expect(doors(world)).toEqual([]);
     expect(sec.specialdata).toBeNull();
+  });
+});
+
+describe('locked doors (EV_VerticalDoor’s key check)', () => {
+  /** Each manual locked door: special, colour, the card and skull that open it, and what it does once open. */
+  const LOCKS: [number, string, CardType, CardType, 'normal' | 'open'][] = [
+    [26, 'blue', it_bluecard, it_blueskull, 'normal'],
+    [27, 'yellow', it_yellowcard, it_yellowskull, 'normal'],
+    [28, 'red', it_redcard, it_redskull, 'normal'],
+    [32, 'blue', it_bluecard, it_blueskull, 'open'],
+    [33, 'red', it_redcard, it_redskull, 'open'],
+    [34, 'yellow', it_yellowcard, it_yellowskull, 'open'],
+  ];
+
+  function lockedWorld(special: number) {
+    const world = doorWorld(doorMap({ [DOOR_LINE.westFace]: { special } }));
+    const player = world.players[0]!;
+    return { world, player, line: world.level.lines[DOOR_LINE.westFace]! };
+  }
+
+  it.each(LOCKS)('%i (%s) without the key: no door, and the player is told why', (special, colour) => {
+    const { world, player, line } = lockedWorld(special);
+    evVerticalDoor(world, line, player.mo);
+    expect(doors(world)).toEqual([]);
+    expect(player.message).toBe(`You need a ${colour} key to open this door`);
+    expect(line.special).toBe(special); // not used up
+  });
+
+  it.each(LOCKS)('%i (%s) opens with the card, and with the skull', (special, _colour, card, skull, type) => {
+    for (const key of [card, skull]) {
+      const { world, player, line } = lockedWorld(special);
+      player.cards[key] = true;
+      evVerticalDoor(world, line, player.mo);
+      expect(doors(world)).toMatchObject([{ type, direction: 1 }]);
+      expect(player.message).toBeNull();
+      expect(line.special).toBe(type === 'open' ? 0 : special); // 32–34 are used up, like 31
+    }
+  });
+
+  it('a key of another colour doesn’t help', () => {
+    const { world, player, line } = lockedWorld(26);
+    player.cards[it_redcard] = player.cards[it_yellowskull] = true;
+    evVerticalDoor(world, line, player.mo);
+    expect(doors(world)).toEqual([]);
+  });
+
+  it('the key is checked before anything else: without it you can’t turn a moving door round either', () => {
+    const { world, player, line } = lockedWorld(26);
+    player.cards[it_bluecard] = true;
+    evVerticalDoor(world, line, player.mo);
+    const door = doors(world)[0]!;
+    player.cards[it_bluecard] = false;
+    evVerticalDoor(world, line, player.mo);
+    expect(door.direction).toBe(1); // still going up: a keyholder would have closed it
+    expect(player.message).toBe('You need a blue key to open this door');
+  });
+
+  it('a monster is turned away from every locked door', () => {
+    for (const [special] of LOCKS) {
+      const { world, line } = lockedWorld(special);
+      const imp = spawnMobj(world, toFixed(96), toFixed(32), 0, mobjinfo[mobjType('MT_TROOP')]!);
+      evVerticalDoor(world, line, imp);
+      expect(doors(world)).toEqual([]);
+    }
+  });
+});
+
+describe('evDoLockedDoor (EV_DoLockedDoor): locked switches', () => {
+  /** Each locked switch: special, colour, the card and skull that open it. */
+  const SWITCHES: [number, string, CardType, CardType][] = [
+    [99, 'blue', it_bluecard, it_blueskull],
+    [133, 'blue', it_bluecard, it_blueskull],
+    [134, 'red', it_redcard, it_redskull],
+    [135, 'red', it_redcard, it_redskull],
+    [136, 'yellow', it_yellowcard, it_yellowskull],
+    [137, 'yellow', it_yellowcard, it_yellowskull],
+  ];
+
+  function switchWorld(special: number) {
+    const world = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special, tag: 5 } }));
+    return { world, player: world.players[0]!, line: world.level.lines[DOOR_LINE.westWall]! };
+  }
+
+  it.each(SWITCHES)('%i (%s) without the key: false, no door, and the player is told why', (special, colour) => {
+    const { world, player, line } = switchWorld(special);
+    expect(evDoLockedDoor(world, line, 'blazeOpen', player.mo)).toBe(false);
+    expect(doors(world)).toEqual([]);
+    expect(player.message).toBe(`You need a ${colour} key to activate this object`);
+  });
+
+  it.each(SWITCHES)('%i (%s) with the card or the skull: the tagged door opens', (special, _colour, card, skull) => {
+    for (const key of [card, skull]) {
+      const { world, player, line } = switchWorld(special);
+      player.cards[key] = true;
+      expect(evDoLockedDoor(world, line, 'blazeOpen', player.mo)).toBe(true);
+      expect(doors(world)).toMatchObject([{ sector: doorSector(world), type: 'blazeOpen', speed: 4 * VDOORSPEED }]);
+    }
+  });
+
+  it('with the key but the door already moving: false, like evDoDoor', () => {
+    const { world, player, line } = switchWorld(99);
+    player.cards[it_blueskull] = true;
+    expect(evDoLockedDoor(world, line, 'blazeOpen', player.mo)).toBe(true);
+    expect(evDoLockedDoor(world, line, 'blazeOpen', player.mo)).toBe(false);
+  });
+
+  it('a monster: false, before any key is looked at', () => {
+    const { world, line } = switchWorld(133);
+    const imp = spawnMobj(world, toFixed(96), toFixed(32), 0, mobjinfo[mobjType('MT_TROOP')]!);
+    expect(evDoLockedDoor(world, line, 'blazeOpen', imp)).toBe(false);
+    expect(doors(world)).toEqual([]);
   });
 });

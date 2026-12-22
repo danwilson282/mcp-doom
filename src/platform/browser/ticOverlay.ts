@@ -2,8 +2,9 @@
 // canvas (the engine's own font arrives with the HUD in Lesson 49). It shows
 // the sim clock, how fast it really runs, the cmd the keys produce, and the
 // player's health, armour, items and secrets found so far, their ammo,
-// weapons and running power-ups (the status bar itself is Lesson 50's, the
-// end-of-level tally Lesson 52's).
+// weapons, running power-ups, keys and last message (the status bar itself
+// is Lesson 50's, the HUD's messages Lesson 49's, the end-of-level tally
+// Lesson 52's).
 import type { TicCmd } from '../../core/game';
 
 /**
@@ -57,14 +58,23 @@ export interface OverlayState {
   stats?: { health: number; armor: number; items: number; totalitems: number } | null;
   /** Player 1's secrets found, of the level's total: left out with no level. */
   secrets?: { found: number; total: number } | null;
-  /** Player 1's ammo (of the most they can carry), weapons owned and power-up counters: left out with no level. */
-  kit?: { ammo: readonly number[]; maxammo: readonly number[]; weaponowned: readonly boolean[]; powers: readonly number[] } | null;
+  /** Player 1's ammo (of the most they can carry), weapons owned, power-up counters, keys and last message: left out with no level. */
+  kit?: {
+    ammo: readonly number[];
+    maxammo: readonly number[];
+    weaponowned: readonly boolean[];
+    powers: readonly number[];
+    cards: readonly boolean[];
+    message: string | null;
+  } | null;
 }
 
 /** The ammo kinds, in `am_*` order. */
 const AMMO_NAMES = ['bullets', 'shells', 'cells', 'rockets'];
 /** The weapons, in `wp_*` order. */
 const WEAPON_NAMES = ['fist', 'pistol', 'shotgun', 'chaingun', 'launcher', 'plasma', 'bfg', 'chainsaw', 'super-shotgun'];
+/** The keys, in `it_*` order. */
+const CARD_NAMES = ['blue card', 'yellow card', 'red card', 'blue skull', 'yellow skull', 'red skull'];
 /** The power-ups, in `pw_*` order. */
 const POWER_NAMES = ['invuln', 'berserk', 'invis', 'suit', 'map', 'goggles'];
 
@@ -84,11 +94,15 @@ export function overlayText(s: OverlayState): string {
   }
   if (s.secrets) lines.push(`secrets   ${s.secrets.found}/${s.secrets.total}`);
   if (s.kit) {
-    const { ammo, maxammo, weaponowned, powers } = s.kit;
+    const { ammo, maxammo, weaponowned, powers, cards, message } = s.kit;
     lines.push(`ammo      ${AMMO_NAMES.map((name, i) => `${name} ${ammo[i]}/${maxammo[i]}`).join('   ')}`);
     lines.push(`weapons   ${WEAPON_NAMES.filter((_, i) => weaponowned[i]).join(' ')}`);
+    const keys = CARD_NAMES.filter((_, i) => cards[i]);
+    lines.push(`keys      ${keys.length ? keys.join('   ') : 'none'}`);
     const running = POWER_NAMES.flatMap((name, i) => (powers[i] ? [`${name} ${powers[i]}`] : []));
     if (running.length) lines.push(`powers    ${running.join('   ')}`);
+    // Nothing clears it yet: the HUD shows a message for a few seconds (Lesson 49).
+    if (message) lines.push(`message   ${message}`);
   }
   return lines.join('\n');
 }

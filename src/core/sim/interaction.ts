@@ -1,10 +1,10 @@
 // Things touching, getting hurt and dying. Our slice of p_inter.c:
-// picking up health, armour, ammo, weapons and power-ups
+// picking up health, armour, ammo, weapons, power-ups and keys
 // (P_TouchSpecialThing, P_GiveBody, P_GiveArmor, P_GiveAmmo, P_GiveWeapon,
-// P_GivePower), and what a crusher or slime needs of P_DamageMobj and
+// P_GivePower, P_GiveCard), and what a crusher or slime needs of P_DamageMobj and
 // P_KillMobj, a hit with no attacker.
 //
-// Not built yet: keys (Lesson 40c); the attacker and what it hit with (the push away from a blast, a
+// Not built yet: the attacker and what it hit with (the push away from a blast, a
 // monster turning on whoever hurt it: Lesson 46), the player's armour
 // soaking up damage, god mode, half damage on the easiest skill and dying
 // (Lesson 47), the kill tally (Lesson 52).
@@ -18,11 +18,18 @@ import {
   am_noammo,
   am_shell,
   type AmmoType,
+  type CardType,
   clipammo,
   INFRATICS,
   INVISTICS,
   INVULNTICS,
   IRONTICS,
+  it_bluecard,
+  it_blueskull,
+  it_redcard,
+  it_redskull,
+  it_yellowcard,
+  it_yellowskull,
   NUMAMMO,
   type PowerType,
   pw_allmap,
@@ -188,8 +195,26 @@ export function givePower(player: Player, power: PowerType): boolean {
   return true;
 }
 
-/** The keys, by sprite: Lesson 40c's. Until then, touching them does nothing. */
-const NOT_BUILT = new Set(['BKEY', 'YKEY', 'RKEY', 'BSKU', 'YSKU', 'RSKU']);
+/**
+ * Gives `player` key `card`. Our `P_GiveCard` (p_inter.c). A key already
+ * held changes nothing; a new one turns on and *sets* the gold flash to
+ * BONUSADD (the pickup then adds BONUSADD again: see `touchSpecialThing`).
+ */
+export function giveCard(player: Player, card: CardType): void {
+  if (player.cards[card]) return;
+  player.bonuscount = BONUSADD;
+  player.cards[card] = true;
+}
+
+/** The keys, by sprite. */
+const KEY_ITEMS: Readonly<Record<string, CardType>> = {
+  BKEY: it_bluecard,
+  YKEY: it_yellowcard,
+  RKEY: it_redcard,
+  BSKU: it_blueskull,
+  YSKU: it_yellowskull,
+  RSKU: it_redskull,
+};
 
 /** The power-up items, by sprite. */
 const POWER_ITEMS: Readonly<Record<string, PowerType>> = {
@@ -230,7 +255,7 @@ const AMMO_ITEMS: Readonly<Record<string, readonly [AmmoType, number]>> = {
 /**
  * `toucher`, a player's body, has bumped into `special`, an item
  * (`checkThing` calls this through the level's hook). Our
- * `P_TouchSpecialThing` (p_inter.c), all but the keys.
+ * `P_TouchSpecialThing` (p_inter.c).
  *
  * Nothing happens if the item is out of reach (higher than the toucher's
  * head, or more than 8 units below its feet) or the toucher is dead. What
@@ -251,9 +276,10 @@ const AMMO_ITEMS: Readonly<Record<string, readonly [AmmoType, number]>> = {
  * | SHEL, SBOX, ROCK, BROK, CELL, CELP | shells, rockets, cells: one or a box | `giveAmmo(…, 1 or 5)` |
  * | BPAK | backpack | the first doubles `maxammo`; a clip of each ammo |
  * | SHOT, SGN2, MGUN, LAUN, PLAS, BFUG, CSAW | the weapons | `giveWeapon` |
+ * | BKEY, YKEY, RKEY, BSKU, YSKU, RSKU | the keycards and skull keys | `giveCard` |
  *
  * An item that gives nothing (armour, healing, ammo or a power-up you
- * don't need) stays on the floor; so does a weapon in a co-op game. One that's taken counts towards the item tally if it has
+ * don't need) stays on the floor; so does a weapon in a co-op game, and a key in any net game. One that's taken counts towards the item tally if it has
  * MF_COUNTITEM, leaves the world, and adds BONUSADD to the gold flash.
  *
  * Not built yet: the pickup messages (Lesson 49), the pickup sounds (Lesson
@@ -362,8 +388,19 @@ export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mo
       break;
     }
 
+    // Keys: always taken (a second copy just flashes), except in a net
+    // game, where they stay on the floor so every player can have one.
+    case 'BKEY':
+    case 'YKEY':
+    case 'RKEY':
+    case 'BSKU':
+    case 'YSKU':
+    case 'RSKU':
+      giveCard(player, KEY_ITEMS[sprite]!);
+      if (world.netgame) return;
+      break;
+
     default:
-      if (NOT_BUILT.has(sprite)) return;
       throw new Error('P_SpecialThing: Unknown gettable thing');
   }
 

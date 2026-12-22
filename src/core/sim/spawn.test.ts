@@ -307,6 +307,12 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
     expect(p.powers).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
+  it('starts the player with no keys and nothing to say (G_PlayerReborn)', () => {
+    const { p } = player1([{ x: 64, y: -32, angle: 90, type: 1 }]);
+    expect(p.cards).toEqual([false, false, false, false, false, false]);
+    expect(p.message).toBeNull();
+  });
+
   it('uses the type-1 thing, not other players’ starts or monsters', () => {
     const { world, p } = player1([
       { x: 10, y: 10, angle: 0, type: 2 }, // player 2 start

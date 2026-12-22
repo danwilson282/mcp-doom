@@ -8,7 +8,7 @@ import { toFixed } from '../math/fixed';
 import { Random } from '../math/random';
 import { Wad } from '../wad/Wad';
 import { mobjinfo, mobjType, states } from './info';
-import { damageMobj, giveAmmo, givePower, giveWeapon, touchSpecialThing } from './interaction';
+import { damageMobj, giveAmmo, giveCard, givePower, giveWeapon, touchSpecialThing } from './interaction';
 import {
   am_cell,
   am_clip,
@@ -16,7 +16,14 @@ import {
   am_noammo,
   am_shell,
   type AmmoType,
+  type CardType,
   INFRATICS,
+  it_bluecard,
+  it_blueskull,
+  it_redcard,
+  it_redskull,
+  it_yellowcard,
+  it_yellowskull,
   INVISTICS,
   INVULNTICS,
   IRONTICS,
@@ -29,7 +36,7 @@ import {
   pw_strength, type WeaponType, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun } from './items';
 import type { Mobj } from './Mobj';
 import { tryMove } from './map';
-import { MF_CORPSE, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
+import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
 import type { Player } from './player';
 import { playerAt } from '../../../test/helpers/thingAt';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
@@ -235,10 +242,7 @@ describe('touchSpecialThing (P_TouchSpecialThing): health and armour', () => {
     expect([item.removed, player.health]).toEqual([false, 0]);
   });
 
-  it('items not built yet (keys) are left alone; a thing that isn’t an item is an error', () => {
-    const { player, item, touch } = pickup('MT_MISC4'); // blue keycard
-    touch();
-    expect([item.removed, player.bonuscount]).toEqual([false, 0]);
+  it('a thing that isn’t an item is an error', () => {
     const w = world();
     const p = playerAt(w.level, 64, 64);
     expect(() => touchSpecialThing(w, spawn(w, 'MT_BARREL'), p.mo)).toThrow('P_SpecialThing: Unknown gettable thing');
@@ -592,9 +596,70 @@ describe('touchSpecialThing: power-ups', () => {
     expect(second.removed).toBe(false);
   });
 
-  it('every item kind is now built: a keycard (Lesson 40c) is the last left alone', () => {
-    const { item, touch } = pickup('MT_MISC4');
+});
+
+describe('giveCard (P_GiveCard)', () => {
+  it('turns the key on and *sets* the flash to BONUSADD', () => {
+    const player = playerAt(world().level, 64, 64);
+    player.bonuscount = 3;
+    giveCard(player, it_redskull);
+    expect(player.cards).toEqual([false, false, false, false, false, true]);
+    expect(player.bonuscount).toBe(6); // set, not added to
+  });
+
+  it('a key already held changes nothing', () => {
+    const player = playerAt(world().level, 64, 64);
+    player.cards[it_bluecard] = true;
+    player.bonuscount = 3;
+    giveCard(player, it_bluecard);
+    expect(player.bonuscount).toBe(3);
+  });
+});
+
+describe('touchSpecialThing: keys', () => {
+  function pickup(name: string, netgame = false) {
+    const w = world(sk_medium, netgame);
+    const player = playerAt(w.level, 64, 64);
+    const item = spawn(w, name);
+    return { w, player, item, touch: () => touchSpecialThing(w, item, player.mo) };
+  }
+
+  const KEYS: [string, string, CardType][] = [
+    ['MT_MISC4', 'blue keycard', it_bluecard],
+    ['MT_MISC6', 'yellow keycard', it_yellowcard],
+    ['MT_MISC5', 'red keycard', it_redcard],
+    ['MT_MISC9', 'blue skull key', it_blueskull],
+    ['MT_MISC7', 'yellow skull key', it_yellowskull],
+    ['MT_MISC8', 'red skull key', it_redskull],
+  ];
+
+  it.each(KEYS)('%s (%s) gives its key and is taken', (name, _what, card) => {
+    const { player, item, touch } = pickup(name);
     touch();
-    expect(item.removed).toBe(false);
+    expect(player.cards.map((c, i) => c === (i === card))).toEqual([true, true, true, true, true, true]);
+    expect(item.removed).toBe(true);
+  });
+
+  it('a new key flashes 12 tics, not 6: giveCard sets 6, then the pickup adds 6', () => {
+    const { player, touch } = pickup('MT_MISC4');
+    touch();
+    expect(player.bonuscount).toBe(12);
+  });
+
+  it('a second copy of a key you hold is still taken, with the usual 6', () => {
+    const { w, player, touch } = pickup('MT_MISC4');
+    touch();
+    player.bonuscount = 0;
+    const second = spawn(w, 'MT_MISC4');
+    touchSpecialThing(w, second, player.mo);
+    expect([second.removed, player.bonuscount]).toEqual([true, 6]);
+  });
+
+  it('in a net game a key gives the key but stays on the floor for the others, and doesn’t count', () => {
+    const { player, item, touch } = pickup('MT_MISC4', true);
+    item.flags |= MF_COUNTITEM;
+    touch();
+    expect(player.cards[it_bluecard]).toBe(true);
+    expect([item.removed, player.itemcount, player.bonuscount]).toEqual([false, 0, 6]);
   });
 });

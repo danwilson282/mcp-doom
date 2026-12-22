@@ -14,7 +14,7 @@ import { FixedMul, FRACUNIT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { S_PLAY, S_PLAY_RUN1 } from './info';
-import { maxammo, NUMPOWERS, NUMWEAPONS, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, type WeaponType, wp_fist, wp_pistol } from './items';
+import { maxammo, NUMCARDS, NUMPOWERS, NUMWEAPONS, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, type WeaponType, wp_fist, wp_pistol } from './items';
 import { MF_SHADOW } from './mobjFlags';
 import { setThingPosition, unsetThingPosition } from './map';
 import type { Mobj } from './Mobj';
@@ -83,6 +83,14 @@ export interface Player {
    * stays at 1.
    */
   powers: number[];
+  /** Which of the six keys (`it_*`) are held. */
+  cards: boolean[];
+  /**
+   * The last thing the game had to say to this player ("You need a blue key
+   * to open this door"), or null. Set by the sim; the HUD shows and clears
+   * it (Lesson 49).
+   */
+  message: string | null;
 }
 
 /** Full health (p_local.h): a stimpack or medikit won't take you past it. */
@@ -90,7 +98,7 @@ export const MAXHEALTH = 100;
 
 /**
  * A fresh player in body `mo`: full health, no armour, nothing found, a
- * fist, a pistol and 50 bullets, no power-ups, an empty cmd, eyes at rest VIEWHEIGHT above the feet. The body's health is
+ * fist, a pistol and 50 bullets, no power-ups or keys, an empty cmd, eyes at rest VIEWHEIGHT above the feet. The body's health is
  * set from the player's and points back at it. The resets of
  * `G_PlayerReborn` (g_game.c) and the linking half of `P_SpawnPlayer`
  * (p_mobj.c).
@@ -118,6 +126,8 @@ export function newPlayer(mo: Mobj): Player {
     readyweapon: wp_pistol,
     pendingweapon: wp_pistol,
     powers: Array<number>(NUMPOWERS).fill(0),
+    cards: Array<boolean>(NUMCARDS).fill(false),
+    message: null,
   };
   mo.player = player;
   mo.health = player.health;
@@ -196,6 +206,10 @@ export interface PlayerStats {
   pendingweapon: WeaponType;
   /** Power-up counters, by `pw_*`. */
   powers: number[];
+  /** Keys held, by `it_*`. */
+  cards: boolean[];
+  /** The last message for the player, or null. */
+  message: string | null;
 }
 
 /** A snapshot of `player`'s stats: the arrays are copies. */
@@ -216,6 +230,8 @@ export function playerStats(player: Player): PlayerStats {
     readyweapon,
     pendingweapon,
     powers: [...player.powers],
+    cards: [...player.cards],
+    message: player.message,
   };
 }
 

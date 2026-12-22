@@ -422,6 +422,7 @@ describe('playerStats: the player’s stats as plain numbers', () => {
     p.ammo[1] = 8;
     p.weaponowned[2] = true;
     p.powers[3] = 2100;
+    p.cards[0] = true;
     const stats = playerStats(p);
     expect(stats).toMatchObject({
       ammo: [50, 8, 0, 0],
@@ -431,9 +432,12 @@ describe('playerStats: the player’s stats as plain numbers', () => {
       readyweapon: 1,
       pendingweapon: 1,
       powers: [0, 0, 0, 2100, 0, 0],
+      cards: [true, false, false, false, false, false],
+      message: null,
     });
     stats.ammo[1] = 0;
-    expect(p.ammo[1]).toBe(8);
+    stats.cards[0] = false;
+    expect([p.ammo[1], p.cards[0]]).toEqual([8, true]);
   });
 });
 

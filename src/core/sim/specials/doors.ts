@@ -4,11 +4,16 @@
 // Also the timed doors that sector specials start when the level loads
 // (P_SpawnDoorCloseIn30, P_SpawnDoorRaiseIn5Mins).
 //
-// Not built yet: key checks (Lesson 40c) and the door sounds (Lesson 53).
+// Locked doors check the player's keys first (EV_VerticalDoor's switch,
+// EV_DoLockedDoor).
+//
+// Not built yet: the door sounds and the *oof* of a locked door (Lesson 53).
 // Walk-over door lines are in crossing.ts.
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
+import { type CardType, it_bluecard, it_blueskull, it_redcard, it_redskull, it_yellowcard, it_yellowskull } from '../items';
 import type { Mobj } from '../Mobj';
+import type { Player } from '../player';
 import type { World } from '../spawn';
 import { Thinker } from '../thinkers';
 import { movePlane } from './movePlane';
@@ -217,6 +222,63 @@ export function spawnDoorRaiseIn5Mins(world: DoorWorld, sec: Sector): void {
   door.topcountdown = FIVE_MINUTES;
 }
 
+/** A lock's colour: the card and the skull that open it. */
+interface Lock {
+  readonly colour: 'blue' | 'yellow' | 'red';
+  readonly card: CardType;
+  readonly skull: CardType;
+}
+
+const BLUE: Lock = { colour: 'blue', card: it_bluecard, skull: it_blueskull };
+const YELLOW: Lock = { colour: 'yellow', card: it_yellowcard, skull: it_yellowskull };
+const RED: Lock = { colour: 'red', card: it_redcard, skull: it_redskull };
+
+/** The manual locked doors (`EV_VerticalDoor`): 26–28 open, wait, close; 32–34 stay open. */
+const DOOR_LOCKS: ReadonlyMap<number, Lock> = new Map([
+  [26, BLUE],
+  [32, BLUE],
+  [27, YELLOW],
+  [34, YELLOW],
+  [28, RED],
+  [33, RED],
+]);
+
+/**
+ * Whether `player` may get past `lock`: either key of its colour will do.
+ * If not, the player is told (`message`, `what` being "open this door" or
+ * "activate this object"); vanilla also plays the *oof* sound (Lesson 53).
+ * A monster (no player) never has a key.
+ */
+function unlocks(player: Player | null, lock: Lock, what: string): boolean {
+  if (!player) return false;
+  if (player.cards[lock.card] || player.cards[lock.skull]) return true;
+  player.message = `You need a ${lock.colour} key to ${what}`;
+  return false;
+}
+
+/** The locked switches (`EV_DoLockedDoor`): 99, 134, 136 can be used again (SR); 133, 135, 137 once (S1). */
+const SWITCH_LOCKS: ReadonlyMap<number, Lock> = new Map([
+  [99, BLUE],
+  [133, BLUE],
+  [134, RED],
+  [135, RED],
+  [136, YELLOW],
+  [137, YELLOW],
+]);
+
+/**
+ * A locked switch: if `thing` is a player holding the card or skull key of
+ * `line`'s colour, starts doors of `type` on the tagged sectors
+ * (`evDoDoor`) and returns whether any started; otherwise false, and the
+ * player is told what they need. Our `EV_DoLockedDoor` (p_doors.c).
+ */
+export function evDoLockedDoor(world: DoorWorld, line: Line, type: DoorType, thing: Mobj): boolean {
+  const lock = SWITCH_LOCKS.get(line.special);
+  if (!thing.player) return false;
+  if (lock && !unlocks(thing.player, lock, 'activate this object')) return false;
+  return evDoDoor(world, line, type);
+}
+
 /** Manual door specials whose door, used again, turns round (`open` doors are used up instead). */
 const RAISE_DOORS = new Set([1, 26, 27, 28, 117]);
 
@@ -232,10 +294,16 @@ const RAISE_DOORS = new Set([1, 26, 27, 28, 117]);
  *   it can't be used again.
  * - 117, 118: the blazing versions of 1 and 31, four times as fast.
  *
- * Not built yet: key doors check for the key (Lesson 40c); until then they
- * open like plain doors.
+ * - 26–28 and 32–34, the locked versions of 1 and 31 (blue, yellow, red;
+ *   blue, red, yellow), do nothing unless `thing` is a player with the
+ *   card or skull key of their colour. This is checked first, so without
+ *   the key you can't turn a moving door round either.
  */
 export function evVerticalDoor(world: DoorWorld, line: Line, thing: Mobj): void {
+  // Check for locks.
+  const lock = DOOR_LOCKS.get(line.special);
+  if (lock && !unlocks(thing.player, lock, 'open this door')) return;
+
   // Only front sides can be used, so the door is the sector on the back.
   // (Vanilla reads `sides[-1]` for a one-sided line here; a map that puts a
   // door special on one is broken, so we just do nothing.)
