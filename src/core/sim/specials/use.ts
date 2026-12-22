@@ -1,6 +1,6 @@
 // Pressing use: reaching out to the line in front of you and doing what its
 // special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
-// P_UseSpecialLine (p_switch.c), the door and lift specials so far.
+// P_UseSpecialLine (p_switch.c), the door, lift, floor and stairs specials so far.
 import type { Line } from '../../map/types';
 import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
@@ -10,8 +10,14 @@ import { traceLines } from '../lineTrace';
 import { lineOpening, pointOnLineSide, type LineSide } from '../map';
 import type { Mobj } from '../Mobj';
 import type { Player } from '../player';
+import type { World } from '../spawn';
 import { type DoorWorld, evDoDoor, evVerticalDoor } from './doors';
+import { evBuildStairs, evDoFloor } from './floors';
 import { evDoPlat } from './plats';
+import { changeSwitchTexture } from './switches';
+
+/** What using a line needs from the world: what doors and lifts need, and the button list. */
+export type UseWorld = DoorWorld & Pick<World, 'buttonlist'>;
 
 /** How far a player can reach to use a line (p_local.h): 64 map units. */
 export const USERANGE = 64 * FRACUNIT;
@@ -32,7 +38,7 @@ export const USERANGE = 64 * FRACUNIT;
  * Until Lesson 41 the trace is Lesson 33's `traceLines`, which finds lines
  * only; vanilla's finds things too, but use ignores them.
  */
-export function useLines(world: DoorWorld, player: Player): void {
+export function useLines(world: UseWorld, player: Player): void {
   const usething = player.mo;
   const fine = toFineIndex(usething.angle);
   const { x: x1, y: y1 } = usething;
@@ -62,7 +68,7 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * monster), true otherwise, even if the special did nothing. Our
  * `P_UseSpecialLine` (p_switch.c).
  *
- * Built so far, the door and lift specials:
+ * Built so far, the door, lift, floor and stairs specials:
  *
  * | special | kind | does |
  * |---|---|---|
@@ -73,11 +79,20 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * | 63, 42, 61, 114–116 | switch, repeatable (SR) | the same |
  * | 21, 122 | switch, once (S1) | tagged lifts: down, wait, up (`evDoPlat`), and blazing |
  * | 62, 123 | switch, repeatable (SR) | the same |
+ * | 102, 23, 71 | switch, once (S1) | tagged floors (`evDoFloor`): lower to the highest floor around, to the lowest, turbo to 8 above the highest |
+ * | 101, 18, 131, 140 | switch, once (S1) | raise to the lowest ceiling around, to the next floor up, turbo to the next floor, 512 up |
+ * | 45, 60, 70 | switch, repeatable (SR) | the lowering floors |
+ * | 64, 69, 132 | switch, repeatable (SR) | the raising floors (no 512) |
+ * | 7, 127 | switch, once (S1) | stairs (`evBuildStairs`): 8 high, slow; 16 high, fast |
  *
- * Every other special does nothing yet (floors, ceilings and the other
- * lifts are Lesson 38b, key-locked switches Lesson 40, exits Lesson 48).
+ * A switch that worked flips its texture (`changeSwitchTexture`); one that
+ * started nothing (its sectors were all busy) stays as it is, special and all.
+ *
+ * Every other special does nothing yet: ceilings, crushers, the other
+ * lifts, crushing floors and donuts (Lesson 38c), lights (Lesson 39),
+ * key-locked switches (Lesson 40), exits (Lesson 48).
  */
-export function useSpecialLine(world: DoorWorld, thing: Mobj, line: Line, side: LineSide): boolean {
+export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: LineSide): boolean {
   // Use the back sides of VERY SPECIAL lines... (vanilla's comment; only an
   // unused sliding door, 124, would have been one).
   if (side) return false;
@@ -105,66 +120,100 @@ export function useSpecialLine(world: DoorWorld, thing: Mobj, line: Line, side: 
 
     // Switches, once (S1).
     case 29:
-      if (evDoDoor(world, line, 'normal')) changeSwitchTexture(line, false);
+      if (evDoDoor(world, line, 'normal')) changeSwitchTexture(world, line, false);
       break;
     case 50:
-      if (evDoDoor(world, line, 'close')) changeSwitchTexture(line, false);
+      if (evDoDoor(world, line, 'close')) changeSwitchTexture(world, line, false);
       break;
     case 103:
-      if (evDoDoor(world, line, 'open')) changeSwitchTexture(line, false);
+      if (evDoDoor(world, line, 'open')) changeSwitchTexture(world, line, false);
       break;
     case 111:
-      if (evDoDoor(world, line, 'blazeRaise')) changeSwitchTexture(line, false);
+      if (evDoDoor(world, line, 'blazeRaise')) changeSwitchTexture(world, line, false);
       break;
     case 112:
-      if (evDoDoor(world, line, 'blazeOpen')) changeSwitchTexture(line, false);
+      if (evDoDoor(world, line, 'blazeOpen')) changeSwitchTexture(world, line, false);
       break;
     case 113:
-      if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(line, false);
+      if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(world, line, false);
       break;
     case 21:
-      if (evDoPlat(world, line, 'downWaitUpStay')) changeSwitchTexture(line, false);
+      if (evDoPlat(world, line, 'downWaitUpStay')) changeSwitchTexture(world, line, false);
       break;
     case 122:
-      if (evDoPlat(world, line, 'blazeDWUS')) changeSwitchTexture(line, false);
+      if (evDoPlat(world, line, 'blazeDWUS')) changeSwitchTexture(world, line, false);
+      break;
+    case 7:
+      if (evBuildStairs(world, line, 'build8')) changeSwitchTexture(world, line, false);
+      break;
+    case 18:
+      if (evDoFloor(world, line, 'raiseFloorToNearest')) changeSwitchTexture(world, line, false);
+      break;
+    case 23:
+      if (evDoFloor(world, line, 'lowerFloorToLowest')) changeSwitchTexture(world, line, false);
+      break;
+    case 71:
+      if (evDoFloor(world, line, 'turboLower')) changeSwitchTexture(world, line, false);
+      break;
+    case 101:
+      if (evDoFloor(world, line, 'raiseFloor')) changeSwitchTexture(world, line, false);
+      break;
+    case 102:
+      if (evDoFloor(world, line, 'lowerFloor')) changeSwitchTexture(world, line, false);
+      break;
+    case 127:
+      if (evBuildStairs(world, line, 'turbo16')) changeSwitchTexture(world, line, false);
+      break;
+    case 131:
+      if (evDoFloor(world, line, 'raiseFloorTurbo')) changeSwitchTexture(world, line, false);
+      break;
+    case 140:
+      if (evDoFloor(world, line, 'raiseFloor512')) changeSwitchTexture(world, line, false);
       break;
 
     // Buttons: switches that can be used again (SR).
     case 42:
-      if (evDoDoor(world, line, 'close')) changeSwitchTexture(line, true);
+      if (evDoDoor(world, line, 'close')) changeSwitchTexture(world, line, true);
       break;
     case 61:
-      if (evDoDoor(world, line, 'open')) changeSwitchTexture(line, true);
+      if (evDoDoor(world, line, 'open')) changeSwitchTexture(world, line, true);
       break;
     case 63:
-      if (evDoDoor(world, line, 'normal')) changeSwitchTexture(line, true);
+      if (evDoDoor(world, line, 'normal')) changeSwitchTexture(world, line, true);
       break;
     case 114:
-      if (evDoDoor(world, line, 'blazeRaise')) changeSwitchTexture(line, true);
+      if (evDoDoor(world, line, 'blazeRaise')) changeSwitchTexture(world, line, true);
       break;
     case 115:
-      if (evDoDoor(world, line, 'blazeOpen')) changeSwitchTexture(line, true);
+      if (evDoDoor(world, line, 'blazeOpen')) changeSwitchTexture(world, line, true);
       break;
     case 116:
-      if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(line, true);
+      if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(world, line, true);
       break;
     case 62:
-      if (evDoPlat(world, line, 'downWaitUpStay')) changeSwitchTexture(line, true);
+      if (evDoPlat(world, line, 'downWaitUpStay')) changeSwitchTexture(world, line, true);
       break;
     case 123:
-      if (evDoPlat(world, line, 'blazeDWUS')) changeSwitchTexture(line, true);
+      if (evDoPlat(world, line, 'blazeDWUS')) changeSwitchTexture(world, line, true);
+      break;
+    case 45:
+      if (evDoFloor(world, line, 'lowerFloor')) changeSwitchTexture(world, line, true);
+      break;
+    case 60:
+      if (evDoFloor(world, line, 'lowerFloorToLowest')) changeSwitchTexture(world, line, true);
+      break;
+    case 64:
+      if (evDoFloor(world, line, 'raiseFloor')) changeSwitchTexture(world, line, true);
+      break;
+    case 69:
+      if (evDoFloor(world, line, 'raiseFloorToNearest')) changeSwitchTexture(world, line, true);
+      break;
+    case 70:
+      if (evDoFloor(world, line, 'turboLower')) changeSwitchTexture(world, line, true);
+      break;
+    case 132:
+      if (evDoFloor(world, line, 'raiseFloorTurbo')) changeSwitchTexture(world, line, true);
       break;
   }
   return true;
-}
-
-/**
- * TEMPORARY (Lesson 38b moves this to switches.ts and builds the rest): a
- * switch that worked. Vanilla's `P_ChangeSwitchTexture` (p_switch.c) flips
- * the line's SW1/SW2 texture (and for a button flips it back a second
- * later) and plays the click. All we keep for now is its other job: a
- * once-only switch loses its special, so it can't be used again.
- */
-function changeSwitchTexture(line: Line, useAgain: boolean): void {
-  if (!useAgain) line.special = 0;
 }

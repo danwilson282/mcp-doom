@@ -449,7 +449,7 @@ export function thingHeightClip(thing: Mobj): boolean {
  * and some that are nowhere near.
  *
  * A thing that doesn't fit but isn't shootable (a lamp, gibs) doesn't count:
- * it's just left squeezed. Not built yet (Lesson 38b, with crushers): corpses
+ * it's just left squeezed. Not built yet (Lesson 38c, with crushers): corpses
  * crushed to gibs, dropped items removed, and the crushing damage (10 every
  * 4 tics, with blood) when the mover crushes.
  */

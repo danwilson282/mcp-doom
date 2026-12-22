@@ -7,13 +7,14 @@ import { BT_USE, emptyTicCmd } from '../../game/ticcmd';
 import { loadLevel } from '../../map/Level';
 import { ML_SECRET } from '../../map/types';
 import { ANG180 } from '../../math/angle';
-import { toFixed } from '../../math/fixed';
+import { FRACUNIT, toFixed } from '../../math/fixed';
 import { Random } from '../../math/random';
 import { Wad } from '../../wad/Wad';
 import { mobjinfo, mobjType } from '../info';
 import { placePlayer, type Player, playerThink } from '../player';
 import { newWorld, spawnMapThings, spawnMobj, type World } from '../spawn';
 import { VerticalDoor } from './doors';
+import { FloorMove } from './floors';
 import { Plat } from './plats';
 import { useLines, useSpecialLine } from './use';
 
@@ -98,6 +99,51 @@ describe('useSpecialLine (P_UseSpecialLine): lift switches', () => {
     useSpecialLine(world, player.mo, wall, 0);
     expect(plats(world)).toHaveLength(1);
     expect(wall.special).toBe(21);
+  });
+});
+
+describe('useSpecialLine (P_UseSpecialLine): floor and stairs switches', () => {
+  /** What's moving the door sector: a floor's type, stairs and their speed, or nothing. */
+  function mover(world: World): string {
+    const t = doorSector(world).specialdata;
+    if (t instanceof FloorMove) return t.type === 'stairs' ? `stairs ${t.speed / FRACUNIT}` : t.type;
+    return 'nothing';
+  }
+
+  it.each([
+    // S1: once.
+    [18, 'raiseFloorToNearest', 0],
+    [23, 'lowerFloorToLowest', 0],
+    [71, 'turboLower', 0],
+    [101, 'raiseFloor', 0],
+    [102, 'lowerFloor', 0],
+    [131, 'raiseFloorTurbo', 0],
+    [140, 'raiseFloor512', 0],
+    [7, 'stairs 0.25', 0],
+    [127, 'stairs 4', 0],
+    // SR: buttons.
+    [45, 'lowerFloor', 45],
+    [60, 'lowerFloorToLowest', 60],
+    [64, 'raiseFloor', 64],
+    [69, 'raiseFloorToNearest', 69],
+    [70, 'turboLower', 70],
+    [132, 'raiseFloorTurbo', 132],
+  ] as const)('special %i starts %s on the tagged sector; afterwards the special is %i', (special, what, after) => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special, tag: 5 } }));
+    const wall = world.level.lines[DOOR_LINE.westWall]!;
+    expect(useSpecialLine(world, player.mo, wall, 0)).toBe(true);
+    expect(mover(world)).toBe(what);
+    expect(wall.special).toBe(after);
+  });
+
+  it('flips the switch texture, and a button flips back', () => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special: 45, tag: 5 } }));
+    const wall = world.level.lines[DOOR_LINE.westWall]!;
+    const side = world.level.sides[wall.sidenum[0]]!;
+    side.midtexture = 'SW1STON1';
+    useSpecialLine(world, player.mo, wall, 0);
+    expect(side.midtexture).toBe('SW2STON1');
+    expect(world.buttonlist.filter((b) => b.btimer)).toHaveLength(1);
   });
 });
 

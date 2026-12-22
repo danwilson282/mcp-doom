@@ -10,7 +10,7 @@ import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { states } from './info';
 import { FRICTION } from './mobjMove';
-import type { DoorWorld } from './specials/doors';
+import type { UseWorld } from './specials/use';
 import { ThinkerList } from './thinkers';
 import {
   calcHeight,
@@ -51,7 +51,7 @@ const openField = (): Level =>
 const still = (angle = 0, spec: ThingSpec = {}): Player => playerAt(openField(), 0, 0, { angle, ...spec });
 const cmd = (fields: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...fields });
 /** What `playerThink` needs to start a door: the player's level and a thinker list of its own (these tests use none). */
-const noSpecials = (p: Player): DoorWorld => ({ level: p.mo.level, thinkers: new ThinkerList() });
+const noSpecials = (p: Player): UseWorld => ({ level: p.mo.level, thinkers: new ThinkerList(), buttonlist: [] });
 
 /**
  * One whole tic for `p`, as `Game.tick` runs it: hand it the cmd, let the

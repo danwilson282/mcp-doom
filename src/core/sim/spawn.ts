@@ -15,6 +15,7 @@ import { Mobj } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
 import { type Player, VIEWHEIGHT } from './player';
 import { crossSpecialLine } from './specials/crossing';
+import { type Button, emptyButton, MAXBUTTONS } from './specials/switches';
 import { ThinkerList } from './thinkers';
 
 /** Most players in a game (doomdef.h). */
@@ -55,6 +56,8 @@ export interface World {
   playeringame: boolean[];
   /** Each player, once spawned at their start (`players`, with `mo` set), or null. */
   players: (Player | null)[];
+  /** The lit buttons' slots (`buttonlist`, MAXBUTTONS of them): textures to flip back. */
+  buttonlist: Button[];
 }
 
 /**
@@ -76,6 +79,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     deathmatchstarts: [],
     playeringame: [true, false, false, false],
     players: [null, null, null, null],
+    buttonlist: Array.from({ length: MAXBUTTONS }, emptyButton),
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
   return world;

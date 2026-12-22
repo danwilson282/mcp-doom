@@ -4,7 +4,7 @@ import { mapLumps, type MapSpec } from '../../../../test/helpers/mapBuilder';
 import { buildWad } from '../../../../test/helpers/wadBuilder';
 import { sk_medium } from '../../game/skill';
 import { loadLevel } from '../../map/Level';
-import { toFixed } from '../../math/fixed';
+import { FRACUNIT, toFixed } from '../../math/fixed';
 import { Random } from '../../math/random';
 import { Wad } from '../../wad/Wad';
 import { mobjinfo, mobjType } from '../info';
@@ -14,6 +14,7 @@ import { placePlayer } from '../player';
 import { newWorld, spawnMapThings, spawnMobj, type World } from '../spawn';
 import { crossSpecialLine } from './crossing';
 import { VerticalDoor } from './doors';
+import { FloorMove } from './floors';
 import { Plat } from './plats';
 
 /** The door map, things spawned: the player in the west room. */
@@ -28,6 +29,7 @@ function mover(w: World): string {
   const t = w.level.sectors[DOOR_SECTOR.door]!.specialdata;
   if (t instanceof VerticalDoor) return `door ${t.type}`;
   if (t instanceof Plat) return `lift ${t.type}`;
+  if (t instanceof FloorMove) return t.type === 'stairs' ? `stairs ${t.speed / FRACUNIT}` : `floor ${t.type}`;
   return 'nothing';
 }
 
@@ -52,6 +54,17 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     [110, 'door blazeClose', 0],
     [10, 'lift downWaitUpStay', 0],
     [121, 'lift blazeDWUS', 0],
+    [5, 'floor raiseFloor', 0],
+    [19, 'floor lowerFloor', 0],
+    [36, 'floor turboLower', 0],
+    [37, 'floor lowerAndChange', 0],
+    [38, 'floor lowerFloorToLowest', 0],
+    [58, 'floor raiseFloor24', 0],
+    [59, 'floor raiseFloor24AndChange', 0],
+    [119, 'floor raiseFloorToNearest', 0],
+    [130, 'floor raiseFloorTurbo', 0],
+    [8, 'stairs 0.25', 0],
+    [100, 'stairs 4', 0],
     // WR: every time; the special stays.
     [75, 'door close', 75],
     [86, 'door open', 86],
@@ -61,6 +74,15 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     [107, 'door blazeClose', 107],
     [88, 'lift downWaitUpStay', 88],
     [120, 'lift blazeDWUS', 120],
+    [82, 'floor lowerFloorToLowest', 82],
+    [83, 'floor lowerFloor', 83],
+    [84, 'floor lowerAndChange', 84],
+    [91, 'floor raiseFloor', 91],
+    [92, 'floor raiseFloor24', 92],
+    [93, 'floor raiseFloor24AndChange', 93],
+    [98, 'floor turboLower', 98],
+    [128, 'floor raiseFloorToNearest', 128],
+    [129, 'floor raiseFloorTurbo', 129],
   ] as const)('special %i starts a %s on the tagged sector; afterwards the special is %i', (special, what, after) => {
     const w = world();
     const line = trigger(w, special);
