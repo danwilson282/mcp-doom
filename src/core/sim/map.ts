@@ -2,10 +2,11 @@
 // them where they can be found. Our slice of p_map.c (P_CheckPosition,
 // PIT_CheckLine, P_TryMove, P_SlideMove) and of p_maputl.c
 // (P_PointOnLineSide, P_BoxOnLineSide, P_LineOpening, P_AproxDistance,
-// P_SetThingPosition, P_UnsetThingPosition).
+// P_SetThingPosition, P_UnsetThingPosition), and P_ThingHeightClip and
+// P_ChangeSector, which re-fit things under a moving floor or ceiling.
 import type { Level } from '../map/Level';
 import { blockAt, MAPBLOCKSHIFT } from '../map/loadBlockmap';
-import type { Line } from '../map/types';
+import type { Line, Sector } from '../map/types';
 import { ML_BLOCKING, ML_TWOSIDED, SlopeType } from '../map/types';
 import { ANG180, ANGLETOFINESHIFT } from '../math/angle';
 import { BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP, type BBox } from '../math/bbox';
@@ -13,10 +14,10 @@ import { FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
-import { blockLinesIterator } from './blockIter';
+import { blockLinesIterator, blockThingsIterator } from './blockIter';
 import { traceLines } from './lineTrace';
 import type { Mobj } from './Mobj';
-import { MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
+import { MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR, MF_SHOOTABLE } from './mobjFlags';
 
 /** Which side of a line something is on: 0 front (right of v1 → v2), 1 back. */
 export type LineSide = 0 | 1;
@@ -264,6 +265,22 @@ export function checkPosition(
   x: number,
   y: number,
 ): PositionCheck | null {
+  const [ok, found] = checkPositionHeights(level, radius, x, y);
+  return ok ? found : null;
+}
+
+/**
+ * `checkPosition`'s work: whether the box fits, and the heights found
+ * either way. When a line blocks, the heights are what the check had
+ * narrowed them to by then, as vanilla leaves them in its `tm*` globals:
+ * `thingHeightClip` reads them even when the thing is stuck.
+ */
+function checkPositionHeights(
+  level: Pick<Level, 'blockmap' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>,
+  radius: number,
+  x: number,
+  y: number,
+): [ok: boolean, found: PositionCheck] {
   const tmbbox: BBox = [(y + radius) | 0, (y - radius) | 0, (x - radius) | 0, (x + radius) | 0];
 
   // Start from the sector under the centre; lines the box straddles can only narrow it.
@@ -285,10 +302,10 @@ export function checkPosition(
   const checkLine = (line: Line): boolean => checkLineAgainstBox(line, tmbbox, found);
   for (let bx = xl; bx <= xh; bx++) {
     for (let by = yl; by <= yh; by++) {
-      if (!blockLinesIterator(level, bx, by, checkLine)) return null;
+      if (!blockLinesIterator(level, bx, by, checkLine)) return [false, found];
     }
   }
-  return found;
+  return [true, found];
 }
 
 /**
@@ -359,6 +376,62 @@ export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boole
   thing.y = y;
   setThingPosition(level, thing);
   return true;
+}
+
+/**
+ * Re-fits `thing` between the floor and ceiling where it stands, after a
+ * floor or ceiling near it has moved; returns whether it still fits. Our
+ * `P_ThingHeightClip` (p_map.c).
+ *
+ * A thing standing on its floor moves with it (a lift carries you). One in
+ * the air is left where it is unless the ceiling now cuts into it; then
+ * it's pushed down under it.
+ */
+export function thingHeightClip(thing: Mobj): boolean {
+  const onfloor = thing.z === thing.floorz;
+  // VANILLA QUIRK: the result of P_CheckPosition is ignored: a thing stuck
+  // in a wall still takes whatever heights the check had found when it stopped.
+  const [, tm] = checkPositionHeights(thing.level, thing.radius, thing.x, thing.y);
+  thing.floorz = tm.floorz;
+  thing.ceilingz = tm.ceilingz;
+
+  if (onfloor) {
+    // Walking monsters rise and fall with the floor.
+    thing.z = thing.floorz;
+  } else if (thing.z + thing.height > thing.ceilingz) {
+    // Don't adjust a floating thing unless forced to.
+    thing.z = (thing.ceilingz - thing.height) | 0;
+  }
+  return thing.ceilingz - thing.floorz >= thing.height;
+}
+
+/**
+ * Re-fits every thing that might be touching `sector` after its floor or
+ * ceiling moved; returns true if a shootable thing no longer fits (the
+ * mover then backs off or, if it crushes, keeps going). Our
+ * `P_ChangeSector` with `PIT_ChangeSector` (p_map.c).
+ *
+ * It visits the things filed in the sector's `blockbox`, which is its box
+ * widened by MAXRADIUS: every thing whose box could poke into the sector,
+ * and some that are nowhere near.
+ *
+ * A thing that doesn't fit but isn't shootable (a lamp, gibs) doesn't count:
+ * it's just left squeezed. Not built yet (Lesson 38, with crushers): corpses
+ * crushed to gibs, dropped items removed, and the crushing damage (10 every
+ * 4 tics, with blood) when the mover crushes.
+ */
+export function changeSector(level: Moving, sector: Pick<Sector, 'blockbox'>): boolean {
+  let nofit = false;
+  const changeThing = (thing: Mobj): boolean => {
+    if (thingHeightClip(thing)) return true; // fits: keep checking
+    if (thing.flags & MF_SHOOTABLE) nofit = true;
+    return true; // keep checking (squeeze the other things too)
+  };
+  const box = sector.blockbox;
+  for (let x = box[BOXLEFT]; x <= box[BOXRIGHT]; x++) {
+    for (let y = box[BOXBOTTOM]; y <= box[BOXTOP]; y++) blockThingsIterator(level, x, y, changeThing);
+  }
+  return nofit;
 }
 
 /**

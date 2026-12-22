@@ -471,7 +471,7 @@ Every lesson below uses these fields:
 ### Lesson 37: Using lines & doors
 - **Goal:** Press use to open doors, which animate open, wait and close.
 - **Concepts:** The use trace (`P_UseLines`: 64-unit line in front of the player); line specials (numbers → behaviour); sector tags; door thinkers (`vldoor_t`: raise, wait 150 tics, lower; blocked by things); `T_MovePlane` as the shared floor and ceiling mover; finding the lowest neighbouring ceiling.
-- **You'll build:** `src/core/sim/specials/use.ts`, `doors.ts` and `movePlane.ts`, plus a `sectorUtils.ts` (`findLowestCeilingSurrounding` etc.). A minimal trace is used until Lesson 41.
+- **You'll build:** `src/core/sim/specials/use.ts`, `doors.ts` and `movePlane.ts`, plus a `sectorUtils.ts` (`findLowestCeilingSurrounding` etc.). Each sector learns its lines and block box at load (`groupLines`, our `P_GroupLines`), and a first `changeSector` re-fits the things under a moving plane and reports "doesn't fit" (no crushing damage yet: Lesson 38). Switch doors clear a once-only special; the texture swap waits for Lesson 38. A minimal trace is used until Lesson 41.
 - **Tests:** Synthetic door sector opens to its target height and closes after the wait; blocked doors reverse; tagged remote doors.
 - **Observable outcome:** 📸 Pressing use opens MAP01's doors, which close again after the wait; screenshot of a door half-open at a fixed tic.
 - **Done when:** Doors in MAP01 open and close with use.
@@ -481,7 +481,7 @@ Every lesson below uses these fields:
 ### Lesson 38: Lifts, floors, crushers, switches & walk-over triggers
 - **Goal:** Make lifts, moving floors, crushers and switches work, triggered by use or by walking over lines.
 - **Concepts:** Platforms (`plat_t`: down, wait, up); floor movers; crushing ceilings and `P_ChangeSector` (squishing things); switch textures (`SW1`/`SW2` swaps, buttons that revert); walk-over (`W1`/`WR`) triggers via line crossing in `P_TryMove`; once vs repeatable specials.
-- **You'll build:** `specials/plats.ts`, `floors.ts`, `ceilings.ts`, `switches.ts` and `crossing.ts` (`crossSpecialLine` dispatch); `changeSector`.
+- **You'll build:** `specials/plats.ts`, `floors.ts`, `ceilings.ts`, `switches.ts` and `crossing.ts` (`crossSpecialLine` dispatch); crushing in `changeSector` (Lesson 37 built its height re-fit).
 - **Tests:** Synthetic lift cycle timing; switch texture swap and revert; walk-over trigger fires once (`W1`) and repeats (`WR`); a crusher damages things.
 - **Observable outcome:** MAP01's lifts move and switches change texture when used. A test prints a lift's floor height per tic through one cycle.
 - **Done when:** MAP01's lifts and switches work.

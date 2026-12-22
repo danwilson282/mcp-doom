@@ -8,8 +8,9 @@ import { type Line, ML_BLOCKING, ML_TWOSIDED, type Sector, SlopeType } from '../
 import type { BBox } from '../math/bbox';
 import { FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
-import { approxDistance, boxOnLineSide, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, thingLinks, tryMove } from './map';
-import { MF_DROPOFF } from './mobjFlags';
+import { approxDistance, boxOnLineSide, changeSector, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, thingHeightClip, thingLinks, tryMove } from './map';
+import { MF_DROPOFF, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { DOOR_SECTOR, doorMap } from '../../../test/helpers/doorMap';
 import { thingAt } from '../../../test/helpers/thingAt';
 
 /** The parts of a line the side tests read, from (x1, y1) to (x2, y2) in map units. */
@@ -95,6 +96,9 @@ const sector = (floor: number, ceiling: number): Sector => ({
   special: 0,
   tag: 0,
   thinglist: null,
+  lines: [],
+  blockbox: [-1, 0, 0, -1],
+  specialdata: null,
 });
 
 describe('lineOpening (P_LineOpening)', () => {
@@ -462,5 +466,60 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
     // And it got there: within a unit of the corner on both axes.
     expect(thing.x).toBeGreaterThan(toFixed(256 - 17));
     expect(thing.y).toBeGreaterThan(toFixed(128 - 17));
+  });
+});
+
+describe('thingHeightClip and changeSector (P_ThingHeightClip, P_ChangeSector, PIT_ChangeSector)', () => {
+  const doorLevel = (): Level => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap()))), 'MAP01');
+  /** Like the player's: solid, shootable, can step off ledges. */
+  const ALIVE = MF_SOLID | MF_SHOOTABLE | MF_DROPOFF;
+
+  /** The door's sector, opened to `ceiling` map units, as if a door thinker had raised it. */
+  function openDoor(level: Level, ceiling: number): Sector {
+    const door = level.sectors[DOOR_SECTOR.door]!;
+    door.ceilingheight = toFixed(ceiling);
+    return door;
+  }
+
+  it('re-fits a thing between the floor and ceiling where it stands, and says whether it fits', () => {
+    const level = doorLevel();
+    openDoor(level, 100);
+    // In the doorway: its box straddles both faces, so the door's ceiling is the lowest over it.
+    const mo = thingAt(level, 136, 64, { ceiling: 128, flags: ALIVE });
+    expect(thingHeightClip(mo)).toBe(true);
+    expect(mo.ceilingz).toBe(toFixed(100));
+    openDoor(level, 40); // lower than its 56-unit height
+    expect(thingHeightClip(mo)).toBe(false);
+    expect(mo.ceilingz).toBe(toFixed(40));
+  });
+
+  it('moves a thing on the floor with the floor, but pushes one in the air only when the ceiling forces it', () => {
+    const level = doorLevel();
+    const door = openDoor(level, 100);
+    const standing = thingAt(level, 136, 40, { flags: ALIVE });
+    const floating = thingAt(level, 136, 90, { z: 30, floor: 0, flags: ALIVE });
+    door.floorheight = toFixed(8);
+    thingHeightClip(standing);
+    thingHeightClip(floating);
+    expect(standing.z).toBe(toFixed(8)); // rode the floor up
+    expect(floating.z).toBe(toFixed(30)); // left alone: 30 + 56 is under 100
+    door.ceilingheight = toFixed(80);
+    thingHeightClip(floating);
+    expect(floating.z).toBe(toFixed(80 - 56)); // pushed down under the ceiling
+  });
+
+  it('changeSector reports "doesn’t fit" only for a shootable thing, near the sector', () => {
+    const level = doorLevel();
+    openDoor(level, 100);
+    const player = thingAt(level, 136, 64, { flags: ALIVE });
+    const farAway = thingAt(level, 260, 64, { ceiling: 112, flags: ALIVE }); // east room, block 2: outside the door's blockbox
+    expect(changeSector(level, openDoor(level, 60))).toBe(false); // 60 ≥ 56: still fits
+    expect(player.ceilingz).toBe(toFixed(60));
+    expect(changeSector(level, openDoor(level, 40))).toBe(true);
+    expect(farAway.ceilingz).toBe(toFixed(112)); // never visited
+
+    // Something not shootable (a lamp, a corpse's gibs) doesn't stop the door.
+    player.flags = MF_SOLID;
+    expect(changeSector(level, openDoor(level, 20))).toBe(false);
   });
 });

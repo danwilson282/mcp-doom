@@ -58,7 +58,7 @@ export class Game {
 
   /**
    * Runs one tic with this input: `G_Ticker`, which hands the player its
-   * cmd, → `P_Ticker`, which lets each player think (turn, thrust, eyes),
+   * cmd, → `P_Ticker`, which lets each player think (turn, thrust, eyes, use),
    * then runs the thinker list, where every mobj moves: the player's body
    * in its turn among them.
    */
@@ -66,7 +66,7 @@ export class Game {
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
     if (this.player && this.world) {
       this.player.cmd = this.cmd;
-      playerThink(this.player, this.leveltime);
+      playerThink(this.world, this.player, this.leveltime);
       this.world.thinkers.run(); // P_RunThinkers
       this.leveltime++; // P_Ticker, after the thinkers
     }

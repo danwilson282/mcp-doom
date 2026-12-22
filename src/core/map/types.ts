@@ -1,6 +1,7 @@
 import type { BBox } from '../math/bbox';
 // Type only: like r_defs.h, the level's structures point at the playsim's map objects.
 import type { Mobj } from '../sim/Mobj';
+import type { Thinker } from '../sim/thinkers';
 
 /**
  * The in-memory level geometry. Our r_defs.h (vertex_t, sector_t, side_t,
@@ -44,6 +45,24 @@ export interface Sector {
    * `setThingPosition`, read by the renderer.
    */
   thinglist: Mobj | null;
+  /**
+   * The lines bordering it, in line order: a two-sided line is in both its
+   * sectors' lists. Set by `groupLines` when the level loads.
+   */
+  lines: Line[];
+  /**
+   * The blockmap blocks a thing touching this sector could be filed in:
+   * `[top, bottom, left, right]` block rows and columns (not fixed), its box
+   * widened by MAXRADIUS and clamped to the grid. Set by `groupLines`; a
+   * sector loaded on its own covers no blocks.
+   */
+  blockbox: BBox;
+  /**
+   * The thinker moving its floor or ceiling now (a door, later a lift), or
+   * null. Only one at a time: a second door can't start while one runs.
+   * Vanilla's `void *specialdata`.
+   */
+  specialdata: Thinker | null;
 }
 
 /** One face of a line, the side you see from one sector (`side_t`). */

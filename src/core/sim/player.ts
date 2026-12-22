@@ -7,7 +7,7 @@
 // momentum, size, floor and ceiling). The body is moved by the mobj
 // thinker, in its turn in the thinker list (mobjMove.ts); it points back
 // with `mo.player`. Spawning it is `spawnPlayer` (spawn.ts).
-import type { TicCmd } from '../game/ticcmd';
+import { BT_USE, type TicCmd } from '../game/ticcmd';
 import type { Level } from '../map/Level';
 import { ANG90, angleAdd, FINEANGLES, FINEMASK, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
@@ -17,6 +17,8 @@ import { S_PLAY, S_PLAY_RUN1 } from './info';
 import { setThingPosition, unsetThingPosition } from './map';
 import type { Mobj } from './Mobj';
 import { setMobjState } from './mobjState';
+import type { DoorWorld } from './specials/doors';
+import { useLines } from './specials/use';
 
 /** The player's radius (p_local.h): 16 map units. */
 export const PLAYERRADIUS = 16 * FRACUNIT;
@@ -38,6 +40,8 @@ export interface Player {
   deltaviewheight: number;
   /** How far the view bobs this tic, before the sine wave: from the square of the speed, at most MAXBOB. */
   bob: number;
+  /** Use was held last tic: a press uses a line once, however long it's held. */
+  usedown: boolean;
 }
 
 /**
@@ -192,15 +196,26 @@ export function calcHeight(player: Player, leveltime: number): void {
 
 /**
  * One tic for the player, before the thinkers run: turn and thrust by this
- * tic's cmd, then place the eyes. Our `P_PlayerThink` (p_user.c), the parts
- * built so far. The body moves later in the same tic, when the thinker list
+ * tic's cmd, place the eyes, then, if use has just been pressed, use the
+ * line in front (which may start a door in `world`). Our `P_PlayerThink`
+ * (p_user.c), the parts built so far. The body moves later in the same tic, when the thinker list
  * reaches it (`P_Ticker`'s order: players, then thinkers).
  *
  * So the eyes (`viewz`) are placed *before* this tic's move: the frame
  * drawn after a tic shows the body where it now is, with the eyes from the
  * start of the tic. Vanilla does the same.
  */
-export function playerThink(player: Player, leveltime: number): void {
+export function playerThink(world: DoorWorld, player: Player, leveltime: number): void {
   movePlayer(player);
   calcHeight(player, leveltime);
+
+  // Check for use: once per press.
+  if (player.cmd.buttons & BT_USE) {
+    if (!player.usedown) {
+      useLines(world, player);
+      player.usedown = true;
+    }
+  } else {
+    player.usedown = false;
+  }
 }

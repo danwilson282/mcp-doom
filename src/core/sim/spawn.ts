@@ -127,7 +127,7 @@ export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   const mo = spawnMobj(world, mthing.x << FRACBITS, mthing.y << FRACBITS, ONFLOORZ, mobjinfo[MT_PLAYER]!);
   // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`, as for every map thing.
   mo.angle = Math.imul(ANG45, Math.trunc(mthing.angle / 45)) >>> 0;
-  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0 };
+  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0, usedown: false };
   mo.player = player;
   world.players[n] = player;
   return player;

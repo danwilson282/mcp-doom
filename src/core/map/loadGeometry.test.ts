@@ -53,6 +53,9 @@ describe('loadSectors (P_LoadSectors)', () => {
         special: 7,
         tag: 3,
         thinglist: null,
+        lines: [],
+        blockbox: [-1, 0, 0, -1],
+        specialdata: null,
       },
       {
         floorheight: 0,
@@ -63,6 +66,9 @@ describe('loadSectors (P_LoadSectors)', () => {
         special: 0,
         tag: 0,
         thinglist: null,
+        lines: [],
+        blockbox: [-1, 0, 0, -1],
+        specialdata: null,
       },
     ]);
   });
@@ -251,6 +257,9 @@ describe('loadGeometry (the start of P_SetupLevel)', () => {
       special: 0,
       tag: 0,
       thinglist: null,
+      lines: [],
+      blockbox: [-1, 0, 0, -1],
+      specialdata: null,
     });
     for (const [i, line] of map.lines.entries()) {
       expect(line.sidenum).toEqual([i, -1]);

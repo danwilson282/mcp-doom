@@ -1,0 +1,155 @@
+// Pressing use: reaching out to the line in front of you and doing what its
+// special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
+// P_UseSpecialLine (p_switch.c), the door specials so far.
+import type { Line } from '../../map/types';
+import { ML_SECRET } from '../../map/types';
+import { toFineIndex } from '../../math/angle';
+import { FRACUNIT } from '../../math/fixed';
+import { finecosine, finesine } from '../../math/tables';
+import { traceLines } from '../lineTrace';
+import { lineOpening, pointOnLineSide, type LineSide } from '../map';
+import type { Mobj } from '../Mobj';
+import type { Player } from '../player';
+import { type DoorWorld, evDoDoor, evVerticalDoor } from './doors';
+
+/** How far a player can reach to use a line (p_local.h): 64 map units. */
+export const USERANGE = 64 * FRACUNIT;
+
+/**
+ * `player` pressed use: traces USERANGE straight ahead and uses the first
+ * line with a special it reaches. Our `P_UseLines` with `PTR_UseTraverse`
+ * (p_map.c).
+ *
+ * The lines crossed are looked at nearest first:
+ * - no special, and no gap to see through (a wall, a shut door): the reach
+ *   stops there ("can't use through a wall"; vanilla plays the *oof* sound,
+ *   Lesson 53);
+ * - no special, but a gap: keep going;
+ * - a special: use it (only from its front: see `useSpecialLine`) and stop.
+ *   Only one special line is ever used per press.
+ *
+ * Until Lesson 41 the trace is Lesson 33's `traceLines`, which finds lines
+ * only; vanilla's finds things too, but use ignores them.
+ */
+export function useLines(world: DoorWorld, player: Player): void {
+  const usething = player.mo;
+  const fine = toFineIndex(usething.angle);
+  const { x: x1, y: y1 } = usething;
+  // `(USERANGE >> FRACBITS) * finecosine[angle]`: 64 times a fixed number
+  // of at most 1.0, so it fits in an int.
+  const x2 = (x1 + (USERANGE / FRACUNIT) * finecosine[fine]!) | 0;
+  const y2 = (y1 + (USERANGE / FRACUNIT) * finesine[fine]!) | 0;
+
+  traceLines(world.level, x1, y1, x2, y2, (line) => {
+    if (!line.special) {
+      const opening = lineOpening(line);
+      // Can't use through a wall: a one-sided line has no opening at all.
+      if (!opening || opening.openrange <= 0) return false;
+      return true; // not a special line, but keep checking
+    }
+    useSpecialLine(world, usething, line, pointOnLineSide(usething.x, usething.y, line));
+    return false; // can't use more than one special line in a row
+  });
+}
+
+/** The door specials a monster may use (opening doors as it chases you, Lesson 45): plain and key doors. */
+const MONSTER_USABLE = new Set([1, 32, 33, 34]);
+
+/**
+ * `thing` used `line` from `side` (0 front, 1 back): does what its special
+ * says. Returns false if it couldn't be used at all (from the back, or by a
+ * monster), true otherwise, even if the special did nothing. Our
+ * `P_UseSpecialLine` (p_switch.c).
+ *
+ * Built so far, the door specials:
+ *
+ * | special | kind | does |
+ * |---|---|---|
+ * | 1, 26–28 | manual | open, wait, close (`evVerticalDoor`) |
+ * | 31–34 | manual | open, stay open |
+ * | 117, 118 | manual | the blazing (4× speed) 1 and 31 |
+ * | 29, 50, 103, 111–113 | switch, once (S1) | tagged doors: open-wait-close, close, open, and blazing raise, open, close |
+ * | 63, 42, 61, 114–116 | switch, repeatable (SR) | the same |
+ *
+ * Every other special does nothing yet (lifts, floors and the rest are
+ * Lesson 38, key-locked switches Lesson 40, exits Lesson 48).
+ */
+export function useSpecialLine(world: DoorWorld, thing: Mobj, line: Line, side: LineSide): boolean {
+  // Use the back sides of VERY SPECIAL lines... (vanilla's comment; only an
+  // unused sliding door, 124, would have been one).
+  if (side) return false;
+
+  // Monsters can only open doors, and never secret ones.
+  if (!thing.player) {
+    if (line.flags & ML_SECRET) return false;
+    if (!MONSTER_USABLE.has(line.special)) return false;
+  }
+
+  switch (line.special) {
+    // Manual doors: the door is the sector behind the line.
+    case 1:
+    case 26:
+    case 27:
+    case 28:
+    case 31:
+    case 32:
+    case 33:
+    case 34:
+    case 117:
+    case 118:
+      evVerticalDoor(world, line, thing);
+      break;
+
+    // Switches, once (S1).
+    case 29:
+      if (evDoDoor(world, line, 'normal')) changeSwitchTexture(line, false);
+      break;
+    case 50:
+      if (evDoDoor(world, line, 'close')) changeSwitchTexture(line, false);
+      break;
+    case 103:
+      if (evDoDoor(world, line, 'open')) changeSwitchTexture(line, false);
+      break;
+    case 111:
+      if (evDoDoor(world, line, 'blazeRaise')) changeSwitchTexture(line, false);
+      break;
+    case 112:
+      if (evDoDoor(world, line, 'blazeOpen')) changeSwitchTexture(line, false);
+      break;
+    case 113:
+      if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(line, false);
+      break;
+
+    // Buttons: switches that can be used again (SR).
+    case 42:
+      if (evDoDoor(world, line, 'close')) changeSwitchTexture(line, true);
+      break;
+    case 61:
+      if (evDoDoor(world, line, 'open')) changeSwitchTexture(line, true);
+      break;
+    case 63:
+      if (evDoDoor(world, line, 'normal')) changeSwitchTexture(line, true);
+      break;
+    case 114:
+      if (evDoDoor(world, line, 'blazeRaise')) changeSwitchTexture(line, true);
+      break;
+    case 115:
+      if (evDoDoor(world, line, 'blazeOpen')) changeSwitchTexture(line, true);
+      break;
+    case 116:
+      if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(line, true);
+      break;
+  }
+  return true;
+}
+
+/**
+ * TEMPORARY (Lesson 38 moves this to switches.ts and builds the rest): a
+ * switch that worked. Vanilla's `P_ChangeSwitchTexture` (p_switch.c) flips
+ * the line's SW1/SW2 texture (and for a button flips it back a second
+ * later) and plays the click. All we keep for now is its other job: a
+ * once-only switch loses its special, so it can't be used again.
+ */
+function changeSwitchTexture(line: Line, useAgain: boolean): void {
+  if (!useAgain) line.special = 0;
+}
