@@ -19,7 +19,7 @@ import { pointInSubsector } from '../render/bsp';
 import { blockLinesIterator, blockThingsIterator } from './blockIter';
 import { mobjinfo, mobjType, stateNum } from './info';
 import { damageMobj } from './interaction';
-import { traceLines } from './lineTrace';
+import { type Intercept, pathTraverse, PT_ADDLINES } from './pathTraverse';
 import type { Mobj } from './Mobj';
 import { MF_DROPOFF, MF_DROPPED, MF_NOBLOCKMAP, MF_NOSECTOR, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
 import { removeMobj, setMobjState } from './mobjState';
@@ -704,7 +704,9 @@ export function slideMove(level: Moving, thing: Mobj): void {
   // keeps that line if it's nearer than what the other traces found.
   let bestslidefrac = 0;
   let bestslideline: Line | null = null;
-  const slideTraverse = (line: Line, frac: number): boolean => {
+  const slideTraverse = (ic: Intercept): boolean => {
+    if (!('line' in ic)) return true; // lines only were asked for
+    const { line, frac } = ic;
     if (line.flags & ML_TWOSIDED) {
       // A two-sided line blocks the slide only if the thing can't get
       // through its opening. (VANILLA QUIRK: ML_BLOCKING isn't checked.)
@@ -738,9 +740,9 @@ export function slideMove(level: Moving, thing: Mobj): void {
 
     bestslidefrac = FRACUNIT + 1;
     bestslideline = null;
-    traceLines(level, leadx, leady, (leadx + momx) | 0, (leady + momy) | 0, slideTraverse);
-    traceLines(level, trailx, leady, (trailx + momx) | 0, (leady + momy) | 0, slideTraverse);
-    traceLines(level, leadx, traily, (leadx + momx) | 0, (traily + momy) | 0, slideTraverse);
+    pathTraverse(level, leadx, leady, (leadx + momx) | 0, (leady + momy) | 0, PT_ADDLINES, slideTraverse);
+    pathTraverse(level, trailx, leady, (trailx + momx) | 0, (leady + momy) | 0, PT_ADDLINES, slideTraverse);
+    pathTraverse(level, leadx, traily, (leadx + momx) | 0, (traily + momy) | 0, PT_ADDLINES, slideTraverse);
 
     // No trace hit anything: the box must have hit the wall with its middle
     // (a corner poking into its side), so stairstep.

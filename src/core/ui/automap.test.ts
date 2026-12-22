@@ -1,12 +1,14 @@
 import { describe, expect, it } from '@jest/globals';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
+import { thingAt } from '../../../test/helpers/thingAt';
 import { buildWad } from '../../../test/helpers/wadBuilder';
 import { loadLevel } from '../map/Level';
 import { type Line, ML_DONTDRAW, ML_MAPPED, ML_SECRET } from '../map/types';
 import { Framebuffer } from '../render/Framebuffer';
 import { FixedDiv, FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { ANG90, ANG180 } from '../math/angle';
+import { finecosine } from '../math/tables';
 import { PLAYERRADIUS } from '../sim/player';
 import { Wad } from '../wad/Wad';
 import {
@@ -32,7 +34,12 @@ import {
   SUBSECTOR_HIGHLIGHT,
   toggleFollow,
   toggleSubsectorHighlight,
+  toggleTraceOverlay,
   toggleVisitOrder,
+  TRACE_LINE_COLOR,
+  TRACE_RANGE,
+  TRACE_THING_COLOR,
+  traceAhead,
   M_ZOOMIN,
   M_ZOOMOUT,
   mtof,
@@ -528,5 +535,49 @@ describe('the visit-order heatmap (O, a debug view; not in vanilla)', () => {
     const on = draw(at(64, 64, 0));
     expect(whites(on.fb)).toBeGreaterThan(whites(draw(at(64, 64, 0), false).fb) + 20);
     expect(colourAt(on.fb, on.view, 64, 0)).toBe(WALLCOLORS);
+  });
+});
+
+describe('the trace overlay (T, a debug view; not in vanilla)', () => {
+  it('traceAhead: everything a trace straight ahead crosses, nearest first, not counting the tracer', () => {
+    const level = twoRoomLevel();
+    const me = thingAt(level, 60, 64); // facing east
+    const imp = thingAt(level, 200, 64);
+    const { trace, hits } = traceAhead(level, me);
+    expect(trace).toMatchObject({ x: me.x, y: me.y });
+    // Whole units times finecosine[0], which is 65535: just short of TRACE_RANGE.
+    expect(trace.dx).toBe((TRACE_RANGE / FRACUNIT) * finecosine[0]!);
+    expect(hits.map((ic) => ('line' in ic ? level.lines.indexOf(ic.line) : ic.thing))).toEqual([6, imp, 2]);
+    // The middle line is 68 units ahead, of 2048.
+    expect(hits[0]!.frac / FRACUNIT).toBeCloseTo(68 / 2048, 4);
+  });
+
+  it('is off by default, and T toggles it', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    expect(view.showTrace).toBe(false);
+    toggleTraceOverlay(view);
+    expect(view.showTrace).toBe(true);
+  });
+
+  it("marks the crossed lines, each thing's tested diagonal, and their order", () => {
+    const draw = (on: boolean): Framebuffer => {
+      const level = twoRoomLevel();
+      const me = thingAt(level, 60, 64);
+      thingAt(level, 200, 64);
+      const view = createAutomapView(level, W, H);
+      zoomOutFull(view);
+      if (on) toggleTraceOverlay(view);
+      const fb = new Framebuffer(W, H);
+      drawAutomap(fb, level, view, me);
+      return fb;
+    };
+    const count = (fb: Framebuffer, c: number): number => fb.pixels.filter((p) => p === c).length;
+    const off = draw(false);
+    const on = draw(true);
+    expect(count(off, TRACE_LINE_COLOR)).toBe(0);
+    expect(count(on, TRACE_LINE_COLOR)).toBeGreaterThan(50); // the middle line and the east wall
+    expect(count(off, TRACE_THING_COLOR)).toBe(0);
+    expect(count(on, TRACE_THING_COLOR)).toBeGreaterThan(5);
+    expect(count(on, WHITE)).toBeGreaterThan(count(off, WHITE) + 100); // the trace, and the numbers 1 2 3
   });
 });

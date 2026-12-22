@@ -7,9 +7,9 @@ import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
 import { FRACUNIT } from '../../math/fixed';
 import { finecosine, finesine } from '../../math/tables';
-import { traceLines } from '../lineTrace';
 import { lineOpening, pointOnLineSide, type LineSide } from '../map';
 import type { Mobj } from '../Mobj';
+import { pathTraverse, PT_ADDLINES } from '../pathTraverse';
 import type { Player } from '../player';
 import type { World } from '../spawn';
 import { evDoCeiling } from './ceilings';
@@ -39,8 +39,7 @@ export const USERANGE = 64 * FRACUNIT;
  * - a special: use it (only from its front: see `useSpecialLine`) and stop.
  *   Only one special line is ever used per press.
  *
- * Until Lesson 41 the trace is Lesson 33's `traceLines`, which finds lines
- * only; vanilla's finds things too, but use ignores them.
+ * Things don't get in the way: the trace collects lines only (`PT_ADDLINES`).
  */
 export function useLines(world: UseWorld, player: Player): void {
   const usething = player.mo;
@@ -51,7 +50,9 @@ export function useLines(world: UseWorld, player: Player): void {
   const x2 = (x1 + (USERANGE / FRACUNIT) * finecosine[fine]!) | 0;
   const y2 = (y1 + (USERANGE / FRACUNIT) * finesine[fine]!) | 0;
 
-  traceLines(world.level, x1, y1, x2, y2, (line) => {
+  pathTraverse(world.level, x1, y1, x2, y2, PT_ADDLINES, (ic) => {
+    if (!('line' in ic)) return true; // lines only were asked for
+    const { line } = ic;
     if (!line.special) {
       const opening = lineOpening(line);
       // Can't use through a wall: a one-sided line has no opening at all.

@@ -12,7 +12,7 @@
  * player as a mobj, moved by the thinker list), 36 (the states and
  * mobjinfo tables, the state machine), 37 (using lines; doors, the
  * shared plane mover and re-fitting things under it), 38a (lifts and
- * walk-over lines) and 38b–47.
+ * walk-over lines), 38b–40d and 41 (`pathTraverse`: lines and things along a trace) to 47.
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
@@ -55,6 +55,17 @@ export {
   unsetThingPosition,
 } from './map';
 export { Mobj } from './Mobj';
+export {
+  type Divline,
+  type Intercept,
+  interceptVector,
+  pathTraverse,
+  pointOnDivlineSide,
+  PT_ADDLINES,
+  PT_ADDTHINGS,
+  PT_EARLYOUT,
+  traverseIntercepts,
+} from './pathTraverse';
 export {
   MF_AMBUSH,
   MF_COUNTITEM,

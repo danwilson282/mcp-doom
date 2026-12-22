@@ -105,9 +105,22 @@ export interface McpDoomDebugHook {
   setSprite(n: number, frame: number): void;
   /** Turn the automap's reveal-everything (vanilla's IDDT cheat) on or off, and redraw (like R on the automap). */
   setAutomapReveal(on: boolean): void;
+  /** Turn the automap's trace overlay on or off, and redraw (like T on the automap). */
+  setTraceOverlay(on: boolean): void;
+  /** What a trace 2048 units straight ahead of the player crosses, nearest first (what the T overlay numbers), or null with no level. */
+  trace(): TraceHit[] | null;
   /** Give player 1 power-up `power` (`pw_*`), as picking it up would, and redraw: our IDBEHOLD cheat. Ignored for an unknown number or with no level. */
   givePower(power: number): void;
 }
+
+/**
+ * One crossing of the trace overlay's trace (Lesson 41), `frac` fixed (0 at
+ * the player, FRACUNIT at the far end): a line by number, or a thing by its
+ * type (`mobjtype_t`) and where it stands, in map units.
+ */
+export type TraceHit =
+  | { kind: 'line'; line: number; frac: number }
+  | { kind: 'thing'; type: number; x: number; y: number; frac: number };
 
 /** What `Game.loadLevel` spawned (Lesson 35a). */
 export interface WorldSummary {

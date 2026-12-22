@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 41
+**Current lesson:** 42
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -60,7 +60,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 40b | Ammo, weapons & power-ups | done | lesson/40b-ammo-weapons-power-ups | 2026-12-22 | skipped |
 | 40c | Keys & locked doors | done | lesson/40c-keys-locked-doors | 2026-12-22 | skipped |
 | 40d | Power-ups you can see | done | lesson/40d-power-ups-you-can-see | 2026-12-22 | skipped |
-| 41 | Path traversal & intercepts | todo | | | |
+| 41 | Path traversal & intercepts | done | lesson/41-path-traversal-intercepts | 2026-12-22 | skipped |
 | 42 | Player weapons I: psprites & hitscan | todo | | | |
 | 43 | Player weapons II: projectiles, splash & melee | todo | | | |
 | 44 | Line of sight | todo | | | |
@@ -185,3 +185,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 40c: quiz skipped; take it later with /quiz 40c.
 - 2026-12-22 · Lesson 40d: power-ups you can see. `player.fixedcolormap` (`INVERSECOLORMAP` 32), set in `playerThink`; `FrameOptions.fixedcolormap` through walls, planes, masked segs and sprites (the sky keeps colormap 0); `drawFuzzColumn` + `fuzzoffset` for `MF_SHADOW` sprites, with `fuzzpos` on the `MaskedPass` (never reset, as in vanilla); `SpriteThing` gains `flags` (render's first import from sim: the leaf `mobjFlags.ts`). Nothing had set `ML_MAPPED`: `storeWallRange` now does, as `R_StoreWallRange` does. The automap's reveal (IDDT) stays on by default; R on the automap or `?reveal=0` turns it off; `pw_allmap` draws unseen lines in `GRAYS+3`. The debug hook gains `givePower` (our IDBEHOLD) and `setAutomapReveal`; `items.ts` gains `isPowerType`.
 - 2026-12-22 · Lesson 40d: quiz skipped; take it later with `/quiz 40d`.
+- 2026-12-22 · Lesson 41: path traversal & intercepts. `sim/pathTraverse.ts` replaces Lesson 33's `lineTrace.ts`: `pathTraverse(level, x1, y1, x2, y2, flags, func)` = `P_PathTraverse` (callback gets `(intercept, trace)`; `trace` is vanilla's global), `Intercept` = `{frac, line} | {frac, thing}`, `PT_ADDLINES`/`PT_ADDTHINGS`/`PT_EARLYOUT`, `addThingIntercepts` (box diagonal by `tracepositive`), `traverseIntercepts` (stable sort, `> maxfrac`), exported `Divline`/`pointOnDivlineSide`/`interceptVector`. Quirks pinned: dx === dy traces miss things; a trace through a block corner exactly stalls (lines beyond missed, things in the block collected 64×); PT_EARLYOUT hands out nothing; ties = lines before things. Intercept overflow (MAXINTERCEPTS 128) not reproduced. `useLines` and `slideMove` moved onto it (PT_ADDLINES); all earlier hashes unchanged. Automap trace overlay (T): `traceAhead`, `TRACE_RANGE` 2048, `TRACE_LINE_COLOR`/`TRACE_THING_COLOR`, `showTrace`/`toggleTraceOverlay`; hook `setTraceOverlay`, `trace()` (`TraceHit`). MAP01 scene (−123, −955) at 0xB0000000: line 708, bonuses (−192, −1056/−1088/−1120), line 233. New e2e `traces.spec.ts`, screenshot `41-trace-overlay.png`.
+- 2026-12-22 · Lesson 41: quiz skipped; take it later with `/quiz 41`.
