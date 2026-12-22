@@ -52,7 +52,7 @@ const openField = (): Level =>
 const still = (angle = 0, spec: ThingSpec = {}): Player => playerAt(openField(), 0, 0, { angle, ...spec });
 const cmd = (fields: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...fields });
 /** What `playerThink` needs to start a door: the player's level and a thinker list of its own (these tests use none). */
-const noSpecials = (p: Player): UseWorld => ({ level: p.mo.level, thinkers: new ThinkerList(), rng: new Random(), leveltime: 0, activeceilings: [], activeplats: [], buttonlist: [], textureheight: () => 0 });
+const noSpecials = (p: Player): UseWorld => ({ level: p.mo.level, thinkers: new ThinkerList(), rng: new Random(), leveltime: 0, activeceilings: [], activeplats: [], buttonlist: [], textureheight: () => 0, gamemap: 0 });
 
 /**
  * One whole tic for `p`, as `Game.tick` runs it: hand it the cmd, let the
@@ -170,6 +170,18 @@ describe('a whole tic: playerThink (P_PlayerThink), then the body’s thinker (P
     p.mo.think();
     expect([p.mo.x, p.mo.y]).toEqual([-20, 51199]); // moved by this tic's thrust
     expect([p.mo.momx, p.mo.momy]).toEqual([FixedMul(-20, FRICTION), FixedMul(51199, FRICTION)]);
+  });
+
+  it('while the body has a reactiontime (after a teleport) the cmd is ignored: no turn, no thrust; the count goes down instead', () => {
+    const p = still();
+    p.mo.reactiontime = 2;
+    p.cmd = cmd({ angleturn: ANG90 >>> 16, forwardmove: 25 });
+    playerThink(noSpecials(p), p, 0);
+    playerThink(noSpecials(p), p, 1);
+    expect([p.mo.reactiontime, p.mo.angle, p.mo.momx, p.mo.momy]).toEqual([0, 0, 0, 0]);
+    expect(p.viewz).toBe(VIEWHEIGHT); // the eyes are still placed
+    playerThink(noSpecials(p), p, 2); // free again
+    expect(p.mo.angle).toBe(ANG90);
   });
 
   it('runs diagonally into a wall and slides along it', () => {

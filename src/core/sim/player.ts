@@ -196,7 +196,8 @@ export function calcHeight(player: Player, leveltime: number): void {
 
 /**
  * One tic for the player, before the thinkers run: turn and thrust by this
- * tic's cmd, place the eyes, then, if use has just been pressed, use the
+ * tic's cmd (unless the body is frozen after a teleport: then the freeze
+ * counts down a tic instead), place the eyes, then, if use has just been pressed, use the
  * line in front (which may start a door in `world`). Our `P_PlayerThink`
  * (p_user.c), the parts built so far. The body moves later in the same tic, when the thinker list
  * reaches it (`P_Ticker`'s order: players, then thinkers).
@@ -206,7 +207,9 @@ export function calcHeight(player: Player, leveltime: number): void {
  * start of the tic. Vanilla does the same.
  */
 export function playerThink(world: UseWorld, player: Player, leveltime: number): void {
-  movePlayer(player);
+  // Move around. Reactiontime is used to prevent movement for a bit after a teleport.
+  if (player.mo.reactiontime) player.mo.reactiontime--;
+  else movePlayer(player);
   calcHeight(player, leveltime);
 
   // Check for use: once per press.

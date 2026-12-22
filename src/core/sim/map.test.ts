@@ -8,7 +8,7 @@ import { type Line, ML_BLOCKING, ML_TWOSIDED, type Sector, SlopeType } from '../
 import type { BBox } from '../math/bbox';
 import { FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
-import { approxDistance, boxOnLineSide, changeSector, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, thingHeightClip, thingLinks, tryMove } from './map';
+import { approxDistance, boxOnLineSide, changeSector, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, teleportMove, thingHeightClip, thingLinks, tryMove } from './map';
 import { sk_medium } from '../game/skill';
 import { Random } from '../math/random';
 import { states } from './info';
@@ -16,7 +16,7 @@ import { Mobj } from './Mobj';
 import { MF_DROPOFF, MF_DROPPED, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
 import { newWorld, type World } from './spawn';
 import { DOOR_SECTOR, doorMap } from '../../../test/helpers/doorMap';
-import { thingAt } from '../../../test/helpers/thingAt';
+import { playerAt, thingAt } from '../../../test/helpers/thingAt';
 
 /** The parts of a line the side tests read, from (x1, y1) to (x2, y2) in map units. */
 function line(x1: number, y1: number, x2: number, y2: number): Pick<Line, 'v1' | 'v2' | 'dx' | 'dy' | 'slopetype' | 'bbox'> {
@@ -637,5 +637,57 @@ describe('thingHeightClip and changeSector (P_ThingHeightClip, P_ChangeSector, P
     const [spray] = blood(world);
     expect([spray!.x, spray!.y, spray!.z]).toEqual([mo.x, mo.y, (mo.height / 2) | 0]);
     expect([spray!.momx, spray!.momy]).toEqual([(a! - b!) << 12, (c! - d!) << 12]);
+  });
+});
+
+describe('teleportMove (P_TeleportMove, PIT_StompThing)', () => {
+  const twoRooms = (): Level => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
+  const ALIVE = MF_SOLID | MF_SHOOTABLE | MF_DROPOFF;
+  /** A player in the west room of the two-room map, and a world to stomp in. */
+  function setup(): { world: World; player: Mobj } {
+    const level = twoRooms();
+    const world = newWorld(level, sk_medium, new Random());
+    const player = thingAt(level, 64, 64, { flags: ALIVE });
+    player.player = playerAt(twoRooms(), 0, 0); // any player will do: only `!thing.player` is asked
+    return { world, player };
+  }
+
+  it('puts the thing on the spot, ignoring walls, with the floor and ceiling of the sector under its centre', () => {
+    const { world, player } = setup();
+    // 8 units from the east wall: the 16-unit box pokes 8 into it. tryMove would refuse.
+    expect(teleportMove(world, player, toFixed(248), toFixed(64))).toBe(true);
+    expect([player.x, player.y, player.floorz, player.ceilingz]).toEqual([toFixed(248), toFixed(64), toFixed(24), toFixed(128)]);
+    expect(world.level.sectors[1]!.thinglist).toBe(player); // refiled in the east room
+    expect(world.level.sectors[0]!.thinglist).toBeNull();
+    expect(player.z).toBe(0); // the feet are the caller's job
+  });
+
+  it('a player stomps every shootable thing whose box overlaps its own there, whatever their height; not lamps, not things just out of reach', () => {
+    const { world, player } = setup();
+    const victim = thingAt(world.level, 200, 70, { flags: ALIVE }); // 8 east, 6 north of the spot
+    const floating = thingAt(world.level, 180, 64, { z: 60, floor: 24, flags: ALIVE }); // high above
+    const lamp = thingAt(world.level, 192, 64, { flags: MF_SOLID });
+    const justClear = thingAt(world.level, 192 - 32, 64, { flags: ALIVE }); // radius 16 + 16 = 32 away
+    expect(teleportMove(world, player, toFixed(192), toFixed(64))).toBe(true);
+    expect([victim.health, floating.health]).toEqual([100 - 10000, 100 - 10000]);
+    expect(victim.state).toBe(victim.info.xdeathstate); // so far below 0: gibbed
+    expect([lamp.health, justClear.health]).toEqual([100, 100]);
+  });
+
+  it('never stomps the thing itself (teleporting onto the spot it stands on)', () => {
+    const { world, player } = setup();
+    expect(teleportMove(world, player, player.x, player.y)).toBe(true);
+    expect(player.health).toBe(100);
+  });
+
+  it('a monster is refused if a shootable thing is in the way, and stays put; only on MAP30 does it stomp', () => {
+    const { world } = setup();
+    const monster = thingAt(world.level, 64, 64, { flags: ALIVE }); // no player
+    const inTheWay = thingAt(world.level, 192, 64, { flags: ALIVE });
+    expect(teleportMove(world, monster, toFixed(192), toFixed(64))).toBe(false);
+    expect([monster.x, inTheWay.health]).toEqual([toFixed(64), 100]);
+    world.gamemap = 30;
+    expect(teleportMove(world, monster, toFixed(192), toFixed(64))).toBe(true);
+    expect(inTheWay.health).toBeLessThanOrEqual(0);
   });
 });

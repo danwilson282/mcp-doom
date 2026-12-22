@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 38e
+**Current lesson:** 39
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -52,7 +52,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 38b | Moving floors & switch textures | done | lesson/38b-floors-switch-textures | 2026-12-22 | skipped |
 | 38c | Ceilings & crushers | done | lesson/38c-ceilings-crushers | 2026-12-22 | skipped |
 | 38d | The rest of the lifts & floors | done | lesson/38d-rest-of-lifts-floors | 2026-12-22 | skipped |
-| 38e | Teleports | todo | | | |
+| 38e | Teleports | done | lesson/38e-teleports | 2026-12-22 | skipped |
 | 39 | Animated textures, damaging floors, secrets & light effects | todo | | | |
 | 40 | Items, pickups & player stats | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
@@ -161,3 +161,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 38c: quiz skipped; take it later with /quiz 38c.
 - 2026-12-22 · Lesson 38d: the rest of the lifts & floors. `World.activeplats` (MAXPLATS 30; full = fatal `P_AddActivePlat: no more plats!`, every lift filed, `removeActivePlat` replaces `finish`); `Plat.tag`, `oldstatus`, status `inStasis`; `evStopPlat`/`activateInStasis` (stops any lift with the tag, quirk); `perpetualRaise` (lowest/highest around, PLATSPEED, `PLAT_E[P_Random() & 1]`); `raiseAndChange` (amount, 4th arg) and `raiseToNearestAndChange` (front sector's flat, PLATSPEED/2, wait 0 → stuck-forever-when-blocked quirk; nearest clears the special); `evDoPlat` line now `Pick<Line, 'tag' | 'frontsector'>`. `Textures#heightOf` (textureheight[]; "-" = texture 0, 64), injected as `World.textureheight` via `Game.loadLevel(level, textureheight?)` (default throws). `raiseToTexture` (both sides of two-sided lines; MAXINT wrap), `evDoDonut` (`donutRaise` takes s3's flat, special 0; precedence-bug and busy-ring quirks), `test/helpers/donutMap.ts`. `SpecialWorld`/`FloorWorld`/`PlatWorld`. Rows: use 9/14/15/20/66/67/68, cross 22/30/53/54 and 87/89/95/96.
 - 2026-12-22 · Lesson 38d: quiz skipped; take it later with /quiz 38d.
+- 2026-12-22 · Lesson 38e: teleports. `specials/teleport.ts` (`evTeleport` = `EV_Teleport`: missiles never, front side only, first MT_TELEPORTMAN thinker in a tagged sector, z = floorz, angle, momentum 0, player `reactiontime` 18, MT_TFOG at the old spot and 20 ahead of the new); `teleportMove` in `map.ts` (`P_TeleportMove`/`PIT_StompThing`: no wall check, stomps shootable things by x/y only for 10000 with no source, monsters refused except `gamemap` 30). `Mobj.reactiontime` (from mobjinfo; nightmare 0 waits for Lesson 48) and the freeze in `playerThink`. `World.gamemap` (0 until Lesson 48), `TeleportWorld` in `SpecialWorld`. Rows 39/125 (W1) and 97/126 (WR); quirk: W1 39 crossed from the back is spent. Real-WAD: MAP01 NE pad (lines 492/553/596/629, tag 3) → thing 108 (544, −608) in sector 167. e2e `teleports.spec.ts`, screenshots `38e-{before,fog,after}-teleport.png`.
+- 2026-12-22 · Lesson 38e: quiz skipped; take it later with /quiz 38e.

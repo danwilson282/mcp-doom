@@ -2,9 +2,11 @@
 // them where they can be found. Our slice of p_map.c (P_CheckPosition,
 // PIT_CheckLine, P_TryMove, P_SlideMove) and of p_maputl.c
 // (P_PointOnLineSide, P_BoxOnLineSide, P_LineOpening, P_AproxDistance,
-// P_SetThingPosition, P_UnsetThingPosition), and P_ThingHeightClip and
-// P_ChangeSector, which re-fit things under a moving floor or ceiling.
+// P_SetThingPosition, P_UnsetThingPosition), P_ThingHeightClip and
+// P_ChangeSector, which re-fit things under a moving floor or ceiling, and
+// P_TeleportMove, which drops a teleporting thing on its destination.
 import type { Level } from '../map/Level';
+import { MAXRADIUS } from '../map/groupLines';
 import { blockAt, MAPBLOCKSHIFT } from '../map/loadBlockmap';
 import type { Line, Sector } from '../map/types';
 import { ML_BLOCKING, ML_TWOSIDED, SlopeType } from '../map/types';
@@ -412,6 +414,71 @@ export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boole
     // `ld.special` again, as vanilla does: it may have changed since it was listed.
     if (side !== oldside && ld.special) level.crossSpecialLine?.(ld, oldside, thing);
   }
+  return true;
+}
+
+/** What a teleport's landing needs: somewhere to stomp, dice for the damage, and the map number (monsters stomp only on MAP30). */
+export type TeleportWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'gamemap'>;
+
+/** A telefrag's damage (`PIT_StompThing`): enough to kill anything. */
+export const TELEFRAG_DAMAGE = 10000;
+
+/**
+ * Puts `thing` at (x, y), killing whatever stands there; returns false if
+ * it couldn't go (then nothing moved). Our `P_TeleportMove` with
+ * `PIT_StompThing` (p_map.c), what a teleport does instead of `tryMove`.
+ *
+ * Walls aren't checked at all: the floor and ceiling are just those of the
+ * sector under the point (the mapper promises the spot is open). What is
+ * checked is bodies: every shootable thing whose box overlaps the thing's
+ * at the new spot, filed in a block the box could reach (widened by
+ * MAXRADIUS, as things are filed by their centre), is stomped for 10000
+ * damage. A thing that isn't a player stomps nobody, and is refused
+ * instead, except on MAP30, where the boss's cubes spawn monsters by
+ * teleporting them in on top of whatever is there.
+ *
+ * VANILLA QUIRK: only x and y are compared, not height: a cacodemon floating
+ * high above the destination is telefragged all the same.
+ *
+ * Not built yet: the damage has no inflictor or source, so the stomped
+ * thing isn't pushed away and nobody is blamed (Lessons 46–47).
+ */
+export function teleportMove(world: TeleportWorld, thing: Mobj, x: number, y: number): boolean {
+  const { level } = world;
+  const tmbbox: BBox = [(y + thing.radius) | 0, (y - thing.radius) | 0, (x - thing.radius) | 0, (x + thing.radius) | 0];
+
+  // The base floor and ceiling are from the subsector that contains the point.
+  const { sector } = pointInSubsector(level, x, y);
+
+  // Stomp on any things contacted.
+  const stomp = (other: Mobj): boolean => {
+    if (!(other.flags & MF_SHOOTABLE)) return true;
+    const blockdist = (other.radius + thing.radius) | 0;
+    if (Math.abs(other.x - x) >= blockdist || Math.abs(other.y - y) >= blockdist) return true; // didn't hit it
+    if (other === thing) return true; // don't clip against self
+    // Monsters don't stomp things except on the boss level.
+    if (!thing.player && world.gamemap !== 30) return false;
+    damageMobj(world, other, TELEFRAG_DAMAGE);
+    return true;
+  };
+  const { bmaporgx, bmaporgy } = level.blockmap;
+  const xl = ((tmbbox[BOXLEFT] - bmaporgx - MAXRADIUS) | 0) >> MAPBLOCKSHIFT;
+  const xh = ((tmbbox[BOXRIGHT] - bmaporgx + MAXRADIUS) | 0) >> MAPBLOCKSHIFT;
+  const yl = ((tmbbox[BOXBOTTOM] - bmaporgy - MAXRADIUS) | 0) >> MAPBLOCKSHIFT;
+  const yh = ((tmbbox[BOXTOP] - bmaporgy + MAXRADIUS) | 0) >> MAPBLOCKSHIFT;
+  for (let bx = xl; bx <= xh; bx++) {
+    for (let by = yl; by <= yh; by++) {
+      if (!blockThingsIterator(level, bx, by, stomp)) return false;
+    }
+  }
+
+  // The move is OK, so link the thing into its new position.
+  unsetThingPosition(level, thing);
+  thing.floorz = sector.floorheight;
+  thing.ceilingz = sector.ceilingheight;
+  thing.x = x;
+  thing.y = y;
+  setThingPosition(level, thing);
   return true;
 }
 
