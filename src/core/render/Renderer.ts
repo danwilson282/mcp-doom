@@ -91,6 +91,13 @@ export interface FrameOptions {
    */
   extralight?: number;
   /**
+   * Draw everything (but the sky) through this one colormap instead of the
+   * light tables: 1 for light amplification, 32 for invulnerability, 0 for
+   * the usual lighting. Vanilla's `fixedcolormap`, from
+   * `player->fixedcolormap` in `R_SetupFrame`.
+   */
+  fixedcolormap?: number;
+  /**
    * Fill each visplane with its own flat colour after the walls (our debug
    * view, Lesson 26) instead of their flats.
    */
@@ -206,7 +213,7 @@ export class Renderer {
     options: FrameOptions = {},
   ): FrameStats {
     const { viewwidth, viewheight } = this.tables;
-    const { maxSubsectors = Infinity, extralight = 0, visplanes = false } = options;
+    const { maxSubsectors = Infinity, extralight = 0, visplanes = false, fixedcolormap = 0 } = options;
     const stats: FrameStats = {
       subsectors: 0,
       segs: 0,
@@ -233,11 +240,13 @@ export class Renderer {
     this.drawsegs.clear(); // R_ClearDrawSegs
     const { sprites } = this;
     const spriteFrame: SpriteFrameContext | null =
-      sprites ? { tables: this.tables, view, sprites, lights: this.lights, extralight } : null;
+      sprites ? { tables: this.tables, view, sprites, lights: this.lights, extralight, fixedcolormap } : null;
     // The subsector's floor and ceiling, which its walls mark into.
     const planes: SegPlanes = { visplanes: this.visplanes, floorplane: null, ceilingplane: null };
 
     const { textures, colormaps, dc } = this;
+    // R_SetupFrame: the one colormap for everything, or null to light as usual.
+    const fixed = fixedcolormap && colormaps ? colormaps[fixedcolormap]! : null;
     const viewer = { x: view.viewx, y: view.viewy, angle: view.viewangle };
     renderBspNode(
       level,
@@ -289,7 +298,8 @@ export class Renderer {
                 dc.texturemid = tex.texturemid;
                 dc.source = textures.getTextureColumn(tex.texture, tex.texturecolumn);
                 // Nearer is brighter: the column's scale picks from the row.
-                if (colormaps) dc.colormap = colormaps[columnColormap(walllights, tex.scale)]!;
+                if (fixed) dc.colormap = fixed;
+                else if (colormaps) dc.colormap = colormaps[columnColormap(walllights, tex.scale)]!;
                 drawColumn(fb, dc);
               } else {
                 fb.fillRect(x, yl, 1, yh - yl + 1, color);
@@ -323,6 +333,7 @@ export class Renderer {
     else {
       const sky: Sky | null = textures && this.skytexture >= 0 ? { textures, texture: this.skytexture } : null;
       this.planeMapper.colormaps = colormaps;
+      this.planeMapper.fixedcolormap = fixed;
       drawPlanes(fb, this.visplanes, this.planeMapper, this.flats, view, extralight, sky, this.translation);
     }
     // R_DrawMasked: the things, far to near, each clipped to the walls in
@@ -331,7 +342,7 @@ export class Renderer {
     stats.drawsegs = this.drawsegs.list.length;
     stats.maskedsegs = this.drawsegs.list.filter((ds) => ds.maskedtexturecol).length;
     this.masked.drawMasked(
-      { fb, tables: this.tables, view, drawsegs: this.drawsegs, textures, colormaps, lights: this.lights, extralight, translation: this.translation },
+      { fb, tables: this.tables, view, drawsegs: this.drawsegs, textures, colormaps, fixedcolormap: fixed, lights: this.lights, extralight, translation: this.translation },
       sprites,
       this.vissprites.list,
     );

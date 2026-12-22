@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { ML_DONTPEGBOTTOM, ML_DONTPEGTOP, type Vertex } from '../map/types';
+import { ML_DONTPEGBOTTOM, ML_DONTPEGTOP, ML_MAPPED, type Vertex } from '../map/types';
 import { ANG90, ANG180, ANG270 } from '../math/angle';
 import { FRACUNIT, fromFixed, toFixed } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
@@ -175,6 +175,13 @@ describe('storeWallRange + renderSegLoop: each column\'s top and bottom row', ()
     const { span, columns } = draw(viewFrom(0, 0), wall(128, 64, 128, -64));
     expect(columns).toHaveLength(span.x2 - span.x1 + 1);
     for (const [x, yl, yh] of columns) expect([x, yl, yh]).toEqual([x, 46, 135]);
+  });
+
+  it('marks the seg’s line as seen (ML_MAPPED), for the automap', () => {
+    const seg = wall(128, 64, 128, -64);
+    expect(seg.linedef.flags & ML_MAPPED).toBe(0);
+    draw(viewFrom(0, 0), seg);
+    expect(seg.linedef.flags & ML_MAPPED).toBe(ML_MAPPED);
   });
 
   it('only the columns asked for: a gap from the clip list draws just that part', () => {

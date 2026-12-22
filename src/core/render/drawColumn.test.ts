@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { FRACUNIT } from '../math/fixed';
-import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
+import { type ColumnDraw, drawColumn, drawFuzzColumn, FUZZTABLE, fuzzoffset, IDENTITY_COLORMAP } from './drawColumn';
 import { Framebuffer } from './Framebuffer';
 
 /** A 128-row column whose pixel at row r is r (so the screen shows which row landed where). */
@@ -80,5 +80,55 @@ describe('drawColumn: R_DrawColumn, one texture column onto rows yl..yh of one s
     drawColumn(fb, { ...base(), yl: 0, yh: 0, iscale });
     const frac = Math.imul(0 - 84, iscale);
     expect(fb.getPixel(5, 0)).toBe((frac >> 16) & 127);
+  });
+});
+
+describe('drawFuzzColumn: R_DrawFuzzColumn, the shimmer of an MF_SHADOW thing', () => {
+  /** A frame whose pixel at (x, y) is y, so a fuzzed pixel says which row it was copied from. */
+  const rowsFrame = (): Framebuffer => {
+    const fb = new Framebuffer();
+    for (let y = 0; y < 200; y++) fb.fillRect(0, y, 320, 1, y);
+    return fb;
+  };
+  const VIEWHEIGHT = 168;
+
+  it('fuzzoffset: 50 entries, each one screen row down (+320) or up (−320), in vanilla’s order', () => {
+    expect(FUZZTABLE).toBe(50);
+    expect(fuzzoffset).toHaveLength(50);
+    const signs = fuzzoffset.map((o) => (o === 320 ? '+' : o === -320 ? '-' : '?')).join('');
+    expect(signs).toBe('+-+-++-' + '++-+++-' + '+++----' + '+--++++-' + '+-++--+' + '+----++' + '++-++-+');
+  });
+
+  it('paints no picture: each pixel is the one above or below it (by fuzzoffset), through the colormap', () => {
+    const fb = rowsFrame();
+    const fuzz = { pos: 0 };
+    const plus100 = Uint8Array.from({ length: 256 }, (_, i) => (i + 100) & 255);
+    drawFuzzColumn(fb, { ...base(), yl: 20, yh: 26, colormap: plus100 }, VIEWHEIGHT, fuzz);
+    // Rows top to bottom: + reads the row below (still untouched), − the row
+    // above, which this column has just written (so the darkening piles up).
+    const expected: number[] = [];
+    for (let y = 20; y <= 26; y++) {
+      const from = y + fuzzoffset[y - 20]! / 320;
+      expected.push(((from < y ? expected[from - 20]! : from) + 100) & 255);
+    }
+    expect(read(fb, 5, 20, 26)).toEqual(expected);
+    expect(fuzz.pos).toBe(7);
+  });
+
+  it('the pattern position carries on from column to column (and frame to frame), wrapping at 50', () => {
+    const fb = rowsFrame();
+    const fuzz = { pos: 48 };
+    drawFuzzColumn(fb, { ...base(), yl: 20, yh: 22 }, VIEWHEIGHT, fuzz);
+    // Entries 48 (−), 49 (+), then 0 (+).
+    expect(read(fb, 5, 20, 22)).toEqual([19, 22, 23]);
+    expect(fuzz.pos).toBe(1);
+  });
+
+  it('never reads outside the view: row 0 and the bottom row aren’t drawn', () => {
+    const fb = rowsFrame();
+    const fuzz = { pos: 0 };
+    drawFuzzColumn(fb, { ...base(), yl: 0, yh: VIEWHEIGHT - 1 }, VIEWHEIGHT, fuzz);
+    expect([fb.getPixel(5, 0), fb.getPixel(5, VIEWHEIGHT - 1)]).toEqual([0, VIEWHEIGHT - 1]);
+    expect(fuzz.pos).toBe((VIEWHEIGHT - 2) % 50); // rows 1 .. viewheight − 2
   });
 });

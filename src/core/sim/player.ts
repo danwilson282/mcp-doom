@@ -29,6 +29,12 @@ export const PLAYERRADIUS = 16 * FRACUNIT;
 /** How far above the floor the player's eyes are (p_local.h): 41 map units. */
 export const VIEWHEIGHT = 41 * FRACUNIT;
 
+/**
+ * The 33rd colormap in COLORMAP (r_main.h): every colour as an inverted
+ * grey. Invulnerability's view.
+ */
+export const INVERSECOLORMAP = 32;
+
 /** A player: our `player_t` (d_player.h), the parts built so far. Map values are 16.16 fixed. */
 export interface Player {
   /** The body: an `MT_PLAYER` mobj, whose `player` is this. */
@@ -91,6 +97,12 @@ export interface Player {
    * it (Lesson 49).
    */
   message: string | null;
+  /**
+   * The colormap to see everything through, or 0 for the usual lighting: 1
+   * with light amplification, INVERSECOLORMAP with invulnerability. Set by
+   * `playerThink` every tic; the renderer reads it (`R_SetupFrame`).
+   */
+  fixedcolormap: number;
 }
 
 /** Full health (p_local.h): a stimpack or medikit won't take you past it. */
@@ -128,6 +140,7 @@ export function newPlayer(mo: Mobj): Player {
     powers: Array<number>(NUMPOWERS).fill(0),
     cards: Array<boolean>(NUMCARDS).fill(false),
     message: null,
+    fixedcolormap: 0,
   };
   mo.player = player;
   mo.health = player.health;
@@ -210,6 +223,8 @@ export interface PlayerStats {
   cards: boolean[];
   /** The last message for the player, or null. */
   message: string | null;
+  /** The colormap the view is drawn through, 0 for none. */
+  fixedcolormap: number;
 }
 
 /** A snapshot of `player`'s stats: the arrays are copies. */
@@ -232,6 +247,7 @@ export function playerStats(player: Player): PlayerStats {
     powers: [...player.powers],
     cards: [...player.cards],
     message: player.message,
+    fixedcolormap: player.fixedcolormap,
   };
 }
 
@@ -340,7 +356,8 @@ export function calcHeight(player: Player, leveltime: number): void {
  * (slime, a secret: `playerInSpecialSector`), then, if use has just been
  * pressed, use the line in front (which may start a door in `world`), and
  * last count the power-ups and the pickup flash down a tic (berserk counts
- * up; invisibility, as it runs out, takes the body's MF_SHADOW away). Our `P_PlayerThink` (p_user.c),
+ * up; invisibility, as it runs out, takes the body's MF_SHADOW away), and
+ * pick the colormap the view is seen through (`fixedcolormap`). Our `P_PlayerThink` (p_user.c),
  * the parts built so far. The body moves later in the same tic, when the thinker list
  * reaches it (`P_Ticker`'s order: players, then thinkers).
  *
@@ -375,4 +392,12 @@ export function playerThink(world: UseWorld, player: Player, leveltime: number):
   if (powers[pw_infrared]) powers[pw_infrared]--;
   if (powers[pw_ironfeet]) powers[pw_ironfeet]--;
   if (player.bonuscount) player.bonuscount--;
+
+  // Handling colormaps. In a power's last 128 tics (4 × 32) the view
+  // flickers: on while bit 3 of the count is set, 8 tics on, 8 off.
+  const invuln = powers[pw_invulnerability]!;
+  const infrared = powers[pw_infrared]!;
+  if (invuln) player.fixedcolormap = invuln > 4 * 32 || invuln & 8 ? INVERSECOLORMAP : 0;
+  else if (infrared) player.fixedcolormap = infrared > 4 * 32 || infrared & 8 ? 1 : 0; // almost full bright
+  else player.fixedcolormap = 0;
 }

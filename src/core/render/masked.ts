@@ -11,7 +11,7 @@ import { ML_DONTPEGBOTTOM, type Vertex } from '../map/types';
 import { FixedMul } from '../math/fixed';
 import { BACK, pointOnSide } from './bsp';
 import { type DrawSeg, type DrawSegs, MAXSHORT, SIL_BOTTOM, SIL_TOP } from './drawsegs';
-import { type ColumnDraw, IDENTITY_COLORMAP } from './drawColumn';
+import { type ColumnDraw, drawFuzzColumn, FUZZCOLORMAP, type FuzzState, IDENTITY_COLORMAP } from './drawColumn';
 import type { Framebuffer } from './Framebuffer';
 import { columnColormap, type LightTables, wallLights } from './lighting';
 import type { Colormaps } from './palette';
@@ -31,6 +31,8 @@ export interface MaskedFrame {
   textures: Textures | null;
   /** To light them with; null draws them full bright. */
   colormaps: Colormaps | null;
+  /** The colormap everything is drawn through this frame (light amplification, invulnerability), or null to light as usual. */
+  fixedcolormap?: Uint8Array | null;
   lights: LightTables;
   /** Light bands added for the muzzle flash, as for walls. */
   extralight: number;
@@ -57,6 +59,11 @@ const UNCLIPPED = -2;
 export class MaskedPass {
   private readonly clipbot: Int16Array;
   private readonly cliptop: Int16Array;
+  /**
+   * Where the fuzz pattern has got to. Vanilla's `fuzzpos`: never reset, so
+   * it carries on from frame to frame and the shimmer crawls.
+   */
+  readonly fuzz: FuzzState = { pos: 0 };
 
   constructor(viewwidth: number) {
     this.clipbot = new Int16Array(viewwidth);
@@ -112,6 +119,14 @@ export class MaskedPass {
     for (let x = spr.x1; x <= spr.x2; x++) {
       if (clipbot[x] === UNCLIPPED) clipbot[x] = frame.tables.viewheight;
       if (cliptop[x] === UNCLIPPED) cliptop[x] = -1;
+    }
+    if (spr.colormap === null) {
+      // A shadow: fuzz, darkening its neighbours through colormap 6.
+      const { viewheight } = frame.tables;
+      const colormap = frame.colormaps ? frame.colormaps[FUZZCOLORMAP]! : IDENTITY_COLORMAP;
+      const fuzz = (fb: Framebuffer, dc: ColumnDraw) => drawFuzzColumn(fb, dc, viewheight, this.fuzz);
+      drawVisSprite(frame.fb, frame.tables, sprites, spr, colormap, clipbot, cliptop, fuzz);
+      return;
     }
     const colormap = frame.colormaps ? frame.colormaps[spr.colormap]! : IDENTITY_COLORMAP;
     drawVisSprite(frame.fb, frame.tables, sprites, spr, colormap, clipbot, cliptop);
@@ -181,7 +196,8 @@ export class MaskedPass {
     for (dc.x = x1; dc.x <= x2; dc.x++, spryscale = (spryscale + ds.scalestep) | 0) {
       const col = cols[dc.x]!;
       if (col === MAXSHORT) continue; // drawn already, behind a sprite
-      if (frame.colormaps) dc.colormap = frame.colormaps[columnColormap(walllights, spryscale)]!;
+      if (frame.fixedcolormap) dc.colormap = frame.fixedcolormap;
+      else if (frame.colormaps) dc.colormap = frame.colormaps[columnColormap(walllights, spryscale)]!;
       const sprtopscreen = (tables.centeryfrac - FixedMul(texturemid, spryscale)) | 0;
       dc.iscale = Math.floor(0xffffffff / spryscale);
       drawMaskedColumn(frame.fb, dc, textures.getMaskedColumn(texnum, col), sprtopscreen, spryscale, ds.sprbottomclip![dc.x]!, ds.sprtopclip![dc.x]!);

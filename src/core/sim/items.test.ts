@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   am_cell,
+  isPowerType,
   it_bluecard,
   it_blueskull,
   it_redcard,
@@ -63,5 +64,12 @@ describe('ammo, weapons and powers (doomdef.h, d_items.c, p_inter.c)', () => {
 
   it('numbers the six keys in vanilla’s order: the cards, then the skulls (card_t)', () => {
     expect([it_bluecard, it_yellowcard, it_redcard, it_blueskull, it_yellowskull, it_redskull, NUMCARDS]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe('isPowerType', () => {
+  it('accepts the six pw_* numbers and nothing else', () => {
+    expect([0, 1, 2, 3, 4, 5].every(isPowerType)).toBe(true);
+    expect([-1, 6, 1.5, NaN].some(isPowerType)).toBe(false);
   });
 });

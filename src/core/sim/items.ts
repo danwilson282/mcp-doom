@@ -96,6 +96,11 @@ export type PowerType =
   | typeof pw_allmap
   | typeof pw_infrared;
 
+/** Whether `n` is one of the `pw_*` numbers (for input from outside: the debug hook, later an agent). */
+export function isPowerType(n: number): n is PowerType {
+  return Number.isInteger(n) && n >= 0 && n < NUMPOWERS;
+}
+
 /** `TICRATE` (Game.ts), restated: importing the game loop here would make a cycle. */
 const TICS_PER_SECOND = 35;
 

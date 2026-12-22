@@ -5,7 +5,7 @@
 // The idea: a wall's size on screen is projection ÷ depth (its "scale").
 // Work the scale out exactly at the wall's first and last column, then step
 // across the columns in between with one addition each. No divide per column.
-import { type Line, ML_DONTPEGBOTTOM, ML_DONTPEGTOP, type Sector, type Side, type Vertex } from '../map/types';
+import { type Line, ML_DONTPEGBOTTOM, ML_DONTPEGTOP, ML_MAPPED, type Sector, type Side, type Vertex } from '../map/types';
 import { ANG90, ANG180, ANGLETOFINESHIFT, FINEANGLES } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { finesine, finetangent, SLOPERANGE, tantoangle } from '../math/tables';
@@ -325,6 +325,8 @@ export function storeWallRange(
   // Pegging: which height each piece's texture is pinned to, as the texture
   // row at eye level. A texture whose top row is at height h above the eye
   // has row 0 there, so its texturemid is h.
+  // Seen: the automap draws this line from now on (with cheating off).
+  seg.linedef.flags |= ML_MAPPED;
   const flags = seg.linedef.flags;
   const rowoffset = seg.sidedef.rowoffset;
   let midtexturemid = 0;

@@ -78,6 +78,7 @@ export {
 export { FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMovement } from './mobjMove';
 export {
   calcHeight,
+  INVERSECOLORMAP,
   MAXBOB,
   MAXHEALTH,
   movePlayer,

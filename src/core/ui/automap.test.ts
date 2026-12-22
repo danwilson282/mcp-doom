@@ -38,6 +38,7 @@ import {
   mtof,
   panAutomap,
   TSWALLCOLORS,
+  ALLMAPCOLOR,
   VISIT_RAMP,
   WALLCOLORS,
   WALLRANGE,
@@ -228,6 +229,15 @@ describe('wallColor (the AM_drawWalls decision tree)', () => {
     // Revealing everything shows ML_DONTDRAW lines too, as the cheat does.
     expect(wallColor({ ...outer, flags: outer.flags | ML_DONTDRAW }, true)).toBe(WALLCOLORS);
   });
+
+  it('with the computer map (pw_allmap): lines not yet seen in grey, every kind alike, but still not ML_DONTDRAW ones', () => {
+    expect(ALLMAPCOLOR).toBe(TSWALLCOLORS + 3); // GRAYS + 3
+    for (const line of [outer, middle, ceiling, flat]) expect(wallColor(line, false, true)).toBe(ALLMAPCOLOR);
+    expect(wallColor({ ...outer, flags: outer.flags | ML_DONTDRAW }, false, true)).toBeNull();
+    // Lines already seen keep their own colours.
+    expect(wallColor({ ...middle, flags: middle.flags | ML_MAPPED }, false, true)).toBe(FDWALLCOLORS);
+    expect(wallColor({ ...flat, flags: flat.flags | ML_MAPPED }, false, true)).toBeNull();
+  });
 });
 
 describe('drawAutomap (AM_Drawer)', () => {
@@ -292,6 +302,19 @@ describe('drawAutomap (AM_Drawer)', () => {
     const unseen = new Framebuffer(W, H);
     drawAutomap(unseen, level, view, null, false);
     expect([...new Set(unseen.pixels)].sort()).toEqual([BACKGROUND, XHAIRCOLORS]);
+  });
+});
+
+describe('drawAutomap with the computer map', () => {
+  it('cheating off: nothing seen draws no lines; with pw_allmap every line is drawn, in grey', () => {
+    const level = twoRoomLevel();
+    const count = (allmap: boolean) => {
+      const fb = new Framebuffer();
+      drawAutomap(fb, level, createAutomapView(level, 320, 168), null, false, allmap);
+      return fb.pixels.filter((p) => p === ALLMAPCOLOR).length;
+    };
+    expect(count(false)).toBe(0);
+    expect(count(true)).toBeGreaterThan(300);
   });
 });
 
