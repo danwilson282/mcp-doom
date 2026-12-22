@@ -76,7 +76,7 @@ test.describe('animated pictures on MAP01', () => {
   }
 
   async function openAt(page: Page, spot: (typeof SPOTS)[keyof typeof SPOTS]): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate((a) => window.__mcpDoom!.setPlayer(a.x, a.y, a.angle), spot);

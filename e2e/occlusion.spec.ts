@@ -62,7 +62,7 @@ test.describe('occlusion with solid segs on MAP01', () => {
 
   /** Opens the shell paused on the 3D view at the MAP01 start, with the clip overlay on. */
   async function open(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate(() => window.__mcpDoom!.setClipOverlay(true));

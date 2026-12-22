@@ -612,14 +612,24 @@ Every lesson below uses these fields:
 - **Original refs:** `p_maputl.c` (`P_PathTraverse`, `P_InterceptVector`, `P_TraverseIntercepts`, `PIT_AddLineIntercepts`, `PIT_AddThingIntercepts`).
 - **Size:** M
 
-### Lesson 42: Player weapons I: psprites & hitscan
-- **Goal:** Hold, switch and fire hitscan weapons (fist, pistol, shotgun), with a weapon sprite on screen.
-- **Concepts:** Player sprites (`pspdef_t`: weapon and flash layers) running their own states; `A_WeaponReady`/`A_Lower`/`A_Raise`/`A_ReFire`; weapon bob; `P_AimLineAttack` (vertical autoaim) + `P_LineAttack` (the hitscan trace) → puffs and blood; spread via `P_Random`; muzzle flash `extralight`.
-- **You'll build:** `src/core/sim/pspr.ts`, `src/core/sim/weapons.ts` (action functions) and `src/core/sim/attack.ts` (`aimLineAttack`, `lineAttack`); `drawPlayerSprites` in the renderer.
-- **Tests:** Weapon raise and lower state timing; hitscan hits the expected thing or wall on a synthetic map; deterministic spread with a fixed RNG index.
-- **Observable outcome:** 📸 Firing the pistol puffs walls and damages barrels and monsters; screenshot of the weapon sprite and a puff.
-- **Done when:** You can shoot walls (puffs) and barrels or monsters (they take damage; death is in Lesson 47).
-- **Original refs:** `p_pspr.c` (all `A_*` weapon actions, `P_SetPsprite`, `P_MovePsprites`), `p_map.c` (`P_AimLineAttack`, `P_LineAttack`, `PTR_ShootTraverse`), `r_things.c` (`R_DrawPSprite`).
+### Lesson 42a: Weapon sprites: raise, lower, switch & fire
+- **Goal:** Hold, switch and fire weapons as animations, with the weapon sprite and its muzzle flash drawn over the view.
+- **Concepts:** Player sprites (`pspdef_t`: a weapon layer and a flash layer) running their own states, beside the body's; `weaponinfo`'s five states (up, down, ready, attack, flash); `A_WeaponReady`/`A_Lower`/`A_Raise`/`A_ReFire`/`A_CheckReload`/`A_GunFlash`/`A_Light0–2`; changing weapon through the ticcmd (`BT_CHANGE` and the weapon bits); `P_CheckAmmo`'s switch when you run dry; the weapon bob; the muzzle flash's `extralight`; `R_DrawPSprite` (a sprite at a fixed 1:1 scale, lit by the sector you stand in).
+- **You'll build:** `src/core/sim/pspr.ts` (`setPsprite`, `movePsprites`, `setupPsprites`, `bringUpWeapon`), `src/core/sim/weapons.ts` (the weapon actions; firing animates, spends ammo and flashes, but fires no bullets yet), the weapon states in `weaponinfo`, `BT_CHANGE` and the 1–7 keys, and `drawPlayerSprites` in the renderer.
+- **Tests:** Raise and lower timing; switching on `BT_CHANGE` (fist → chainsaw, shotgun → super shotgun); firing spends ammo, starts the flash and lights the view; holding fire refires; running dry switches weapon; the bob's offsets; where the weapon lands on a synthetic frame.
+- **Observable outcome:** 📸 The pistol sits at the bottom of the 3D view and bobs as you walk; 1–3 lower one weapon and raise the next; Ctrl fires with a muzzle flash and the ammo counts down; screenshots of the pistol and of its flash.
+- **Done when:** Weapons can be switched and fired (animation, ammo, flash, extralight) and are drawn on screen; earlier hashes still match with the weapon hidden.
+- **Original refs:** `p_pspr.c` (`P_SetPsprite`, `P_MovePsprites`, `P_SetupPsprites`, `P_BringUpWeapon`, `P_CheckAmmo`, `P_FireWeapon`, the `A_*` weapon actions), `p_user.c` (the weapon change in `P_PlayerThink`), `g_game.c` (`G_BuildTiccmd`'s weapon keys), `d_items.c` (`weaponinfo`), `r_things.c` (`R_DrawPSprite`, `R_DrawPlayerSprites`).
+- **Size:** M
+
+### Lesson 42b: Hitscan: aim, bullets, puffs & blood
+- **Goal:** Make the shots hit: the fist, pistol, shotguns and chaingun trace their bullets, puff walls, and bleed and hurt things.
+- **Concepts:** `P_AimLineAttack` (vertical autoaim: `PTR_AimTraverse` narrows a slope window through openings) and `P_BulletSlope`'s ±5.6° retries; `P_LineAttack` (the hitscan trace: `PTR_ShootTraverse` stops at walls, no puff on the sky, the puff set 4 units short of the wall); `P_SpawnPuff`/`P_SpawnBlood` with P_Random jitter; `P_GunShot` spread and damage via `P_Random`; `A_Punch` (`MELEERANGE`, berserk); damage to barrels and monsters.
+- **You'll build:** `src/core/sim/attack.ts` (`aimLineAttack`, `lineAttack`, `spawnPuff`, `spawnBlood`), and the bullets of `A_Punch`, `A_FirePistol`, `A_FireShotgun`, `A_FireShotgun2` and `A_FireCGun`.
+- **Tests:** Hitscan hits the expected thing or wall on a synthetic map; autoaim finds a thing above or below; no puff on a sky wall; deterministic spread with a fixed RNG index.
+- **Observable outcome:** 📸 Firing the pistol puffs walls and damages barrels and monsters; screenshot of a puff on a wall.
+- **Done when:** You can shoot walls (puffs) and barrels or monsters (they take damage; a player's death is Lesson 47).
+- **Original refs:** `p_map.c` (`P_AimLineAttack`, `PTR_AimTraverse`, `P_LineAttack`, `PTR_ShootTraverse`), `p_mobj.c` (`P_SpawnPuff`, `P_SpawnBlood`), `p_pspr.c` (`P_BulletSlope`, `P_GunShot`, `A_Punch`, `A_FirePistol`, `A_FireShotgun`, `A_FireShotgun2`, `A_FireCGun`).
 - **Size:** M
 
 ### Lesson 43: Player weapons II: projectiles, splash & melee

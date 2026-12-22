@@ -12,7 +12,7 @@
  * player as a mobj, moved by the thinker list), 36 (the states and
  * mobjinfo tables, the state machine), 37 (using lines; doors, the
  * shared plane mover and re-fitting things under it), 38a (lifts and
- * walk-over lines), 38b–40d and 41 (`pathTraverse`: lines and things along a trace) to 47.
+ * walk-over lines), 38b–40d, 41 (`pathTraverse`: lines and things along a trace), 42a (the weapon psprites) to 47.
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
@@ -28,6 +28,8 @@ export {
   NUMSTATES,
   S_NULL,
   S_PLAY,
+  S_PLAY_ATK1,
+  S_PLAY_ATK2,
   S_PLAY_RUN1,
   type State,
   stateNum,
@@ -89,6 +91,7 @@ export {
 export { FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMovement } from './mobjMove';
 export {
   calcHeight,
+  changeWeapon,
   INVERSECOLORMAP,
   MAXBOB,
   MAXHEALTH,
@@ -156,4 +159,22 @@ export { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector
 export { USERANGE, useLines, useSpecialLine } from './specials/use';
 export { BONUSADD, type DamageWorld, damageMobj, giveAmmo, giveArmor, giveBody, givePower, giveWeapon, killMobj, type PickupWorld, touchSpecialThing } from './interaction';
 export * from './items';
+export {
+  bringUpWeapon,
+  emptyPsprite,
+  LOWERSPEED,
+  movePsprites,
+  NUMPSPRITES,
+  ps_flash,
+  ps_weapon,
+  playerSpritesView,
+  type PspDef,
+  RAISESPEED,
+  setPsprite,
+  setupPsprites,
+  WEAPONBOTTOM,
+  WEAPONTOP,
+  type WeaponWorld,
+} from './pspr';
+export { BFGCELLS, checkAmmo, fireWeapon, type PspActionFn, STUBBED_WEAPON_ACTIONS, weaponActionFor, weaponActions } from './weapons';
 export { Thinker, ThinkerList } from './thinkers';

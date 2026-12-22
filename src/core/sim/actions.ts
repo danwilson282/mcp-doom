@@ -5,22 +5,18 @@
 // None of the behaviours exist yet, so every action is a stub that does
 // nothing: a monster's `A_Look` never sees you, so it stands idling in its
 // spawn states. The lessons that build each behaviour swap the stub for the
-// real thing. The weapon actions (`A_WeaponReady` … `A_GunFlash`) are run by
-// the player's weapon sprites with (player, psprite) in vanilla; Lesson 42
-// gives them that shape.
+// real thing. The weapon actions (`A_WeaponReady` … `A_FireBFG`) aren't
+// here: the player's psprites run them, with (player, psprite), from
+// their own registry (weapons.ts).
 import type { Mobj } from './Mobj';
 
 /** What a state runs when a mobj enters it: vanilla's `actionf_p1`. */
 export type ActionFn = (mo: Mobj) => void;
 
-/** Every action info.c names, still a stub, with the lesson that builds it. */
+/** Every mobj action info.c names, still a stub, with the lesson that builds it. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 42: weapon sprites and hitscan.
-  'A_Light0', 'A_WeaponReady', 'A_Lower', 'A_Raise', 'A_Punch', 'A_ReFire', 'A_FirePistol', 'A_Light1',
-  'A_FireShotgun', 'A_Light2', 'A_FireShotgun2', 'A_CheckReload', 'A_OpenShotgun2', 'A_LoadShotgun2',
-  'A_CloseShotgun2', 'A_FireCGun', 'A_GunFlash',
-  // Lesson 43: projectiles, splash and melee.
-  'A_FireMissile', 'A_Saw', 'A_FirePlasma', 'A_BFGsound', 'A_FireBFG', 'A_BFGSpray', 'A_Explode',
+  // Lesson 43: projectiles and splash.
+  'A_BFGSpray', 'A_Explode',
   // Lesson 45: monsters look, wake and chase.
   'A_Look', 'A_Chase', 'A_FaceTarget',
   // Lesson 46: monster attacks, pain and death.

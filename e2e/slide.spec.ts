@@ -74,7 +74,7 @@ test.describe('wall sliding on MAP01', () => {
   }
 
   async function openAtStart(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate((a) => window.__mcpDoom!.setPlayer(a.x, a.y, a.angle), START);

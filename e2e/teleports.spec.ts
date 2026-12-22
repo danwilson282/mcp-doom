@@ -74,7 +74,7 @@ test.describe('walking into MAP01’s teleporter', () => {
   }
 
   async function openAtSpot(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

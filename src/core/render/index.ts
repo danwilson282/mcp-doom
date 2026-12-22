@@ -157,6 +157,7 @@ export {
   SIL_TOP,
 } from './drawsegs';
 export { type MaskedFrame, MaskedPass, pointOnSegSide } from './masked';
+export { BASEYCENTER, drawPlayerSprites, type PlayerSprite, type PlayerSpritesFrame, type PlayerSpritesView } from './playerSprites';
 export {
   loadPnames,
   loadTextures,

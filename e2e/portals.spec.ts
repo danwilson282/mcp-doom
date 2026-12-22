@@ -75,7 +75,7 @@ test.describe('two-sided lines on MAP01: uppers, lowers and windows', () => {
 
   /** Opens the shell paused on the 3D view, standing at the spot. */
   async function goTo(page: Page, spot: Spot): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     if (spot.at) await page.evaluate((at) => window.__mcpDoom!.setPlayer(at.x, at.y, at.angle), spot.at);

@@ -58,7 +58,7 @@ test.describe('power-ups you can see, on MAP01', () => {
   }
 
   async function open(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d&map=MAP01');
+    await page.goto('/?paused=1&view=3d&weapon=0&map=MAP01');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
   }

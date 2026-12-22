@@ -37,8 +37,10 @@ import {
   wp_pistol,
   wp_plasma,
   wp_shotgun,
+  wp_nochange,
   wp_supershotgun,
 } from './items';
+import { S_NULL, states } from './info';
 
 describe('ammo, weapons and powers (doomdef.h, d_items.c, p_inter.c)', () => {
   it('numbers the ammo, weapons and powers in vanilla’s order', () => {
@@ -56,6 +58,27 @@ describe('ammo, weapons and powers (doomdef.h, d_items.c, p_inter.c)', () => {
 
   it('knows which ammo each weapon fires: none for the fist and chainsaw', () => {
     expect(weaponinfo.map((w) => w.ammo)).toEqual([am_noammo, am_clip, am_shell, am_clip, am_misl, am_cell, am_cell, am_noammo, am_shell]);
+  });
+
+  it('names each weapon’s five states, as d_items.c does: up, down, ready, attack and flash', () => {
+    const name = (n: number): string => states[n]!.name;
+    expect(weaponinfo.map((w) => [w.upstate, w.downstate, w.readystate, w.atkstate, w.flashstate].map(name))).toEqual([
+      ['S_PUNCHUP', 'S_PUNCHDOWN', 'S_PUNCH', 'S_PUNCH1', 'S_NULL'],
+      ['S_PISTOLUP', 'S_PISTOLDOWN', 'S_PISTOL', 'S_PISTOL1', 'S_PISTOLFLASH'],
+      ['S_SGUNUP', 'S_SGUNDOWN', 'S_SGUN', 'S_SGUN1', 'S_SGUNFLASH1'],
+      ['S_CHAINUP', 'S_CHAINDOWN', 'S_CHAIN', 'S_CHAIN1', 'S_CHAINFLASH1'],
+      ['S_MISSILEUP', 'S_MISSILEDOWN', 'S_MISSILE', 'S_MISSILE1', 'S_MISSILEFLASH1'],
+      ['S_PLASMAUP', 'S_PLASMADOWN', 'S_PLASMA', 'S_PLASMA1', 'S_PLASMAFLASH1'],
+      ['S_BFGUP', 'S_BFGDOWN', 'S_BFG', 'S_BFG1', 'S_BFGFLASH1'],
+      ['S_SAWUP', 'S_SAWDOWN', 'S_SAW', 'S_SAW1', 'S_NULL'],
+      ['S_DSGUNUP', 'S_DSGUNDOWN', 'S_DSGUN', 'S_DSGUN1', 'S_DSGUNFLASH1'],
+    ]);
+    // The fist and chainsaw have no flash.
+    expect(weaponinfo[wp_fist]!.flashstate).toBe(S_NULL);
+  });
+
+  it('has a tenth weapon number, "no change", for a pendingweapon with nothing pending', () => {
+    expect(wp_nochange).toBe(NUMWEAPONS);
   });
 
   it('times the power-ups in tics: invulnerability 30 s, invisibility and the suit 60 s, light amplification 120 s', () => {

@@ -111,6 +111,20 @@ export interface McpDoomDebugHook {
   trace(): TraceHit[] | null;
   /** Give player 1 power-up `power` (`pw_*`), as picking it up would, and redraw: our IDBEHOLD cheat. Ignored for an unknown number or with no level. */
   givePower(power: number): void;
+  /**
+   * Player 1's two psprites, weapon then flash: each one's state by name
+   * (null when off), tics left, and screen position (fixed), or null with
+   * no level (Lesson 42a).
+   */
+  psprites(): PspriteShown[] | null;
+}
+
+/** One psprite as the hook shows it. */
+export interface PspriteShown {
+  state: string | null;
+  tics: number;
+  sx: number;
+  sy: number;
 }
 
 /**

@@ -66,6 +66,9 @@ export interface OverlayState {
     powers: readonly number[];
     cards: readonly boolean[];
     message: string | null;
+    /** The weapon in hand, and the one waiting to replace it (`wp_nochange`, 9, for none), by `wp_*`. */
+    readyweapon?: number;
+    pendingweapon?: number;
   } | null;
 }
 
@@ -97,6 +100,11 @@ export function overlayText(s: OverlayState): string {
     const { ammo, maxammo, weaponowned, powers, cards, message } = s.kit;
     lines.push(`ammo      ${AMMO_NAMES.map((name, i) => `${name} ${ammo[i]}/${maxammo[i]}`).join('   ')}`);
     lines.push(`weapons   ${WEAPON_NAMES.filter((_, i) => weaponowned[i]).join(' ')}`);
+    const { readyweapon, pendingweapon } = s.kit;
+    if (readyweapon !== undefined) {
+      const next = pendingweapon !== undefined ? WEAPON_NAMES[pendingweapon] : undefined;
+      lines.push(`in hand   ${WEAPON_NAMES[readyweapon]}${next ? ` → ${next}` : ''}`);
+    }
     const keys = CARD_NAMES.filter((_, i) => cards[i]);
     lines.push(`keys      ${keys.length ? keys.join('   ') : 'none'}`);
     const running = POWER_NAMES.flatMap((name, i) => (powers[i] ? [`${name} ${powers[i]}`] : []));
