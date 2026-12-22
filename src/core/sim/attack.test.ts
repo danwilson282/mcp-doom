@@ -350,7 +350,7 @@ describe('radiusAttack: splash damage (P_RadiusAttack, PIT_RadiusAttack)', () =>
     expect(lamp.health).toBe(health);
   });
 
-  it('a thing that can’t see the blast isn’t hurt (REJECT, until Lesson 44’s full check)', () => {
+  it('a thing that can’t see the blast isn’t hurt (here REJECT rules it out; checkSight is the line of sight)', () => {
     // The spot is in the west room (sector 0), the baron in the east (sector 1).
     expect(damageAt(150, 64, 'MT_BRUISER', [[1, 0]])).toBe(0);
     expect(damageAt(150, 64, 'MT_BRUISER', [[0, 1]])).toBe(128 - (150 - 64 - 24));
