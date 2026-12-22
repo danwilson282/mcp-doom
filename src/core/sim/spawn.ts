@@ -16,6 +16,7 @@ import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } 
 import { type Player, VIEWHEIGHT } from './player';
 import { type Ceiling, MAXCEILINGS } from './specials/ceilings';
 import { crossSpecialLine } from './specials/crossing';
+import { MAXPLATS, type Plat } from './specials/plats';
 import { type Button, emptyButton, MAXBUTTONS } from './specials/switches';
 import { ThinkerList } from './thinkers';
 
@@ -69,6 +70,18 @@ export interface World {
    * can find the crushers with its tag to stop or restart them.
    */
   activeceilings: (Ceiling | null)[];
+  /**
+   * The running lifts (`activeplats`, MAXPLATS slots), so a line can find
+   * the lifts with its tag to stop or restart them.
+   */
+  activeplats: (Plat | null)[];
+  /**
+   * How tall the wall texture called `name` is (fixed): vanilla's
+   * `textureheight[]`, which the renderer's texture loading fills in and
+   * the raise-to-texture floor reads. The platform hands it in with the
+   * level (`Game#loadLevel`); without it, measuring is an error.
+   */
+  textureheight: (name: string) => number;
 }
 
 /**
@@ -93,6 +106,10 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     buttonlist: Array.from({ length: MAXBUTTONS }, emptyButton),
     leveltime: 0,
     activeceilings: Array<Ceiling | null>(MAXCEILINGS).fill(null),
+    activeplats: Array<Plat | null>(MAXPLATS).fill(null),
+    textureheight: (name) => {
+      throw new Error(`no wall textures loaded: can't measure ${JSON.stringify(name)}`);
+    },
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
   return world;

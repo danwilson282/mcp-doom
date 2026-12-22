@@ -1,14 +1,17 @@
 // Walking over a line: what a walk-over ("W") special does when something
 // crosses it. Our P_CrossSpecialLine (p_spec.c), the door, lift, floor,
-// stairs, ceiling and crusher rows so far. `tryMove` finds the crossings; `newWorld` points the level's
+// stairs, ceiling, crusher and lift rows so far. `tryMove` finds the crossings; `newWorld` points the level's
 // `crossSpecialLine` hook here.
 import type { Line } from '../../map/types';
 import type { LineSide } from '../map';
 import type { Mobj } from '../Mobj';
 import { type CeilingWorld, evCeilingCrushStop, evDoCeiling } from './ceilings';
 import { evDoDoor } from './doors';
-import { evBuildStairs, evDoFloor } from './floors';
-import { evDoPlat } from './plats';
+import { evBuildStairs, evDoFloor, type FloorWorld } from './floors';
+import { evDoPlat, evStopPlat, type PlatWorld } from './plats';
+
+/** What a line special needs from the world: what every mover needs, and the active ceilings and lifts. */
+export type SpecialWorld = CeilingWorld & PlatWorld & FloorWorld;
 
 /**
  * Projectiles that never trigger lines, by `mobjtype_t` name: the player's
@@ -53,6 +56,10 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * | 57, 74 | W1, WR | stop the tagged crushers (`evCeilingCrushStop`) |
  * | 40 | once (W1) | raise the ceiling to the highest around, and lower the floor (see the quirk) |
  * | 56, 94 | W1, WR | the crushing floor (`raiseFloorCrush`) |
+ * | 53, 87 | W1, WR | perpetual lifts (`perpetualRaise`), restarting stopped ones |
+ * | 54, 89 | W1, WR | stop the tagged lifts (`evStopPlat`) |
+ * | 22, 95 | W1, WR | raise to the next floor up, taking the line's front flat (`raiseToNearestAndChange`) |
+ * | 30, 96 | W1, WR | raise by the shortest lower texture (`raiseToTexture`) |
  *
  * A W1 line's special is cleared after it fires, whatever it did: unlike a
  * switch, it doesn't check whether a sector started. Either side works;
@@ -61,11 +68,10 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * VANILLA QUIRK: line 40 starts the ceiling first, which claims the sector
  * (`specialdata`), so the floor finds it busy and never moves.
  *
- * Not built yet: the other lift and the raise-to-texture lines (Lesson
- * 38d), teleports (Lesson 38e), lights and
+ * Not built yet: teleports (Lesson 38e), lights and
  * the door that closes for 30 seconds (16, 76: Lesson 39), exits (Lesson 48).
  */
-export function crossSpecialLine(world: CeilingWorld, line: Line, side: LineSide, thing: Mobj): void {
+export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide, thing: Mobj): void {
   // Triggers that other things can activate.
   if (!thing.player) {
     // Things that should NOT trigger specials...
@@ -180,6 +186,22 @@ export function crossSpecialLine(world: CeilingWorld, line: Line, side: LineSide
       evDoCeiling(world, line, 'silentCrushAndRaise');
       line.special = 0;
       break;
+    case 22:
+      evDoPlat(world, line, 'raiseToNearestAndChange');
+      line.special = 0;
+      break;
+    case 30:
+      evDoFloor(world, line, 'raiseToTexture');
+      line.special = 0;
+      break;
+    case 53:
+      evDoPlat(world, line, 'perpetualRaise');
+      line.special = 0;
+      break;
+    case 54:
+      evStopPlat(world, line);
+      line.special = 0;
+      break;
 
     // RETRIGGERS (WR): all from here till end.
     case 75:
@@ -247,6 +269,18 @@ export function crossSpecialLine(world: CeilingWorld, line: Line, side: LineSide
       break;
     case 94:
       evDoFloor(world, line, 'raiseFloorCrush');
+      break;
+    case 87:
+      evDoPlat(world, line, 'perpetualRaise');
+      break;
+    case 89:
+      evStopPlat(world, line);
+      break;
+    case 95:
+      evDoPlat(world, line, 'raiseToNearestAndChange');
+      break;
+    case 96:
+      evDoFloor(world, line, 'raiseToTexture');
       break;
   }
 }

@@ -25,6 +25,10 @@ describeIfWad('freedoom2.wad', 'wall textures (freedoom2.wad)', (wadPath) => {
     expect(textures.checkNumForName('-')).toBe(0);
   });
 
+  it('measures "-" as AASHITTY: 64 tall (what raise-to-texture sees on a side with no lower texture)', () => {
+    expect(textures.heightOf('-') / 0x10000).toBe(64);
+  });
+
   it('knows the dimensions and patch counts of well-known textures', () => {
     const dims = (name: string) => {
       const { width, height, patches } = byName(name);

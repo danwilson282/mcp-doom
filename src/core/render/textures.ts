@@ -1,6 +1,6 @@
 // Wall textures: recipes (TEXTURE1/TEXTURE2) that place patches (by their
 // number in PNAMES) on a blank canvas. Our r_data.c's texture half.
-import { FRACBITS } from '../math/fixed';
+import { FRACBITS, FRACUNIT } from '../math/fixed';
 import { BinaryReader } from '../wad/BinaryReader';
 import type { Wad } from '../wad/Wad';
 import { decodePatch, type Patch, type Post } from './patch';
@@ -149,6 +149,19 @@ export class Textures {
     // R_TextureNumForName's I_Error: "R_TextureNumForName: %s not found"
     if (num < 0) throw new Error(`textures: ${JSON.stringify(name)} not found`);
     return num;
+  }
+
+  /**
+   * How tall the texture called `name` is, in fixed point: vanilla's
+   * `textureheight[R_TextureNumForName(name)]` (r_data.c), which the
+   * playsim reads too (raise to texture, Lesson 38d). An unknown name is an
+   * error.
+   *
+   * VANILLA QUIRK: "-" is texture 0, so it measures as texture 0 (AASHITTY,
+   * 64 tall in the IWADs), not as nothing.
+   */
+  heightOf(name: string): number {
+    return this.textures[this.numForName(name)]!.height * FRACUNIT;
   }
 
   /**

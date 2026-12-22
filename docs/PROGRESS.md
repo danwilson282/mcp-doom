@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 38d
+**Current lesson:** 38e
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -51,7 +51,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 38a | Lifts & walk-over triggers | done | lesson/38a-lifts-walk-over-triggers | 2026-12-22 | skipped |
 | 38b | Moving floors & switch textures | done | lesson/38b-floors-switch-textures | 2026-12-22 | skipped |
 | 38c | Ceilings & crushers | done | lesson/38c-ceilings-crushers | 2026-12-22 | skipped |
-| 38d | The rest of the lifts & floors | todo | | | |
+| 38d | The rest of the lifts & floors | done | lesson/38d-rest-of-lifts-floors | 2026-12-22 | skipped |
 | 38e | Teleports | todo | | | |
 | 39 | Animated textures, damaging floors, secrets & light effects | todo | | | |
 | 40 | Items, pickups & player stats | todo | | | |
@@ -159,3 +159,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Curriculum: Lesson 38c split in two: 38c (ceilings & crushers: `ceiling_t`, crushing in `P_ChangeSector`, crusher stop/restart, the crushing floor) and 38d (the rest of the lifts & floors: `activeplats` and stasis, perpetual and raise-and-change lifts, raise to texture, donuts). Teleports move to 38e.
 - 2026-12-22 · Lesson 38c: ceilings & crushers. `sim/specials/ceilings.ts` (`Ceiling` = `ceiling_t`/`T_MoveCeiling`, 6 types; crushers slow to CEILSPEED/8 except the fast one; `evDoCeiling` (lowerAndCrush-doesn't-crush quirk); `activeceilings` (MAXCEILINGS 30, full = silently unfiled); `evCeilingCrushStop`/`activateInStasisCeiling` via direction 0 + `olddirection`). `changeSector(world, sector, crunch)` now gibs corpses, deletes MF_DROPPED, bites 10 every `leveltime & 3 == 0` with MT_BLOOD ((P_Random−P_Random)<<12). `movePlane(world, …)` passes crush to every re-fit (double-bite quirk); movers hold the world; `DoorWorld` + rng/leveltime; `CeilingWorld`. `World.leveltime` (Game getter) and `World.activeceilings`. New `sim/interaction.ts` stand-in: `damageMobj` (pain roll), `killMobj` (corpse, height>>2, (x)death state, tics−P_Random&3, zombie drops). `Mobj.health`; MF_JUSTHIT/DROPPED/CORPSE/SKULLFLY. `raiseFloorCrush`. Rows: use 41/43/49/55/65, cross 6/25/40/44/56/57/141 and 72/73/74/77/94. `findHighestCeilingSurrounding`. Real-WAD: MAP04 line 269 crusher on sector 82 (88 → 8 → 88, turns at tics 80 and 161).
 - 2026-12-22 · Lesson 38c: quiz skipped; take it later with /quiz 38c.
+- 2026-12-22 · Lesson 38d: the rest of the lifts & floors. `World.activeplats` (MAXPLATS 30; full = fatal `P_AddActivePlat: no more plats!`, every lift filed, `removeActivePlat` replaces `finish`); `Plat.tag`, `oldstatus`, status `inStasis`; `evStopPlat`/`activateInStasis` (stops any lift with the tag, quirk); `perpetualRaise` (lowest/highest around, PLATSPEED, `PLAT_E[P_Random() & 1]`); `raiseAndChange` (amount, 4th arg) and `raiseToNearestAndChange` (front sector's flat, PLATSPEED/2, wait 0 → stuck-forever-when-blocked quirk; nearest clears the special); `evDoPlat` line now `Pick<Line, 'tag' | 'frontsector'>`. `Textures#heightOf` (textureheight[]; "-" = texture 0, 64), injected as `World.textureheight` via `Game.loadLevel(level, textureheight?)` (default throws). `raiseToTexture` (both sides of two-sided lines; MAXINT wrap), `evDoDonut` (`donutRaise` takes s3's flat, special 0; precedence-bug and busy-ring quirks), `test/helpers/donutMap.ts`. `SpecialWorld`/`FloorWorld`/`PlatWorld`. Rows: use 9/14/15/20/66/67/68, cross 22/30/53/54 and 87/89/95/96.
+- 2026-12-22 · Lesson 38d: quiz skipped; take it later with /quiz 38d.

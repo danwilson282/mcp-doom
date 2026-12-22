@@ -2,10 +2,10 @@
 // neighbours, and stays there. Our p_floor.c (floormove_t, T_MoveFloor,
 // EV_DoFloor, EV_BuildStairs).
 //
-// Not built yet: raise to the shortest lower texture and donuts (Lesson
-// 38d); the floor sounds (Lesson 53).
+// Not built yet: the floor sounds (Lesson 53).
 import { type Line, ML_TWOSIDED, type Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
+import type { World } from '../spawn';
 import { Thinker } from '../thinkers';
 import type { DoorWorld } from './doors';
 import { movePlane } from './movePlane';
@@ -45,7 +45,15 @@ export type FloorType =
   /** Up 512 units. */
   | 'raiseFloor512'
   /** Down to the lowest floor around, taking that neighbour's flat and special on arrival. */
-  | 'lowerAndChange';
+  | 'lowerAndChange'
+  /** Up by the height of the shortest lower texture on its two-sided lines. */
+  | 'raiseToTexture';
+
+/** What a floor needs from the world: what any mover needs, and the wall texture heights. */
+export type FloorWorld = DoorWorld & Pick<World, 'textureheight'>;
+
+/** The biggest int (`MAXINT`): raise to texture's "no texture yet" size. */
+const MAXINT = 0x7fffffff;
 
 /**
  * A floor on its way to `floordestheight`: our `floormove_t` and its
@@ -69,7 +77,8 @@ export class FloorMove extends Thinker {
   constructor(
     private readonly world: DoorWorld,
     readonly sector: Sector,
-    readonly type: FloorType | 'stairs',
+    /** `stairs` is a step of a staircase; `donutRaise` a donut's ring. */
+    readonly type: FloorType | 'stairs' | 'donutRaise',
   ) {
     super();
     // VANILLA QUIRK: `lowerAndChange` sets `texture` but not `newspecial`
@@ -87,7 +96,10 @@ export class FloorMove extends Thinker {
     if (res !== 'pastdest') return;
 
     this.sector.specialdata = null;
-    if (this.direction === -1 && this.type === 'lowerAndChange') {
+    if (this.direction === 1 && this.type === 'donutRaise') {
+      this.sector.special = this.newspecial;
+      this.sector.floorpic = this.texture;
+    } else if (this.direction === -1 && this.type === 'lowerAndChange') {
       this.sector.special = this.newspecial;
       this.sector.floorpic = this.texture;
     }
@@ -100,7 +112,7 @@ export class FloorMove extends Thinker {
  * already moving. Returns true if it started at least one (what a switch
  * needs to know). Our `EV_DoFloor` (p_floor.c).
  */
-export function evDoFloor(world: DoorWorld, line: Pick<Line, 'tag' | 'frontsector'>, type: FloorType): boolean {
+export function evDoFloor(world: FloorWorld, line: Pick<Line, 'tag' | 'frontsector'>, type: FloorType): boolean {
   let rtn = false;
   for (const sec of sectorsWithTag(world.level.sectors, line.tag)) {
     if (sec.specialdata) continue;
@@ -188,6 +200,25 @@ export function evDoFloor(world: DoorWorld, line: Pick<Line, 'tag' | 'frontsecto
           }
         }
         break;
+
+      case 'raiseToTexture': {
+        // VANILLA QUIRK: a side with no lower texture ("-") is texture 0,
+        // so it counts with texture 0's height (64 in the IWADs). And with
+        // no two-sided lines at all, MAXINT is added and wraps: the floor
+        // heads for somewhere far below instead.
+        let minsize = MAXINT;
+        floor.direction = 1;
+        floor.speed = FLOORSPEED;
+        for (const check of sec.lines) {
+          if (!(check.flags & ML_TWOSIDED)) continue;
+          for (const sidenum of check.sidenum) {
+            const h = world.textureheight(world.level.sides[sidenum]!.bottomtexture);
+            if (h < minsize) minsize = h;
+          }
+        }
+        floor.floordestheight = (sec.floorheight + minsize) | 0;
+        break;
+      }
     }
   }
   return rtn;
@@ -266,6 +297,66 @@ export function evBuildStairs(world: DoorWorld, line: Pick<Line, 'tag'>, type: S
         break;
       }
     } while (ok);
+  }
+  return rtn;
+}
+
+/**
+ * Donuts: every sector tagged like `line` that isn't already moving is the
+ * hole (often a pillar). The ring around it rises and the hole sinks, both
+ * to the floor of the room around the ring; once there, the ring takes
+ * that room's flat, and its special is cleared. It's the classic "drain the
+ * slime moat" trick. Returns true if any tagged sector was free. Our
+ * `EV_DoDonut` (p_floor.c), switch line 9.
+ *
+ * Which sectors are which goes by line order. The ring is the sector
+ * behind the hole's first line; the outer room is behind the ring's first
+ * line that doesn't have the hole as its back sector.
+ *
+ * VANILLA QUIRK: vanilla's "is it two-sided?" test is
+ * `(!s2->lines[i]->flags & ML_TWOSIDED)`, which C reads as
+ * `(!flags) & 4`: always 0, so it never skips anything. A one-sided line
+ * there (or as the hole's first line) has no sector behind it, and vanilla
+ * reads whatever is at a null pointer. We stop there instead: no donut
+ * for that hole.
+ *
+ * VANILLA QUIRK: only the hole is checked for being busy. A ring that's
+ * already moving gets a second mover, which takes over its `specialdata`.
+ */
+export function evDoDonut(world: DoorWorld, line: Pick<Line, 'tag'>): boolean {
+  let rtn = false;
+  for (const s1 of sectorsWithTag(world.level.sectors, line.tag)) {
+    // ALREADY MOVING? IF SO, KEEP GOING... (vanilla's comment)
+    if (s1.specialdata) continue;
+    rtn = true;
+    const first = s1.lines[0];
+    const s2 = first ? getNextSector(first, s1) : null;
+    if (!s2) continue;
+
+    for (const check of s2.lines) {
+      if (check.backsector === s1) continue;
+      const s3 = check.backsector;
+      if (!s3) break;
+
+      // Spawn rising slime.
+      const ring = new FloorMove(world, s2, 'donutRaise');
+      world.thinkers.add(ring);
+      s2.specialdata = ring;
+      ring.direction = 1;
+      ring.speed = FLOORSPEED / 2;
+      ring.texture = s3.floorpic;
+      ring.newspecial = 0;
+      ring.floordestheight = s3.floorheight;
+
+      // Spawn lowering donut-hole.
+      const hole = new FloorMove(world, s1, 'lowerFloor');
+      world.thinkers.add(hole);
+      s1.specialdata = hole;
+      hole.direction = -1;
+      hole.speed = FLOORSPEED / 2;
+      hole.floordestheight = s3.floorheight;
+      break;
+    }
   }
   return rtn;
 }

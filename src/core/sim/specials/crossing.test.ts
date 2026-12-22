@@ -21,6 +21,7 @@ import { Plat } from './plats';
 /** The door map, things spawned: the player in the west room. */
 function world(spec: MapSpec = doorMap()): World {
   const w = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', spec))), 'MAP01'), sk_medium, new Random());
+  w.textureheight = () => toFixed(24); // every wall texture 24 tall, for raise to texture
   spawnMapThings(w);
   return w;
 }
@@ -73,6 +74,9 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     [141, 'ceiling silentCrushAndRaise', 0],
     [40, 'ceiling raiseToHighest', 0],
     [56, 'floor raiseFloorCrush', 0],
+    [22, 'lift raiseToNearestAndChange', 0],
+    [53, 'lift perpetualRaise', 0],
+    [30, 'floor raiseToTexture', 0],
     // WR: every time; the special stays.
     [75, 'door close', 75],
     [86, 'door open', 86],
@@ -95,6 +99,9 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     [73, 'ceiling crushAndRaise', 73],
     [77, 'ceiling fastCrushAndRaise', 77],
     [94, 'floor raiseFloorCrush', 94],
+    [87, 'lift perpetualRaise', 87],
+    [95, 'lift raiseToNearestAndChange', 95],
+    [96, 'floor raiseToTexture', 96],
   ] as const)('special %i starts a %s on the tagged sector; afterwards the special is %i', (special, what, after) => {
     const w = world();
     const line = trigger(w, special);
@@ -117,6 +124,24 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     crossSpecialLine(w, line, 0, w.players[0]!.mo);
     expect([...w.thinkers].filter((t) => t instanceof Plat)).toHaveLength(1);
     expect(line.special).toBe(0);
+  });
+});
+
+describe('crossSpecialLine: stopping lifts', () => {
+  it.each([
+    [54, 0],
+    [89, 89],
+  ] as const)('special %i stops the tagged lift; afterwards the special is %i', (special, after) => {
+    const w = world();
+    crossSpecialLine(w, trigger(w, 87), 0, w.players[0]!.mo);
+    const lift = w.level.sectors[DOOR_SECTOR.door]!.specialdata;
+    const status = lift instanceof Plat ? lift.status : null;
+    const line = trigger(w, special);
+    crossSpecialLine(w, line, 0, w.players[0]!.mo);
+    expect(lift).toMatchObject({ status: 'inStasis' });
+    expect(line.special).toBe(after);
+    crossSpecialLine(w, trigger(w, 87), 0, w.players[0]!.mo); // and the perpetual line again starts it
+    expect(lift).toMatchObject({ status });
   });
 });
 

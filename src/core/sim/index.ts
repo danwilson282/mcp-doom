@@ -122,9 +122,20 @@ export {
   VDOORWAIT,
   VerticalDoor,
 } from './specials/doors';
-export { crossSpecialLine } from './specials/crossing';
+export { crossSpecialLine, type SpecialWorld } from './specials/crossing';
 export { type MoveResult, movePlane, type Plane } from './specials/movePlane';
-export { evDoPlat, Plat, PLATSPEED, type PlatStatus, type PlatType, PLATWAIT } from './specials/plats';
+export {
+  activateInStasis,
+  evDoPlat,
+  evStopPlat,
+  MAXPLATS,
+  Plat,
+  PLATSPEED,
+  type PlatStatus,
+  type PlatType,
+  PLATWAIT,
+  type PlatWorld,
+} from './specials/plats';
 export { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
 export { USERANGE, useLines, useSpecialLine } from './specials/use';
 export { type DamageWorld, damageMobj, killMobj } from './interaction';
