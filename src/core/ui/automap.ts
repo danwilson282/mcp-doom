@@ -12,9 +12,11 @@ import { CLIPANGLE, pointInSubsector, renderBspNode } from '../render/bsp';
 import { BOTTOM, clipFline, drawFline, type FLine, LEFT, RIGHT, TOP } from '../render/drawLine';
 import { drawDebugText, GLYPH_HEIGHT, textWidth } from '../render/debugText';
 import type { Framebuffer } from '../render/Framebuffer';
-import type { Mobj } from '../sim/Mobj';
+import { Mobj } from '../sim/Mobj';
+import { MF_COUNTKILL } from '../sim/mobjFlags';
 import { type Divline, type Intercept, pathTraverse, PT_ADDLINES, PT_ADDTHINGS } from '../sim/pathTraverse';
 import { PLAYERRADIUS } from '../sim/player';
+import { checkSight } from '../sim/sight';
 
 /** What the automap reads from the player's body (`player.mo`): where they are and which way they face. */
 export type MapPlayer = Pick<Mobj, 'x' | 'y' | 'angle'>;
@@ -62,6 +64,12 @@ export const TRACE_LINE_COLOR = GREENS;
 export const TRACE_THING_COLOR = 256 - 4 * 16 + 8;
 /** How far the trace overlay looks ahead: 2048 map units, as far as a bullet goes (`MISSILERANGE`, Lesson 42). */
 export const TRACE_RANGE = 2048 * FRACUNIT;
+/**
+ * The sight overlay (S): a line from each monster to the player, green if
+ * it can see them, red if it can't. Shades the walls and the trace don't use.
+ */
+export const SIGHT_SEES_COLOR = GREENS + 3;
+export const SIGHT_BLIND_COLOR = REDS + 3;
 
 /** The line special for a walk-over teleporter, drawn in a darker red. */
 const TELEPORT_SPECIAL = 39;
@@ -110,6 +118,8 @@ export interface AutomapView {
   showVisitOrder: boolean;
   /** Debug view, not in vanilla: trace TRACE_RANGE ahead of the player and number what it crosses (T). */
   showTrace: boolean;
+  /** Debug view, not in vanilla: which monsters can see the player (S). */
+  showSight: boolean;
 }
 
 /** Map-space points and lines (`mpoint_t`, `mline_t`): 16.16 fixed. */
@@ -195,6 +205,7 @@ export function createAutomapView(level: Level, fw: number, fh: number): Automap
     showSubsector: false,
     showVisitOrder: false,
     showTrace: false,
+    showSight: false,
   };
 
   // AM_initVariables: size the window, centre it, then clamp it.
@@ -294,6 +305,29 @@ export function toggleVisitOrder(view: AutomapView): void {
 /** The T key: the trace overlay on or off. A debug view, not vanilla. */
 export function toggleTraceOverlay(view: AutomapView): void {
   view.showTrace = !view.showTrace;
+}
+
+/** The S key: the sight overlay on or off. A debug view, not vanilla. */
+export function toggleSightOverlay(view: AutomapView): void {
+  view.showSight = !view.showSight;
+}
+
+/**
+ * Every living monster in the level (a thing counted as a kill,
+ * MF_COUNTKILL, with health left), sector by sector, and whether it can
+ * see `player`: `checkSight(monster, player)`, the monster looking, as
+ * `A_Look` will ask it (Lesson 45). The sight overlay draws this; the
+ * debug hook reports it.
+ */
+export function sightLines(level: Level, player: Mobj): { monster: Mobj; sees: boolean }[] {
+  const lines: { monster: Mobj; sees: boolean }[] = [];
+  for (const sector of level.sectors) {
+    for (let mo = sector.thinglist; mo; mo = mo.snext) {
+      if (!(mo.flags & MF_COUNTKILL) || mo.health <= 0) continue;
+      lines.push({ monster: mo, sees: checkSight(level, mo, player) });
+    }
+  }
+  return lines;
 }
 
 /**
@@ -423,7 +457,7 @@ export function wallColor(line: Line, reveal: boolean, allmap = false): number |
  * that exist so far: clear, walls, the player, crosshair. The grid, things
  * and marks aren't built. The visit-order heatmap (O) and the
  * sector/subsector highlight (B) are our own debug views, drawn first so the
- * lines stay on top.
+ * lines stay on top; the trace (T) and sight (S) overlays are drawn over them.
  */
 export function drawAutomap(
   fb: Framebuffer,
@@ -446,6 +480,8 @@ export function drawAutomap(
   }
 
   if (view.showTrace && player) drawTrace(fb, level, view, player);
+  // The sight check needs a body (height, subsector), not just a position.
+  if (view.showSight && player instanceof Mobj) drawSight(fb, level, view, player);
 
   // AM_drawPlayers, single player. (Vanilla draws a different arrow, with
   // "IDDT" fletching, while cheating; we keep the plain one either way.)
@@ -565,6 +601,28 @@ function drawTrace(fb: Framebuffer, level: Level, view: AutomapView, player: Map
     fb.fillRect(lx, ly, textWidth(label) + 2, GLYPH_HEIGHT + 2, BACKGROUND);
     drawDebugText(fb, lx + 1, ly + 1, label, WHITE);
   });
+}
+
+/**
+ * Debug view: from every monster `sightLines` lists, a line to the player
+ * and a box the size of its body, in SIGHT_SEES_COLOR if it can see them
+ * and SIGHT_BLIND_COLOR if it can't.
+ */
+function drawSight(fb: Framebuffer, level: Level, view: AutomapView, player: Mobj): void {
+  const draw = (a: MPoint, b: MPoint, color: number): void => {
+    const fl = clipMline(view, a, b);
+    if (fl) drawFline(fb, fl, color);
+  };
+  for (const { monster, sees } of sightLines(level, player)) {
+    const color = sees ? SIGHT_SEES_COLOR : SIGHT_BLIND_COLOR;
+    const { x, y, radius: r } = monster;
+    const [left, right, bottom, top] = [(x - r) | 0, (x + r) | 0, (y - r) | 0, (y + r) | 0];
+    draw({ x: left, y: bottom }, { x: right, y: bottom }, color);
+    draw({ x: right, y: bottom }, { x: right, y: top }, color);
+    draw({ x: right, y: top }, { x: left, y: top }, color);
+    draw({ x: left, y: top }, { x: left, y: bottom }, color);
+    draw(monster, player, color);
+  }
 }
 
 /** The bounding box of a sector's lines, fixed. (Vanilla precomputes it in `P_GroupLines`.) */

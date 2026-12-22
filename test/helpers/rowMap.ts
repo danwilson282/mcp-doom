@@ -60,3 +60,58 @@ export function rowMap(
     blockmap: { originx: 0, originy: 0, columns, rows: 1, blocks: Array.from({ length: columns }, () => all) },
   };
 }
+
+/** `NF_SUBSECTOR`, spelled out so the fixture doesn't depend on the loader. */
+const LEAF = 0x8000;
+
+/**
+ * `spec` (a `rowMap` of `rooms` rooms) with a BSP tree, for code that walks
+ * one (sight). Each room is one subsector (room i = subsector i): its south
+ * wall, north wall, then its west side and east side (an end wall, or a
+ * boundary seen from this room). A boundary with no left side (made
+ * one-sided through `rowMap`'s `lines`) has no seg on its east side.
+ *
+ * One node per boundary, partitioning along it heading north, so east of
+ * it is its front: node i splits rooms 0…i from room i + 1, and the root
+ * (the last node, as a node builder writes it) splits off the last room.
+ * With one room there are no nodes. Seg angles and offsets are left at
+ * what sight doesn't read.
+ */
+export function rowBsp(spec: MapSpec, rooms: number): MapSpec {
+  const n = rooms;
+  const lines = spec.linedefs!;
+  const south = (i: number) => 2 * i;
+  const north = (i: number) => 2 * i + 1;
+  const segs: NonNullable<MapSpec['segs']>[number][] = [];
+  const subsectors: NonNullable<MapSpec['subsectors']>[number][] = [];
+  for (let i = 0; i < n; i++) {
+    const firstseg = segs.length;
+    segs.push({ v1: south(i + 1), v2: south(i), angle: -0x8000, linedef: 2 * i });
+    segs.push({ v1: north(i), v2: north(i + 1), angle: 0, linedef: 2 * i + 1 });
+    if (i === 0) segs.push({ v1: south(0), v2: north(0), angle: 0x4000, linedef: 2 * n });
+    else {
+      const b = rowBoundary(n, i - 1);
+      const left = lines[b]!.left ?? -1;
+      if (left !== -1) segs.push({ v1: south(i), v2: north(i), angle: 0x4000, linedef: b, side: 1 });
+    }
+    if (i === n - 1) segs.push({ v1: north(n), v2: south(n), angle: -0x4000, linedef: 2 * n + 1 });
+    else segs.push({ v1: north(i + 1), v2: south(i + 1), angle: -0x4000, linedef: rowBoundary(n, i) });
+    subsectors.push({ numsegs: segs.length - firstseg, firstseg });
+  }
+  const nodes: NonNullable<MapSpec['nodes']>[number][] = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const x = ROW_WIDTH * (i + 1);
+    nodes.push({
+      x,
+      y: 0,
+      dx: 0,
+      dy: 128,
+      bbox: [
+        [128, 0, x, x + ROW_WIDTH],
+        [128, 0, 0, x],
+      ],
+      children: [LEAF | (i + 1), i === 0 ? LEAF | 0 : i - 1],
+    });
+  }
+  return { ...spec, segs, subsectors, nodes };
+}

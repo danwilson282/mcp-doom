@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 44
+**Current lesson:** 45
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -66,7 +66,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 43a | Missiles: rockets & plasma that fly and explode | done | lesson/43a-missiles | 2026-12-22 | skipped |
 | 43b | Splash damage & barrels | done | lesson/43b-splash-damage-barrels | 2026-12-22 | skipped |
 | 43c | The chainsaw & gun-activated lines | done | lesson/43c-chainsaw-gun-lines | 2026-12-22 | skipped |
-| 44 | Line of sight | todo | | | |
+| 44 | Line of sight | done | lesson/44-line-of-sight | 2026-12-22 | skipped |
 | 45 | Monster AI I: look, wake & chase | todo | | | |
 | 46 | Monster AI II: attacks, pain, death & infighting | todo | | | |
 | 47 | Damage, player death & restart | todo | | | |
@@ -202,3 +202,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 43b: quiz skipped; take it later with `/quiz 43b`.
 - 2026-12-22 · Lesson 43c: the chainsaw & gun-activated lines. `sim/specials/shoot.ts`: `shootSpecialLine` (= `P_ShootSpecialLine`: 24 G1 `raiseFloor`, 46 GR `open`, 47 G1 `raiseToNearestAndChange`; monsters 46 only; VANILLA QUIRK: the switch flips whatever the mover did; no side check), `ShootWorld` = `UseWorld`. `attack.ts`: `lineAttack` calls it for every special line the trace reaches, before the stop check; `HitscanWorld` = `AttackWorld & ShootWorld`; `WeaponWorld` = leveltime + `HitscanWorld` (pspr.test builds a real `newWorld`). `weapons.ts`: `A_Saw` (2 × (P_Random % 10 + 1), spread << 18, `MELEERANGE + 1` so its puff sparks; the pull: > ANG90/20 off → snap to ANG90/21 short, else nudge ANG90/20 past: the wobble; `MF_JUSTATTACKED`; no kickback via 42b's rule); no weapon stubs left. `mobjFlags.ts` `MF_JUSTATTACKED` 0x40. CURRICULUM's saw wording corrected (it snaps or nudges, not "at most a step") and the outcome now names MAP08. New e2e `gunline.spec.ts` (freedoom2 MAP08 line 707, the face of door sector 157; from (−728, −1184) facing east, one pistol shot on tic 24: ceiling 21 → 49 on tic 38 → 80); screenshots `43c-gun-door-shut.png`, `43c-gun-door-opening.png`. MAP14's line 50 was rejected: a shut sector stands in front of it.
 - 2026-12-22 · Lesson 43c: quiz skipped; take it later with /quiz 43c.
+- 2026-12-22 · Lesson 44: line of sight. `sim/sight.ts` replaces 43b's stand-in: `divlineSide` (= `P_DivlineSide`: 0/1/2, whole-unit cross product; VANILLA QUIRK: horizontal lines test `x == node->y` for "on", so a due-east trace at y = 64 misses lines with ends at x = 64), `SightTrace` (p_sight.c's globals; slopes are heights at the far end of the trace), `crossSubsector` (`validcount` once per line; both-ways straddle test; one-sided → false; same floor and ceiling → skip; `openbottom >= opentop` → false; floor/ceiling clip only if that height differs; `topslope <= bottomslope` → false), `crossBSPNode` (looker's side first, on = front; target on same side → done), `checkSight(level, t1, t2)` (REJECT before `validcount++`; eyes at z + height − height/4; root `nodes.length − 1`, no nodes → subsector 0; things never block). `interceptVector` reused as `P_InterceptVector2`. `test/helpers/rowMap.ts`: `rowBsp` (a BSP for a corridor of rooms). Automap debug view S: `sightLines` (living MF_COUNTKILL things, sector order, monster looking), `drawSight`, `SIGHT_SEES_COLOR`/`SIGHT_BLIND_COLOR`; hook `setSightOverlay`/`sight()`; `e2e/sight.spec.ts` (MAP01 at (1040, −352): 6 of 18 see).
+- 2026-12-22 · Lesson 44: quiz skipped; take it later with `/quiz 44`.

@@ -109,6 +109,10 @@ export interface McpDoomDebugHook {
   setTraceOverlay(on: boolean): void;
   /** What a trace 2048 units straight ahead of the player crosses, nearest first (what the T overlay numbers), or null with no level. */
   trace(): TraceHit[] | null;
+  /** Turn the automap's sight overlay on or off, and redraw (like S on the automap). */
+  setSightOverlay(on: boolean): void;
+  /** Every living monster and whether it can see the player (what the S overlay colours), or null with no level (Lesson 44). */
+  sight(): SightShown[] | null;
   /** Give player 1 power-up `power` (`pw_*`), as picking it up would, and redraw: our IDBEHOLD cheat. Ignored for an unknown number or with no level. */
   givePower(power: number): void;
   /**
@@ -141,6 +145,14 @@ export interface PspriteShown {
 export type TraceHit =
   | { kind: 'line'; line: number; frac: number }
   | { kind: 'thing'; type: number; x: number; y: number; frac: number };
+
+/** One monster in the sight overlay (Lesson 44): its type (`mobjtype_t`), where it stands in map units, and whether it sees the player. */
+export interface SightShown {
+  type: number;
+  x: number;
+  y: number;
+  sees: boolean;
+}
 
 /** What `Game.loadLevel` spawned (Lesson 35a). */
 export interface WorldSummary {

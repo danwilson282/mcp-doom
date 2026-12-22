@@ -9,6 +9,7 @@ import { Framebuffer } from '../render/Framebuffer';
 import { FixedDiv, FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { ANG90, ANG180 } from '../math/angle';
 import { finecosine } from '../math/tables';
+import { MF_COUNTKILL } from '../sim/mobjFlags';
 import { PLAYERRADIUS } from '../sim/player';
 import { Wad } from '../wad/Wad';
 import {
@@ -31,8 +32,12 @@ import {
   PLAYER_ARROW,
   rotate,
   SECTOR_HIGHLIGHT,
+  SIGHT_BLIND_COLOR,
+  SIGHT_SEES_COLOR,
+  sightLines,
   SUBSECTOR_HIGHLIGHT,
   toggleFollow,
+  toggleSightOverlay,
   toggleSubsectorHighlight,
   toggleTraceOverlay,
   toggleVisitOrder,
@@ -579,5 +584,60 @@ describe('the trace overlay (T, a debug view; not in vanilla)', () => {
     expect(count(off, TRACE_THING_COLOR)).toBe(0);
     expect(count(on, TRACE_THING_COLOR)).toBeGreaterThan(5);
     expect(count(on, WHITE)).toBeGreaterThan(count(off, WHITE) + 100); // the trace, and the numbers 1 2 3
+  });
+});
+
+describe('the sight overlay (S, a debug view; not in vanilla)', () => {
+  /** The two-room fixture where REJECT says the east room (1) can never see the west room (0). */
+  function blindEast() {
+    return loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, reject: [[1, 0]] }))), 'MAP01');
+  }
+  /** A player-sized body counted as a monster (MF_COUNTKILL), so the overlay picks it out. */
+  const monsterAt = (level: ReturnType<typeof blindEast>, x: number, y: number) => thingAt(level, x, y, { flags: MF_COUNTKILL });
+
+  it('sightLines: every living monster, sector by sector, and whether it sees the player (checkSight, monster looking)', () => {
+    const level = blindEast();
+    const me = thingAt(level, 60, 64);
+    const east = monsterAt(level, 200, 64);
+    const west = monsterAt(level, 32, 100);
+    const dead = monsterAt(level, 32, 32);
+    dead.health = 0;
+    thingAt(level, 96, 96); // not a monster
+    expect(sightLines(level, me)).toEqual([
+      { monster: west, sees: true },
+      { monster: east, sees: false },
+    ]);
+  });
+
+  it('is off by default, and S toggles it', () => {
+    const view = createAutomapView(twoRoomLevel(), W, H);
+    expect(view.showSight).toBe(false);
+    toggleSightOverlay(view);
+    expect(view.showSight).toBe(true);
+  });
+
+  it('draws a line from each monster to the player: green if it sees them, red if not', () => {
+    const draw = (on: boolean, blind: boolean): Framebuffer => {
+      const level = blindEast();
+      const me = thingAt(level, 60, 64);
+      monsterAt(level, blind ? 200 : 32, blind ? 64 : 100);
+      const view = createAutomapView(level, W, H);
+      zoomOutFull(view);
+      if (on) toggleSightOverlay(view);
+      const fb = new Framebuffer(W, H);
+      drawAutomap(fb, level, view, me);
+      return fb;
+    };
+    const count = (fb: Framebuffer, c: number): number => fb.pixels.filter((p) => p === c).length;
+    expect(count(draw(false, false), SIGHT_SEES_COLOR) + count(draw(false, true), SIGHT_BLIND_COLOR)).toBe(0);
+    const sees = draw(true, false);
+    expect(count(sees, SIGHT_SEES_COLOR)).toBeGreaterThan(20);
+    expect(count(sees, SIGHT_BLIND_COLOR)).toBe(0);
+    const blind = draw(true, true);
+    expect(count(blind, SIGHT_BLIND_COLOR)).toBeGreaterThan(50);
+    expect(count(blind, SIGHT_SEES_COLOR)).toBe(0);
+    // Not the walls' colours, so the overlay can't be mistaken for (or hidden by) them.
+    expect([SIGHT_SEES_COLOR, SIGHT_BLIND_COLOR]).not.toContain(WALLCOLORS);
+    expect([SIGHT_SEES_COLOR, SIGHT_BLIND_COLOR]).not.toContain(TRACE_LINE_COLOR);
   });
 });
