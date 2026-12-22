@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 38c
+**Current lesson:** 38d
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -50,8 +50,9 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 37 | Using lines & doors | done | lesson/37-using-lines-doors | 2026-12-22 | skipped |
 | 38a | Lifts & walk-over triggers | done | lesson/38a-lifts-walk-over-triggers | 2026-12-22 | skipped |
 | 38b | Moving floors & switch textures | done | lesson/38b-floors-switch-textures | 2026-12-22 | skipped |
-| 38c | Ceilings, crushers & the rest of the lifts | todo | | | |
-| 38d | Teleports | todo | | | |
+| 38c | Ceilings & crushers | done | lesson/38c-ceilings-crushers | 2026-12-22 | skipped |
+| 38d | The rest of the lifts & floors | todo | | | |
+| 38e | Teleports | todo | | | |
 | 39 | Animated textures, damaging floors, secrets & light effects | todo | | | |
 | 40 | Items, pickups & player stats | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
@@ -155,3 +156,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Curriculum: Lesson 38b split three ways: 38b (moving floors & switch textures), 38c (ceilings, crushers & the rest of the lifts: activeplats, raise-and-change, crushing floors, raise-to-texture, donuts) and 38d (teleports).
 - 2026-12-22 · Lesson 38b: moving floors & switch textures. `sim/specials/floors.ts` (`FloorMove` = `floormove_t`/`T_MoveFloor`: no wait or reverse, a blocked floor retries; `evDoFloor` with 10 types (no crush, raiseToTexture or donut: Lesson 38c); `evBuildStairs` build8/turbo16 with the tag-search-resume, busy-step and uninitialised-crush quirks; `FLOORSPEED`). `sectorUtils.ts`: `findHighestFloorSurrounding` (−500 start), `findNextHighestFloor` (`MAX_ADJOINING_SECTORS` 20, counts lines), `findSectorFromLineTag` (`sectorsWithTag` loops over it). `sim/specials/switches.ts` (`SWITCH_LIST` = alphSwitchList, matched by name, all games kept; `changeSwitchTexture` replaces Lesson 37's stub; `startButton`, `MAXBUTTONS` 16, `BUTTONTIME` 35; `updateButtons` = P_UpdateSpecials' button loop, run by `Game.tick` after the thinkers). `World.buttonlist`; `use.ts` `UseWorld` (playerThink takes it). Floor and stairs rows in `useSpecialLine`/`crossSpecialLine`. New fixture `test/helpers/rowMap.ts` (rooms in a row, no BSP). New `e2e/switches.spec.ts` (MAP01 line 839 from (216, −576) facing south; `38b-switch-{before,after}.png`); MAP01 line 506 lowers sector 34 −32 → −64 in 33 tics.
 - 2026-12-22 · Lesson 38b: quiz skipped; take it later with `/quiz 38b`.
+- 2026-12-22 · Curriculum: Lesson 38c split in two: 38c (ceilings & crushers: `ceiling_t`, crushing in `P_ChangeSector`, crusher stop/restart, the crushing floor) and 38d (the rest of the lifts & floors: `activeplats` and stasis, perpetual and raise-and-change lifts, raise to texture, donuts). Teleports move to 38e.
+- 2026-12-22 · Lesson 38c: ceilings & crushers. `sim/specials/ceilings.ts` (`Ceiling` = `ceiling_t`/`T_MoveCeiling`, 6 types; crushers slow to CEILSPEED/8 except the fast one; `evDoCeiling` (lowerAndCrush-doesn't-crush quirk); `activeceilings` (MAXCEILINGS 30, full = silently unfiled); `evCeilingCrushStop`/`activateInStasisCeiling` via direction 0 + `olddirection`). `changeSector(world, sector, crunch)` now gibs corpses, deletes MF_DROPPED, bites 10 every `leveltime & 3 == 0` with MT_BLOOD ((P_Random−P_Random)<<12). `movePlane(world, …)` passes crush to every re-fit (double-bite quirk); movers hold the world; `DoorWorld` + rng/leveltime; `CeilingWorld`. `World.leveltime` (Game getter) and `World.activeceilings`. New `sim/interaction.ts` stand-in: `damageMobj` (pain roll), `killMobj` (corpse, height>>2, (x)death state, tics−P_Random&3, zombie drops). `Mobj.health`; MF_JUSTHIT/DROPPED/CORPSE/SKULLFLY. `raiseFloorCrush`. Rows: use 41/43/49/55/65, cross 6/25/40/44/56/57/141 and 72/73/74/77/94. `findHighestCeilingSurrounding`. Real-WAD: MAP04 line 269 crusher on sector 82 (88 → 8 → 88, turns at tics 80 and 161).
+- 2026-12-22 · Lesson 38c: quiz skipped; take it later with /quiz 38c.

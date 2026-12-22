@@ -33,8 +33,11 @@ export type DoorType =
   | 'blazeOpen'
   | 'blazeClose';
 
-/** What a door needs from the world: the level it moves, and the thinker list it joins. */
-export type DoorWorld = Pick<World, 'level' | 'thinkers'>;
+/**
+ * What a door (or any mover) needs from the world: the level it moves, the
+ * thinker list it joins, and what crushing needs (the clock and the dice).
+ */
+export type DoorWorld = Pick<World, 'level' | 'thinkers' | 'rng' | 'leveltime'>;
 
 /**
  * A door at work on one sector's ceiling: our `vldoor_t` and its thinker
@@ -54,7 +57,7 @@ export class VerticalDoor extends Thinker {
   topcountdown = 0;
 
   constructor(
-    private readonly level: DoorWorld['level'],
+    private readonly world: DoorWorld,
     readonly sector: Sector,
     public type: DoorType,
   ) {
@@ -73,7 +76,7 @@ export class VerticalDoor extends Thinker {
         break;
 
       case -1: {
-        const res = movePlane(this.level, this.sector, this.speed, this.sector.floorheight, false, 'ceiling', -1);
+        const res = movePlane(this.world, this.sector, this.speed, this.sector.floorheight, false, 'ceiling', -1);
         if (res === 'pastdest') {
           // Closed.
           if (this.type === 'blazeRaise' || this.type === 'blazeClose' || this.type === 'normal' || this.type === 'close') {
@@ -87,7 +90,7 @@ export class VerticalDoor extends Thinker {
       }
 
       case 1: {
-        const res = movePlane(this.level, this.sector, this.speed, this.topheight, false, 'ceiling', 1);
+        const res = movePlane(this.world, this.sector, this.speed, this.topheight, false, 'ceiling', 1);
         if (res === 'pastdest') {
           if (this.type === 'blazeRaise' || this.type === 'normal') {
             // Wait at the top.
@@ -112,7 +115,7 @@ export class VerticalDoor extends Thinker {
 
 /** Makes a door on `sector` and starts it: the `Z_Malloc` + `P_AddThinker` + `specialdata` lines both EV functions share. */
 function newDoor(world: DoorWorld, sector: Sector, type: DoorType): VerticalDoor {
-  const door = new VerticalDoor(world.level, sector, type);
+  const door = new VerticalDoor(world, sector, type);
   world.thinkers.add(door);
   sector.specialdata = door;
   return door;

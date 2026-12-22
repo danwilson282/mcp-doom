@@ -1,11 +1,12 @@
 // Walking over a line: what a walk-over ("W") special does when something
-// crosses it. Our P_CrossSpecialLine (p_spec.c), the door, lift, floor and
-// stairs rows so far. `tryMove` finds the crossings; `newWorld` points the level's
+// crosses it. Our P_CrossSpecialLine (p_spec.c), the door, lift, floor,
+// stairs, ceiling and crusher rows so far. `tryMove` finds the crossings; `newWorld` points the level's
 // `crossSpecialLine` hook here.
 import type { Line } from '../../map/types';
 import type { LineSide } from '../map';
 import type { Mobj } from '../Mobj';
-import { type DoorWorld, evDoDoor } from './doors';
+import { type CeilingWorld, evCeilingCrushStop, evDoCeiling } from './ceilings';
+import { evDoDoor } from './doors';
 import { evBuildStairs, evDoFloor } from './floors';
 import { evDoPlat } from './plats';
 
@@ -32,7 +33,7 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * `side` (0 front, 1 back): does what the special says. Our
  * `P_CrossSpecialLine` (p_spec.c).
  *
- * Built so far, the door, lift, floor and stairs specials:
+ * Built so far, the door, lift, floor, stairs, ceiling and crusher specials:
  *
  * | special | kind | does |
  * |---|---|---|
@@ -47,16 +48,24 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * | 83, 82, 98, 84 | repeatable (WR) | the lowering floors |
  * | 91, 128, 129, 92, 93 | repeatable (WR) | the raising floors |
  * | 8, 100 | once (W1) | stairs (`evBuildStairs`): 8 high, slow; 16 high, fast |
+ * | 44, 25, 6, 141 | once (W1) | tagged ceilings (`evDoCeiling`): lower to 8 above the floor, crush and raise, fast, silent |
+ * | 72, 73, 77 | repeatable (WR) | lower to 8 above the floor, crush and raise, fast |
+ * | 57, 74 | W1, WR | stop the tagged crushers (`evCeilingCrushStop`) |
+ * | 40 | once (W1) | raise the ceiling to the highest around, and lower the floor (see the quirk) |
+ * | 56, 94 | W1, WR | the crushing floor (`raiseFloorCrush`) |
  *
  * A W1 line's special is cleared after it fires, whatever it did: unlike a
  * switch, it doesn't check whether a sector started. Either side works;
- * only the teleports (Lesson 38d) read `side`: they work from the front only.
+ * only the teleports (Lesson 38e) read `side`: they work from the front only.
  *
- * Not built yet: the ceiling, crusher, other lift, crushing floor and
- * raise-to-texture lines (Lesson 38c), teleports (Lesson 38d), lights and
+ * VANILLA QUIRK: line 40 starts the ceiling first, which claims the sector
+ * (`specialdata`), so the floor finds it busy and never moves.
+ *
+ * Not built yet: the other lift and the raise-to-texture lines (Lesson
+ * 38d), teleports (Lesson 38e), lights and
  * the door that closes for 30 seconds (16, 76: Lesson 39), exits (Lesson 48).
  */
-export function crossSpecialLine(world: DoorWorld, line: Line, side: LineSide, thing: Mobj): void {
+export function crossSpecialLine(world: CeilingWorld, line: Line, side: LineSide, thing: Mobj): void {
   // Triggers that other things can activate.
   if (!thing.player) {
     // Things that should NOT trigger specials...
@@ -142,6 +151,35 @@ export function crossSpecialLine(world: DoorWorld, line: Line, side: LineSide, t
       evDoFloor(world, line, 'raiseFloorTurbo');
       line.special = 0;
       break;
+    case 6:
+      evDoCeiling(world, line, 'fastCrushAndRaise');
+      line.special = 0;
+      break;
+    case 25:
+      evDoCeiling(world, line, 'crushAndRaise');
+      line.special = 0;
+      break;
+    case 40:
+      evDoCeiling(world, line, 'raiseToHighest');
+      evDoFloor(world, line, 'lowerFloorToLowest');
+      line.special = 0;
+      break;
+    case 44:
+      evDoCeiling(world, line, 'lowerAndCrush');
+      line.special = 0;
+      break;
+    case 56:
+      evDoFloor(world, line, 'raiseFloorCrush');
+      line.special = 0;
+      break;
+    case 57:
+      evCeilingCrushStop(world, line);
+      line.special = 0;
+      break;
+    case 141:
+      evDoCeiling(world, line, 'silentCrushAndRaise');
+      line.special = 0;
+      break;
 
     // RETRIGGERS (WR): all from here till end.
     case 75:
@@ -194,6 +232,21 @@ export function crossSpecialLine(world: DoorWorld, line: Line, side: LineSide, t
       break;
     case 129:
       evDoFloor(world, line, 'raiseFloorTurbo');
+      break;
+    case 72:
+      evDoCeiling(world, line, 'lowerAndCrush');
+      break;
+    case 73:
+      evDoCeiling(world, line, 'crushAndRaise');
+      break;
+    case 74:
+      evCeilingCrushStop(world, line);
+      break;
+    case 77:
+      evDoCeiling(world, line, 'fastCrushAndRaise');
+      break;
+    case 94:
+      evDoFloor(world, line, 'raiseFloorCrush');
       break;
   }
 }

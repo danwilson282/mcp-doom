@@ -15,6 +15,8 @@ export const MF_NOSECTOR = 0x8;
 export const MF_NOBLOCKMAP = 0x10;
 /** A deaf monster: it waits until it sees you, ignoring noise. Set from the map thing's MTF_AMBUSH. */
 export const MF_AMBUSH = 0x20;
+/** Just hurt: a monster hit this tic fights back at once (Lesson 46). Set by `damageMobj` when it flinches. */
+export const MF_JUSTHIT = 0x80;
 /** Spawns hanging from the ceiling instead of standing on the floor. */
 export const MF_SPAWNCEILING = 0x100;
 /** Gravity doesn't pull it down (hanging things, flying monsters). */
@@ -29,13 +31,19 @@ export const MF_NOCLIP = 0x1000;
 export const MF_FLOAT = 0x4000;
 /** A projectile: explodes on whatever it hits instead of being blocked (Lesson 43). */
 export const MF_MISSILE = 0x10000;
+/** Dropped by a dying monster (a zombieman's clip), not placed by the map: a crusher deletes it. */
+export const MF_DROPPED = 0x20000;
 /** Drawn as a shimmering smudge: the spectre. */
 export const MF_SHADOW = 0x40000;
 /** Bullets raise sparks, not blood (the lost soul). */
 export const MF_NOBLOOD = 0x80000;
+/** A dead body: falls off ledges, slides, isn't shootable any more. */
+export const MF_CORPSE = 0x100000;
 /** Counts towards the level's kill percentage. */
 export const MF_COUNTKILL = 0x400000;
 /** Counts towards the level's item percentage. */
 export const MF_COUNTITEM = 0x800000;
+/** A charging lost soul (Lesson 46): a hit stops it dead. */
+export const MF_SKULLFLY = 0x1000000;
 /** Not spawned in deathmatch (keys). */
 export const MF_NOTDMATCH = 0x2000000;

@@ -2,8 +2,8 @@
 // neighbours, and stays there. Our p_floor.c (floormove_t, T_MoveFloor,
 // EV_DoFloor, EV_BuildStairs).
 //
-// Not built yet (Lesson 38c): the crushing floor, raise to the shortest
-// lower texture, donuts; and the floor sounds (Lesson 53).
+// Not built yet: raise to the shortest lower texture and donuts (Lesson
+// 38d); the floor sounds (Lesson 53).
 import { type Line, ML_TWOSIDED, type Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import { Thinker } from '../thinkers';
@@ -32,6 +32,8 @@ export type FloorType =
   | 'turboLower'
   /** Up to the lowest ceiling around (never past its own). */
   | 'raiseFloor'
+  /** `raiseFloor`, but stopping 8 short, and crushing what's on it. */
+  | 'raiseFloorCrush'
   /** Up to the next floor up. */
   | 'raiseFloorToNearest'
   /** `raiseFloorToNearest`, 4 times as fast. */
@@ -58,14 +60,14 @@ export class FloorMove extends Thinker {
   floordestheight = 0;
   /** Map units a tic (fixed). */
   speed = FLOORSPEED;
-  /** Keeps squeezing things in its way (Lesson 38c's crushing floor). */
+  /** Keeps squeezing things in its way, and hurts them: the crushing floor. */
   crush = false;
   /** `lowerAndChange`: the flat and sector special the floor takes on arrival. */
   texture: string;
   newspecial: number;
 
   constructor(
-    private readonly level: DoorWorld['level'],
+    private readonly world: DoorWorld,
     readonly sector: Sector,
     readonly type: FloorType | 'stairs',
   ) {
@@ -79,7 +81,7 @@ export class FloorMove extends Thinker {
 
   /** One tic: `T_MoveFloor`. */
   override think(): void {
-    const res = movePlane(this.level, this.sector, this.speed, this.floordestheight, this.crush, 'floor', this.direction);
+    const res = movePlane(this.world, this.sector, this.speed, this.floordestheight, this.crush, 'floor', this.direction);
     // A floor that's blocked (`crushed`) just tries again next tic: no
     // reversing, unlike a door or a lift.
     if (res !== 'pastdest') return;
@@ -103,7 +105,7 @@ export function evDoFloor(world: DoorWorld, line: Pick<Line, 'tag' | 'frontsecto
   for (const sec of sectorsWithTag(world.level.sectors, line.tag)) {
     if (sec.specialdata) continue;
     rtn = true;
-    const floor = new FloorMove(world.level, sec, type);
+    const floor = new FloorMove(world, sec, type);
     world.thinkers.add(floor);
     sec.specialdata = floor;
 
@@ -127,10 +129,14 @@ export function evDoFloor(world: DoorWorld, line: Pick<Line, 'tag' | 'frontsecto
         if (floor.floordestheight !== sec.floorheight) floor.floordestheight += 8 * FRACUNIT;
         break;
 
+      case 'raiseFloorCrush':
       case 'raiseFloor':
+        if (type === 'raiseFloorCrush') floor.crush = true;
         floor.direction = 1;
         floor.speed = FLOORSPEED;
         floor.floordestheight = Math.min(findLowestCeilingSurrounding(sec), sec.ceilingheight);
+        // Leave 8 units of room: the crushing floor never quite meets the ceiling.
+        if (type === 'raiseFloorCrush') floor.floordestheight = (floor.floordestheight - 8 * FRACUNIT) | 0;
         break;
 
       case 'raiseFloorTurbo':
@@ -224,7 +230,7 @@ export function evBuildStairs(world: DoorWorld, line: Pick<Line, 'tag'>, type: S
   const speed = type === 'build8' ? FLOORSPEED / 4 : FLOORSPEED * 4;
   const stairsize = (type === 'build8' ? 8 : 16) * FRACUNIT;
   const startStep = (sec: Sector, height: number): void => {
-    const floor = new FloorMove(world.level, sec, 'stairs');
+    const floor = new FloorMove(world, sec, 'stairs');
     world.thinkers.add(floor);
     sec.specialdata = floor;
     floor.direction = 1;

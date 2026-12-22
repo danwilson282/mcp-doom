@@ -1,6 +1,6 @@
 // A map object: anything that stands in the level and can be drawn, moved,
 // shot or picked up. Our `mobj_t` (p_mobj.h): the parts built so far. Its
-// health, target and the rest arrive with the lessons that use them.
+// target, reaction time and the rest arrive with the lessons that use them.
 import type { Level } from '../map/Level';
 import type { MapThing, Subsector } from '../map/types';
 import { type MobjInfo, states } from './info';
@@ -40,6 +40,8 @@ export class Mobj extends Thinker {
   height: number;
   /** `MF_*` bits. */
   flags: number;
+  /** Hit points: starts at the type's `spawnhealth`; 0 or less is dead. */
+  health: number;
 
   /** Momentum, per tic. */
   momx = 0;
@@ -97,6 +99,7 @@ export class Mobj extends Thinker {
     this.radius = info.radius;
     this.height = info.height;
     this.flags = info.flags;
+    this.health = info.spawnhealth;
   }
 
   /** One tic: `P_MobjThinker`, which moves it by its momentum and steps it through its states. */

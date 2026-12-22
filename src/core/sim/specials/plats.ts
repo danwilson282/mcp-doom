@@ -1,7 +1,7 @@
 // Lifts: a sector whose floor sinks to the floor next to it, waits and
 // rises back. Our p_plats.c (plat_t, T_PlatRaise, EV_DoPlat).
 //
-// Not built yet (Lesson 38c): the lifts that raise and change their floor
+// Not built yet (Lesson 38d): the lifts that raise and change their floor
 // texture, perpetual lifts and stopping them (`activeplats`, stasis), and
 // the lift sounds (Lesson 53).
 import type { Line, Sector } from '../../map/types';
@@ -23,7 +23,7 @@ export type PlatType =
   /** `downWaitUpStay`, twice as fast. */
   | 'blazeDWUS';
 
-/** Where a lift is in its run (`plat_e`). Vanilla's fourth, `in_stasis`, comes with stopping lifts (Lesson 38c). */
+/** Where a lift is in its run (`plat_e`). Vanilla's fourth, `in_stasis`, comes with stopping lifts (Lesson 38d). */
 export type PlatStatus = 'up' | 'down' | 'waiting';
 
 /**
@@ -47,7 +47,7 @@ export class Plat extends Thinker {
   crush = false;
 
   constructor(
-    private readonly level: DoorWorld['level'],
+    private readonly world: DoorWorld,
     readonly sector: Sector,
     readonly type: PlatType,
   ) {
@@ -58,7 +58,7 @@ export class Plat extends Thinker {
   override think(): void {
     switch (this.status) {
       case 'up': {
-        const res = movePlane(this.level, this.sector, this.speed, this.high, this.crush, 'floor', 1);
+        const res = movePlane(this.world, this.sector, this.speed, this.high, this.crush, 'floor', 1);
         if (res === 'crushed' && !this.crush) {
           // Something doesn't fit under the ceiling: back down, and wait there again.
           this.count = this.wait;
@@ -73,7 +73,7 @@ export class Plat extends Thinker {
       }
 
       case 'down': {
-        const res = movePlane(this.level, this.sector, this.speed, this.low, false, 'floor', -1);
+        const res = movePlane(this.world, this.sector, this.speed, this.low, false, 'floor', -1);
         if (res === 'pastdest') {
           this.count = this.wait;
           this.status = 'waiting';
@@ -101,14 +101,14 @@ export class Plat extends Thinker {
  * Starts a lift of `type` on every sector tagged like `line` that isn't
  * already moving: what a switch or a walk-over line does. Returns true if
  * it started at least one. Our `EV_DoPlat` (p_plats.c); its `amount`
- * argument only matters for the raise-by-amount lifts (Lesson 38c).
+ * argument only matters for the raise-by-amount lifts (Lesson 38d).
  */
 export function evDoPlat(world: DoorWorld, line: Pick<Line, 'tag'>, type: PlatType): boolean {
   let rtn = false;
   for (const sec of sectorsWithTag(world.level.sectors, line.tag)) {
     if (sec.specialdata) continue;
     rtn = true;
-    const plat = new Plat(world.level, sec, type);
+    const plat = new Plat(world, sec, type);
     world.thinkers.add(plat);
     sec.specialdata = plat;
 

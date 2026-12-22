@@ -1,6 +1,6 @@
 // Pressing use: reaching out to the line in front of you and doing what its
 // special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
-// P_UseSpecialLine (p_switch.c), the door, lift, floor and stairs specials so far.
+// P_UseSpecialLine (p_switch.c), the door, lift, floor, stairs and ceiling specials so far.
 import type { Line } from '../../map/types';
 import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
@@ -11,13 +11,14 @@ import { lineOpening, pointOnLineSide, type LineSide } from '../map';
 import type { Mobj } from '../Mobj';
 import type { Player } from '../player';
 import type { World } from '../spawn';
-import { type DoorWorld, evDoDoor, evVerticalDoor } from './doors';
+import { type CeilingWorld, evDoCeiling } from './ceilings';
+import { evDoDoor, evVerticalDoor } from './doors';
 import { evBuildStairs, evDoFloor } from './floors';
 import { evDoPlat } from './plats';
 import { changeSwitchTexture } from './switches';
 
-/** What using a line needs from the world: what doors and lifts need, and the button list. */
-export type UseWorld = DoorWorld & Pick<World, 'buttonlist'>;
+/** What using a line needs from the world: what the movers need, and the button list. */
+export type UseWorld = CeilingWorld & Pick<World, 'buttonlist'>;
 
 /** How far a player can reach to use a line (p_local.h): 64 map units. */
 export const USERANGE = 64 * FRACUNIT;
@@ -68,7 +69,7 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * monster), true otherwise, even if the special did nothing. Our
  * `P_UseSpecialLine` (p_switch.c).
  *
- * Built so far, the door, lift, floor and stairs specials:
+ * Built so far, the door, lift, floor, stairs and ceiling specials:
  *
  * | special | kind | does |
  * |---|---|---|
@@ -84,12 +85,15 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * | 45, 60, 70 | switch, repeatable (SR) | the lowering floors |
  * | 64, 69, 132 | switch, repeatable (SR) | the raising floors (no 512) |
  * | 7, 127 | switch, once (S1) | stairs (`evBuildStairs`): 8 high, slow; 16 high, fast |
+ * | 41, 49 | switch, once (S1) | tagged ceilings (`evDoCeiling`): lower to the floor; crush and raise |
+ * | 43 | switch, repeatable (SR) | lower the ceiling to the floor |
+ * | 55, 65 | S1, SR | the crushing floor (`raiseFloorCrush`) |
  *
  * A switch that worked flips its texture (`changeSwitchTexture`); one that
  * started nothing (its sectors were all busy) stays as it is, special and all.
  *
- * Every other special does nothing yet: ceilings, crushers, the other
- * lifts, crushing floors and donuts (Lesson 38c), lights (Lesson 39),
+ * Every other special does nothing yet: the other lifts and donuts
+ * (Lesson 38d), lights (Lesson 39),
  * key-locked switches (Lesson 40), exits (Lesson 48).
  */
 export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: LineSide): boolean {
@@ -170,6 +174,15 @@ export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: L
     case 140:
       if (evDoFloor(world, line, 'raiseFloor512')) changeSwitchTexture(world, line, false);
       break;
+    case 41:
+      if (evDoCeiling(world, line, 'lowerToFloor')) changeSwitchTexture(world, line, false);
+      break;
+    case 49:
+      if (evDoCeiling(world, line, 'crushAndRaise')) changeSwitchTexture(world, line, false);
+      break;
+    case 55:
+      if (evDoFloor(world, line, 'raiseFloorCrush')) changeSwitchTexture(world, line, false);
+      break;
 
     // Buttons: switches that can be used again (SR).
     case 42:
@@ -213,6 +226,12 @@ export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: L
       break;
     case 132:
       if (evDoFloor(world, line, 'raiseFloorTurbo')) changeSwitchTexture(world, line, true);
+      break;
+    case 43:
+      if (evDoCeiling(world, line, 'lowerToFloor')) changeSwitchTexture(world, line, true);
+      break;
+    case 65:
+      if (evDoFloor(world, line, 'raiseFloorCrush')) changeSwitchTexture(world, line, true);
       break;
   }
   return true;

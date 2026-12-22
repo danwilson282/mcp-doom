@@ -37,6 +37,8 @@ export {
 export {
   boxOnLineSide,
   changeSector,
+  CRUSH_DAMAGE,
+  type CrushWorld,
   checkPosition,
   type LineOpening,
   lineOpening,
@@ -102,6 +104,16 @@ export {
   type World,
 } from './spawn';
 export {
+  activateInStasisCeiling,
+  Ceiling,
+  CEILSPEED,
+  type CeilingType,
+  type CeilingWorld,
+  evCeilingCrushStop,
+  evDoCeiling,
+  MAXCEILINGS,
+} from './specials/ceilings';
+export {
   type DoorType,
   type DoorWorld,
   evDoDoor,
@@ -115,4 +127,5 @@ export { type MoveResult, movePlane, type Plane } from './specials/movePlane';
 export { evDoPlat, Plat, PLATSPEED, type PlatStatus, type PlatType, PLATWAIT } from './specials/plats';
 export { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
 export { USERANGE, useLines, useSpecialLine } from './specials/use';
+export { type DamageWorld, damageMobj, killMobj } from './interaction';
 export { Thinker, ThinkerList } from './thinkers';

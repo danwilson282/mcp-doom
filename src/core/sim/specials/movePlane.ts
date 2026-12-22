@@ -1,7 +1,7 @@
 // Moving a floor or a ceiling one tic's worth. Our T_MovePlane (p_floor.c),
-// shared by doors and lifts now, and by floors (Lesson 38b) and crushers (38c).
+// shared by doors, lifts, floors and ceilings.
 import type { Sector } from '../../map/types';
-import { changeSector, type Moving } from '../map';
+import { changeSector, type CrushWorld } from '../map';
 
 /** What a tic of movement did (`result_e`). */
 export type MoveResult =
@@ -31,10 +31,15 @@ export type Plane = 'floor' | 'ceiling';
  * The last step snaps to `dest` and says `pastdest`. If that step doesn't
  * fit, it's undone, and it still says `pastdest`.
  *
- * Not built yet: `crush` reaching `changeSector` to hurt the thing (Lesson 38c).
+ * Every re-fit is told `crush`, so a crusher hurts what it squeezes
+ * (`changeSector`), even on a step it then undoes.
+ *
+ * VANILLA QUIRK: a crusher's blocked last step re-fits twice in the same
+ * tic (once moved, once put back), so on a biting tic it hurts twice:
+ * 20 damage and two sprays of blood.
  */
 export function movePlane(
-  level: Moving,
+  world: CrushWorld,
   sector: Sector,
   speed: number,
   dest: number,
@@ -47,7 +52,7 @@ export function movePlane(
   const next = direction === 1 ? (lastpos + speed) | 0 : (lastpos - speed) | 0;
   const putBack = (): void => {
     sector[key] = lastpos;
-    changeSector(level, sector);
+    changeSector(world, sector, crush);
   };
 
   if (direction === 1 ? next > dest : next < dest) {
@@ -55,12 +60,12 @@ export function movePlane(
     // VANILLA QUIRK: the comment `//return crushed;` in each case: a blocked
     // last step is undone, but the mover is told it arrived. A door then
     // ends its run (and its thinker) a step short of closed.
-    if (changeSector(level, sector)) putBack();
+    if (changeSector(world, sector, crush)) putBack();
     return 'pastdest';
   }
 
   sector[key] = next;
-  if (!changeSector(level, sector)) return 'ok';
+  if (!changeSector(world, sector, crush)) return 'ok';
   if (plane === 'ceiling' && direction === 1) return 'ok'; // vanilla: "UNUSED"
   const squeezing = plane === 'ceiling' || direction === 1;
   if (!(crush && squeezing)) putBack();
