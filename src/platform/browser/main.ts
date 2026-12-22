@@ -506,6 +506,7 @@ function draw(ticsRun: number): void {
     frameRate: meter.frameRate,
     paused: loop.isPaused(),
     cmd: game.cmd,
+    secrets: game.world && game.player ? { found: game.player.secretcount, total: game.world.totalsecret } : null,
   });
 }
 
@@ -635,7 +636,14 @@ installDebugHook({
   setPlanes,
   world: () =>
     game.world
-      ? { skill: game.skill, thinkers: game.world.thinkers.size, totalkills: game.world.totalkills, totalitems: game.world.totalitems }
+      ? {
+          skill: game.skill,
+          thinkers: game.world.thinkers.size,
+          totalkills: game.world.totalkills,
+          totalitems: game.world.totalitems,
+          totalsecret: game.world.totalsecret,
+          secretcount: game.player?.secretcount ?? 0,
+        }
       : null,
   setSkill,
   setMobjOverlay,

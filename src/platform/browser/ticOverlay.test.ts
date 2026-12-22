@@ -61,6 +61,18 @@ describe('overlayText', () => {
     );
   });
 
+  it('counts the secrets found, once a level is running', () => {
+    const text = overlayText({
+      gametic: 70,
+      ticRate: 35,
+      frameRate: 60,
+      paused: false,
+      cmd: { forwardmove: 0, sidemove: 0, angleturn: 0, buttons: 0 },
+      secrets: { found: 1, total: 3 },
+    });
+    expect(text.split('\n').at(-1)).toBe('secrets   1/3');
+  });
+
   it('says paused instead of a rate', () => {
     const text = overlayText({
       gametic: 70,

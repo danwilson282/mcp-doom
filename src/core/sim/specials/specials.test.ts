@@ -12,6 +12,7 @@ import { newPicTranslation } from '../../render/translation';
 import { Wad } from '../../wad/Wad';
 import { newWorld } from '../spawn';
 import { rowMap } from '../../../../test/helpers/rowMap';
+import { VerticalDoor } from './doors';
 import { FASTDARK, FireFlicker, Glow, LightFlash, SLOWDARK, Strobe } from './lights';
 import { spawnSpecials, updateSpecials } from './specials';
 import type { Anim } from './animations';
@@ -73,6 +74,48 @@ describe('spawnSpecials: the sector lights', () => {
     spawnSpecials(world);
     const specials = SPECIALS.map((_, k) => world.level.sectors[2 * k + 1]!.special);
     expect(specials).toEqual([0, 0, 0, 4, 0, 9, 0, 0, 0]);
+  });
+});
+
+describe('spawnSpecials: secrets and timed doors', () => {
+  /** Two secrets (9), an open door that closes in 30 s (10), a shut one that opens in 5 min (14), and slime (5). */
+  function sectorWorld() {
+    const level = loadLevel(
+      Wad.fromBuffer(
+        buildWad(
+          mapLumps(
+            'MAP01',
+            rowMap([
+              { floor: 0, ceiling: 128, special: 9 },
+              { floor: 0, ceiling: 128, special: 10 },
+              { floor: 0, ceiling: 0, special: 14 },
+              { floor: 0, ceiling: 128, special: 9 },
+              { floor: 0, ceiling: 128, special: 5 },
+            ]),
+          ),
+        ),
+      ),
+      'MAP01',
+    );
+    return newWorld(level, sk_medium, new Random());
+  }
+
+  it('counts the secrets (totalsecret) and leaves their specials for the player to find', () => {
+    const world = sectorWorld();
+    expect(world.totalsecret).toBe(0);
+    spawnSpecials(world);
+    expect(world.totalsecret).toBe(2);
+    expect(world.level.sectors.map((s) => s.special)).toEqual([9, 0, 0, 9, 5]);
+  });
+
+  it('starts the timed doors on 10 and 14, and clears their specials', () => {
+    const world = sectorWorld();
+    spawnSpecials(world);
+    const doors = [...world.thinkers].filter((t): t is VerticalDoor => t instanceof VerticalDoor);
+    expect(doors.map((d) => [world.level.sectors.indexOf(d.sector), d.type, d.direction, d.topcountdown])).toEqual([
+      [1, 'normal', 0, 1050],
+      [2, 'raiseIn5Mins', 2, 10500],
+    ]);
   });
 });
 

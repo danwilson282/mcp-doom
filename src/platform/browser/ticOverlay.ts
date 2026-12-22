@@ -1,6 +1,7 @@
 // The tic overlay: a debug readout of the main loop, drawn as HTML over the
 // canvas (the engine's own font arrives with the HUD in Lesson 49). It shows
-// the sim clock, how fast it really runs, and the cmd the keys produce.
+// the sim clock, how fast it really runs, the cmd the keys produce, and the
+// secrets found so far (the status bar's own tally is Lesson 52's).
 import type { TicCmd } from '../../core/game';
 
 /**
@@ -50,6 +51,8 @@ export interface OverlayState {
   frameRate: number | null;
   paused: boolean;
   cmd: TicCmd;
+  /** Player 1's secrets found, of the level's total: left out with no level. */
+  secrets?: { found: number; total: number } | null;
 }
 
 export function overlayText(s: OverlayState): string {
@@ -57,9 +60,11 @@ export function overlayText(s: OverlayState): string {
     ? 'paused'
     : `${s.ticRate === null ? '…' : s.ticRate.toFixed(1)}   fps ${s.frameRate === null ? '…' : Math.round(s.frameRate)}`;
   const { forwardmove, sidemove, angleturn, buttons } = s.cmd;
-  return [
+  const lines = [
     `gametic   ${s.gametic}`,
     `tics/s    ${rate}`,
     `cmd  fwd ${forwardmove} side ${sidemove} turn ${angleturn} btn ${buttons}`,
-  ].join('\n');
+  ];
+  if (s.secrets) lines.push(`secrets   ${s.secrets.found}/${s.secrets.total}`);
+  return lines.join('\n');
 }

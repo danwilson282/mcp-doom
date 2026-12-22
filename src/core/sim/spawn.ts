@@ -50,6 +50,8 @@ export interface World {
   /** Monsters and items to find: the end-of-level tally's 100% (Lesson 52). */
   totalkills: number;
   totalitems: number;
+  /** Secret sectors to find (special 9), counted by `spawnSpecials`: the tally's secrets 100%. */
+  totalsecret: number;
   /** Each player's start (THINGS types 1–4), or null if the map has none. */
   playerstarts: (MapThing | null)[];
   /** Deathmatch starts (type 11), up to MAX_DEATHMATCH_STARTS. */
@@ -111,6 +113,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     deathmatch,
     totalkills: 0,
     totalitems: 0,
+    totalsecret: 0,
     playerstarts: [null, null, null, null],
     deathmatchstarts: [],
     playeringame: [true, false, false, false],
@@ -182,7 +185,7 @@ export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   const mo = spawnMobj(world, mthing.x << FRACBITS, mthing.y << FRACBITS, ONFLOORZ, mobjinfo[MT_PLAYER]!);
   // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`, as for every map thing.
   mo.angle = Math.imul(ANG45, Math.trunc(mthing.angle / 45)) >>> 0;
-  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0, usedown: false };
+  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0, usedown: false, secretcount: 0 };
   mo.player = player;
   world.players[n] = player;
   return player;
