@@ -23,6 +23,7 @@ import { setThingPosition, unsetThingPosition } from '../sim/map';
 import { newWorld, spawnMobj } from '../sim/spawn';
 import { initSprites, type SpriteThing } from './sprites';
 import { setupFrame } from './view';
+import { newPicTranslation, type PicTranslation } from './translation';
 
 /** A w × h patch spec in one colour: one post per column. */
 const solidPatch = (width: number, height: number, color: number) => ({
@@ -378,6 +379,62 @@ describe('Renderer with textures: every wall column drawn from its texture', () 
     const fb = new Framebuffer();
     new Renderer().renderFrame(walled, setupFrame({ x: toFixed(64), y: toFixed(64), angle: ANG90 }, toFixed(41)), fb);
     expect(fb.getPixel(160, 84)).toBe(colorOf(0, 5));
+  });
+
+  describe('through the translation tables: a picture draws as whatever it is translated to', () => {
+    const FLAT_LUMPS = [
+      { name: 'F_START' },
+      { name: 'FLOOR4_8', data: new Uint8Array(FLATSIZE).map((_, i) => 1 + (i % 64)) },
+      { name: 'CEIL3_5', data: new Uint8Array(FLATSIZE).fill(201) },
+      { name: 'OTHER', data: new Uint8Array(FLATSIZE).map((_, i) => 100 + (i >> 6)) },
+      { name: 'F_END' },
+    ];
+    /** The textured rooms with a see-through ROWS middle on the window, seen from the west room. */
+    const WINDOWED = {
+      ...TEXTURED_MAP,
+      sidedefs: TEXTURED_MAP.sidedefs.map((s, i) => (i === 7 ? { ...s, mid: 'ROWS' } : s)),
+    };
+    /** From the west room facing east: the window's middle, the step, both floors and the ceiling. */
+    function draw(map: typeof TEXTURED_MAP, translate?: (tr: PicTranslation) => void) {
+      const wad = Wad.fromBuffer(buildWad([...mapLumps('MAP01', map), ...TEXTURE_LUMPS, ...FLAT_LUMPS]));
+      const textures = loadTextures(wad);
+      const flats = loadFlats(wad);
+      const renderer = new Renderer(undefined, textures, null, flats);
+      if (translate) {
+        renderer.translation = newPicTranslation(textures.textures.length, flats.numflats);
+        translate(renderer.translation);
+      }
+      const fb = new Framebuffer();
+      const stats = renderer.renderFrame(loadLevel(wad, 'MAP01'), setupFrame({ x: toFixed(32), y: toFixed(64), angle: 0 }, toFixed(41)), fb);
+      return { pixels: fb.pixels, stats, textures, flats };
+    }
+
+    it('walls, lowers and see-through middles: ROWS translated to COLS draws as if the map said COLS', () => {
+      const asCols = (s: (typeof WINDOWED.sidedefs)[number]) =>
+        Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v === 'ROWS' ? 'COLS' : v])) as typeof s;
+      const named = draw({ ...WINDOWED, sidedefs: WINDOWED.sidedefs.map(asCols) });
+      const plain = draw(WINDOWED);
+      const translated = draw(WINDOWED, (tr) => {
+        tr.texturetranslation[plain.textures.checkNumForName('ROWS')] = plain.textures.checkNumForName('COLS');
+      });
+      expect(plain.stats.maskedsegs).toBe(1);
+      expect(plain.pixels).not.toEqual(named.pixels);
+      expect(translated.pixels).toEqual(named.pixels);
+    });
+
+    it('flats: FLOOR4_8 translated to OTHER draws as if the sectors said OTHER', () => {
+      const named = draw({ ...WINDOWED, sectors: WINDOWED.sectors.map((s) => ({ ...s, floorpic: 'OTHER' })) });
+      const plain = draw(WINDOWED);
+      const translated = draw(WINDOWED, (tr) => {
+        tr.flattranslation[plain.flats.checkNumForName('FLOOR4_8')] = plain.flats.checkNumForName('OTHER');
+      });
+      expect(plain.pixels).not.toEqual(named.pixels);
+      expect(translated.pixels).toEqual(named.pixels);
+    });
+
+    it('an identity table changes nothing', () => {
+      expect(draw(WINDOWED, () => {}).pixels).toEqual(draw(WINDOWED).pixels);
+    });
   });
 });
 

@@ -76,7 +76,7 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * (`specialdata`), so the floor finds it busy and never moves.
  *
  * Not built yet: lights and
- * the door that closes for 30 seconds (16, 76: Lesson 39), exits (Lesson 48).
+ * the door that closes for 30 seconds (16, 76: Lesson 39c), exits (Lesson 48).
  */
 export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide, thing: Mobj): void {
   // Triggers that other things can activate.

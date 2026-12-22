@@ -12,6 +12,7 @@ import { finesine, finetangent, SLOPERANGE, tantoangle } from '../math/tables';
 import { beginDrawSeg, type DrawSegs, finishDrawSeg } from './drawsegs';
 import type { SegPlanes } from './planes';
 import { SKYFLATNAME } from './sky';
+import { type PicTranslation, translateTexture } from './translation';
 import type { ViewSetup, ViewTables } from './view';
 
 /**
@@ -268,7 +269,9 @@ export interface WallSeg {
  * wall and, for a two-sided seg, of its upper and lower pieces, where its
  * textures go, and (given `planes`) the floor and ceiling rows it leaves
  * open. Given `drawsegs`, leaves a drawseg there for the masked pass
- * (sprite clipping and see-through middle textures). Returns the setup.
+ * (sprite clipping and see-through middle textures). Each piece draws
+ * the texture `translation` (animated walls) says its own is now; none
+ * draws every texture as itself. Returns the setup.
  */
 export function storeWallRange(
   tables: Pick<ViewTables, 'projection' | 'xtoviewangle' | 'centeryfrac'>,
@@ -282,6 +285,7 @@ export function storeWallRange(
   drawColumn: DrawWallColumn,
   planes?: SegPlanes,
   drawsegs?: DrawSegs,
+  translation: PicTranslation | null = null,
 ): WallRange {
   const dist = segDistance(view, seg, rwAngle1);
 
@@ -312,6 +316,11 @@ export function storeWallRange(
   // Vanilla turns names into numbers when the level loads, and quits on an
   // unknown one (R_TextureNumForName). We draw it as "no texture".
   const texnum = (name: string) => Math.max(0, textures.checkNumForName(name));
+  // Each piece draws its texture's translation (animated walls, Lesson
+  // 39a). VANILLA QUIRK: the middle and upper are pegged by the height of
+  // the side's own texture, not the one drawn; the runs' pictures are all
+  // one height, so it never shows.
+  const drawn = (tex: number) => translateTexture(translation, tex);
 
   // Pegging: which height each piece's texture is pinned to, as the texture
   // row at eye level. A texture whose top row is at height h above the eye
@@ -324,12 +333,13 @@ export function storeWallRange(
 
   if (!back) {
     // One-sided: one piece, floor to ceiling.
-    midtexture = texnum(seg.sidedef.midtexture);
+    const sidemid = texnum(seg.sidedef.midtexture);
+    midtexture = drawn(sidemid);
     // It hangs from the ceiling, or with "lower unpegged" stands on the
     // floor (door tracks: they stay put as the door beside them moves).
     midtexturemid =
       flags & ML_DONTPEGBOTTOM
-        ? (front.floorheight + textures.textureHeight(midtexture) - view.viewz) | 0
+        ? (front.floorheight + textures.textureHeight(sidemid) - view.viewz) | 0
         : worldtop;
     midtexturemid = (midtexturemid + rowoffset) | 0;
     markceiling = markfloor = true;
@@ -356,17 +366,18 @@ export function storeWallRange(
     // texture for it; without one the piece isn't drawn and you see
     // through to whatever is behind (the "missing texture" effect).
     if (worldhigh < worldtop) {
-      toptexture = texnum(seg.sidedef.toptexture);
+      const sidetop = texnum(seg.sidedef.toptexture);
+      toptexture = drawn(sidetop);
       // An upper hangs *up* from the opening: its bottom row sits on the
       // back ceiling, so a rising door carries its texture with it. "Upper
       // unpegged" hangs it from our ceiling instead.
       toptexturemid =
         flags & ML_DONTPEGTOP
           ? worldtop
-          : (back.ceilingheight + textures.textureHeight(toptexture) - view.viewz) | 0;
+          : (back.ceilingheight + textures.textureHeight(sidetop) - view.viewz) | 0;
     }
     if (worldlow > worldbottom) {
-      bottomtexture = texnum(seg.sidedef.bottomtexture);
+      bottomtexture = drawn(texnum(seg.sidedef.bottomtexture));
       // A lower starts at the back floor (each step's riser from row 0).
       // "Lower unpegged" aligns it as if it were the bottom of one wall
       // hanging from our ceiling, so it lines up with the walls around it.

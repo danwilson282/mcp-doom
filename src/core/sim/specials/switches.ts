@@ -146,8 +146,8 @@ function startButton(world: SwitchWorld, line: Line, where: ButtonWhere, texture
 /**
  * One tic of the lit buttons: each counts down, and at 0 puts its texture
  * back and frees its slot. The "DO BUTTONS" loop of `P_UpdateSpecials`
- * (p_spec.c), which `P_Ticker` runs after the thinkers. (Lesson 39 adds
- * the rest of `P_UpdateSpecials`: animated textures and scrolling walls.)
+ * (p_spec.c), which `P_Ticker` runs after the thinkers, as the last part
+ * of `updateSpecials` (specials.ts).
  */
 export function updateButtons(world: SwitchWorld): void {
   for (const button of world.buttonlist) {

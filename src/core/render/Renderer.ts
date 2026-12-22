@@ -13,7 +13,9 @@
 // are projected as the walk reaches their sectors (Lesson 30), and drawn
 // last, far to near, each clipped to the walls in front of it, with the
 // see-through middle textures of two-sided lines drawn in among them
-// (Lesson 31).
+// (Lesson 31). Every wall texture and flat is drawn as whatever the
+// translation tables say it is this tic: animated walls and floors (Lesson
+// 39a).
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
@@ -32,6 +34,7 @@ import { addSprites, sectorThings, type SpriteFrameContext, type Sprites, VisSpr
 import { addLine, classifyLine } from './segs';
 import { initViewTables, type ViewSetup, type ViewTables } from './view';
 import type { Textures } from './textures';
+import type { PicTranslation } from './translation';
 import { ColumnClips, storeWallRange, UNTEXTURED } from './walls';
 
 /**
@@ -137,6 +140,14 @@ export class Renderer {
    * `skytexture` global, set in `G_DoLoadLevel`.
    */
   skytexture = -1;
+
+  /**
+   * Which texture and flat each one draws as now: the tables the playsim's
+   * animated pictures rewrite every tic (`Game#pics`), shared with it.
+   * Null draws every picture as itself. Set it again when a new WAD is
+   * loaded. Vanilla's `texturetranslation` and `flattranslation` globals.
+   */
+  translation: PicTranslation | null = null;
 
   /**
    * @param textures the wall textures to draw with; null draws flat debug
@@ -285,7 +296,7 @@ export class Renderer {
               }
               if (part === 'top') stats.uppers++;
               else if (part === 'bottom') stats.lowers++;
-            }, planes, this.drawsegs);
+            }, planes, this.drawsegs, this.translation);
           };
           if (kind === 'solid') {
             // A wall or a shut door: draw into the open gaps, then they're
@@ -312,7 +323,7 @@ export class Renderer {
     else {
       const sky: Sky | null = textures && this.skytexture >= 0 ? { textures, texture: this.skytexture } : null;
       this.planeMapper.colormaps = colormaps;
-      drawPlanes(fb, this.visplanes, this.planeMapper, this.flats, view, extralight, sky);
+      drawPlanes(fb, this.visplanes, this.planeMapper, this.flats, view, extralight, sky, this.translation);
     }
     // R_DrawMasked: the things, far to near, each clipped to the walls in
     // front of it, and the see-through middle textures among them.
@@ -320,7 +331,7 @@ export class Renderer {
     stats.drawsegs = this.drawsegs.list.length;
     stats.maskedsegs = this.drawsegs.list.filter((ds) => ds.maskedtexturecol).length;
     this.masked.drawMasked(
-      { fb, tables: this.tables, view, drawsegs: this.drawsegs, textures, colormaps, lights: this.lights, extralight },
+      { fb, tables: this.tables, view, drawsegs: this.drawsegs, textures, colormaps, lights: this.lights, extralight, translation: this.translation },
       sprites,
       this.vissprites.list,
     );

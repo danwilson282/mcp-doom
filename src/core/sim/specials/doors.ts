@@ -2,7 +2,7 @@
 // down. Our p_doors.c (vldoor_t, T_VerticalDoor, EV_DoDoor, EV_VerticalDoor).
 //
 // Not built yet: the doors sector specials start (close in 30 seconds, open
-// in 5 minutes: Lesson 39), key checks (Lesson 40) and the door sounds
+// in 5 minutes: Lesson 39c), key checks (Lesson 40) and the door sounds
 // (Lesson 53). Walk-over door lines are in crossing.ts.
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';

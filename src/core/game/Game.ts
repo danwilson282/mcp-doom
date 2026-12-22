@@ -5,7 +5,8 @@ import type { Level } from '../map/Level';
 import { Random } from '../math/random';
 import { type Player, playerThink } from '../sim/player';
 import { newWorld, spawnMapThings, type World } from '../sim/spawn';
-import { updateButtons } from '../sim/specials/switches';
+import type { PicAnimation } from '../sim/specials/animations';
+import { spawnSpecials, updateSpecials } from '../sim/specials/specials';
 import { type Skill, sk_medium } from './skill';
 import { emptyTicCmd, type TicCmd } from './ticcmd';
 
@@ -27,6 +28,12 @@ export class Game {
    * it only for a new game (`G_InitNew`), not per level.
    */
   readonly rng = new Random();
+  /**
+   * The WAD's animated pictures and the translation tables they rewrite
+   * (`initPicAnims`, once per WAD: vanilla's P_Init), shared with the
+   * renderer, which draws through the tables. Null animates nothing.
+   */
+  pics: PicAnimation | null = null;
   /** The level being played, or null before one is loaded. */
   level: Level | null = null;
   /** The level's thinkers and spawned things, or null before a level is loaded. */
@@ -41,7 +48,7 @@ export class Game {
   /**
    * Starts a level: our `G_DoLoadLevel` → `P_SetupLevel`, which empties the
    * thinker list and spawns the map's things from THINGS, the player among
-   * them, at their start. `level` must be freshly loaded: spawning links
+   * them, at their start, then starts the level's specials. `level` must be freshly loaded: spawning links
    * things into its sectors. Throws if the map has no player 1 start, or
    * (vanilla's error) a thing type it doesn't know; then `player` is
    * whatever was spawned before the error, maybe null.
@@ -59,6 +66,9 @@ export class Game {
     try {
       spawnMapThings(this.world);
     } finally {
+      // P_SpawnSpecials, last in P_SetupLevel. A thing vanilla would quit
+      // on leaves the level playable here, so its specials start anyway.
+      spawnSpecials(this.world);
       this.player = this.world.players[0] ?? null;
     }
     if (!this.player) throw new Error('map has no player 1 start (THINGS type 1)');
@@ -68,7 +78,8 @@ export class Game {
    * Runs one tic with this input: `G_Ticker`, which hands the player its
    * cmd, → `P_Ticker`, which lets each player think (turn, thrust, eyes, use),
    * then runs the thinker list, where every mobj moves: the player's body
-   * in its turn among them.
+   * in its turn among them. Then the level-wide specials: animated
+   * pictures, scrolling walls, buttons.
    */
   tick(cmd: TicCmd): void {
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
@@ -76,7 +87,7 @@ export class Game {
       this.player.cmd = this.cmd;
       playerThink(this.world, this.player, this.world.leveltime);
       this.world.thinkers.run(); // P_RunThinkers
-      updateButtons(this.world); // P_UpdateSpecials: buttons only so far (Lesson 39 adds the rest)
+      updateSpecials(this.world, this.pics); // P_UpdateSpecials
       this.world.leveltime++; // P_Ticker, after the thinkers
     }
     this.gametic++;

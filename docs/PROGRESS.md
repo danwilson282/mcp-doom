@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 39
+**Current lesson:** 39b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -53,7 +53,9 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 38c | Ceilings & crushers | done | lesson/38c-ceilings-crushers | 2026-12-22 | skipped |
 | 38d | The rest of the lifts & floors | done | lesson/38d-rest-of-lifts-floors | 2026-12-22 | skipped |
 | 38e | Teleports | done | lesson/38e-teleports | 2026-12-22 | skipped |
-| 39 | Animated textures, damaging floors, secrets & light effects | todo | | | |
+| 39a | Animated textures & scrolling walls | done | lesson/39a-animated-textures-scrolling-walls | 2026-12-22 | skipped |
+| 39b | Light effects | todo | | | |
+| 39c | Damaging floors, secrets & timed doors | todo | | | |
 | 40 | Items, pickups & player stats | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
 | 42 | Player weapons I: psprites & hitscan | todo | | | |
@@ -163,3 +165,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 38d: quiz skipped; take it later with /quiz 38d.
 - 2026-12-22 · Lesson 38e: teleports. `specials/teleport.ts` (`evTeleport` = `EV_Teleport`: missiles never, front side only, first MT_TELEPORTMAN thinker in a tagged sector, z = floorz, angle, momentum 0, player `reactiontime` 18, MT_TFOG at the old spot and 20 ahead of the new); `teleportMove` in `map.ts` (`P_TeleportMove`/`PIT_StompThing`: no wall check, stomps shootable things by x/y only for 10000 with no source, monsters refused except `gamemap` 30). `Mobj.reactiontime` (from mobjinfo; nightmare 0 waits for Lesson 48) and the freeze in `playerThink`. `World.gamemap` (0 until Lesson 48), `TeleportWorld` in `SpecialWorld`. Rows 39/125 (W1) and 97/126 (WR); quirk: W1 39 crossed from the back is spent. Real-WAD: MAP01 NE pad (lines 492/553/596/629, tag 3) → thing 108 (544, −608) in sector 167. e2e `teleports.spec.ts`, screenshots `38e-{before,fog,after}-teleport.png`.
 - 2026-12-22 · Lesson 38e: quiz skipped; take it later with /quiz 38e.
+- 2026-12-22 · Curriculum: Lesson 39 split three ways: 39a (animated textures & scrolling walls), 39b (light effects) and 39c (damaging floors, secrets & timed doors). Lesson count corrected to 66.
+- 2026-12-22 · Lesson 39a: animated textures & scrolling walls. `render/translation.ts` (`PicTranslation`, `newPicTranslation`, `translateTexture`/`translateFlat`) read by `storeWallRange` (pegging still by the side's own texture height), `renderMaskedSegRange` and `drawPlanes` (visplanes keyed by name, translated at draw); `Renderer.translation`. `sim/specials/animations.ts` (`ANIMDEFS` = animdefs, `initPicAnims` = P_InitPicAnims (flat check in flats only), `animatePics` (start-phase quirk: `basepic % numpics`), `PicAnimation`, `initPicAnimation(textures, flats)`). `sim/specials/specials.ts` (`spawnSpecials`: `World.linespeciallist`, special 48, no 64 limit; `updateSpecials`: anims, scroll +FRACUNIT on the front side, buttons). `Game.pics` (game-wide), `spawnSpecials` in `loadLevel`'s finally, `updateSpecials` in `tick`. Shell `loadPicAnims()`. Freedoom2: FWATER 141–144 (starts frame 1), WFALL 668–671; MAP01 scrollers 103–105. New `e2e/animations.spec.ts` (`39a-{waterfall,water}-tic{1,9}.png`); perspective/playerMobj/states/walls specs give core the shell's animation; `35b-stairs-midway.png` and `36-animated-tic12.png` re-saved.
+- 2026-12-22 · Lesson 39a: quiz skipped; take it later with /quiz 39a.

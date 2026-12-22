@@ -15,6 +15,7 @@ import { setupFrame } from '../src/core/render/view';
 import { VIEWHEIGHT } from '../src/core/sim';
 import { initSprites } from '../src/core/render/sprites';
 import { sprnames } from '../src/core/sim/info';
+import { initPicAnimation } from '../src/core/sim/specials/animations';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -49,6 +50,9 @@ test.describe('the first walls on MAP01', () => {
   function simulate(turnTics: number): number {
     const level = loadLevel(wad!, 'MAP01');
     const game = new Game();
+    // The shell animates walls and floors (Lesson 39a): so does core.
+    game.pics = initPicAnimation(renderer.textures, renderer.flats);
+    renderer.translation = game.pics.translation;
     game.loadLevel(level); // spawns the player and the map's things (Lesson 35a)
     const builder = new TicCmdBuilder();
     const keys = { ...noKeys(), turnLeft: true };

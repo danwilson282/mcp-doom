@@ -16,6 +16,7 @@ import { loadTextures } from '../src/core/render/textures';
 import { setupFrame } from '../src/core/render/view';
 import { countMapThings, placePlayer, type ThingLinks, thingLinks } from '../src/core/sim';
 import { sprnames } from '../src/core/sim/info';
+import { initPicAnimation } from '../src/core/sim/specials/animations';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
@@ -51,6 +52,9 @@ test.describe('the player as a mobj on MAP01', () => {
   function simulate(frameAt: number): { links: ThingLinks[]; hash: number } {
     const level = loadLevel(wad!, 'MAP01');
     const game = new Game();
+    // The shell animates walls and floors (Lesson 39a): so does core.
+    game.pics = initPicAnimation(renderer!.textures, renderer!.flats);
+    renderer!.translation = game.pics.translation;
     game.loadLevel(level);
     placePlayer(level, game.player!, TOP.x * FRACUNIT, TOP.y * FRACUNIT, TOP.angle); // what setPlayer does
     const builder = new TicCmdBuilder();

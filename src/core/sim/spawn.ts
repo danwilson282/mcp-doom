@@ -5,7 +5,7 @@ import { sk_baby, sk_nightmare, type Skill } from '../game/skill';
 import { emptyTicCmd } from '../game/ticcmd';
 import type { Level } from '../map/Level';
 import { MTF_AMBUSH, MTF_NOTSINGLE } from '../map/loadThings';
-import type { MapThing } from '../map/types';
+import type { Line, MapThing } from '../map/types';
 import { ANG45 } from '../math/angle';
 import { FRACBITS } from '../math/fixed';
 import type { Random } from '../math/random';
@@ -88,6 +88,12 @@ export interface World {
    * (Lesson 48).
    */
   gamemap: number;
+  /**
+   * The scrolling walls (`linespeciallist`): lines with special 48, found
+   * by `spawnSpecials` when the level starts and slid by `updateSpecials`
+   * every tic.
+   */
+  linespeciallist: Line[];
 }
 
 /**
@@ -117,6 +123,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
       throw new Error(`no wall textures loaded: can't measure ${JSON.stringify(name)}`);
     },
     gamemap: 0,
+    linespeciallist: [],
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
   return world;

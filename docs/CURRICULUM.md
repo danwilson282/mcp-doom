@@ -1,6 +1,6 @@
 # MCP-Doom curriculum: building a WAD-format engine from scratch
 
-This is the full build journey: **59 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
+This is the full build journey: **66 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
 
 ## How a lesson works
 
@@ -528,14 +528,34 @@ Every lesson below uses these fields:
 - **Original refs:** `p_telept.c` (`EV_Teleport`), `p_map.c` (`P_TeleportMove`, `PIT_StompThing`).
 - **Size:** S
 
-### Lesson 39: Animated textures, damaging floors, secrets & light effects
-- **Goal:** Make the world feel alive: animated walls and flats, flickering lights, damaging floors and secret tracking.
-- **Concepts:** The animation table (`animdefs`: first/last texture ranges cycling every 8 tics); scrolling walls (special 48); sector specials (light flicker, strobe, glow; damage floors 5/10/20%; secret sectors); `P_SpawnSpecials` at level start; `P_UpdateSpecials` per tic.
-- **You'll build:** `specials/animations.ts`, `lights.ts` and `sectorSpecials.ts`.
-- **Tests:** Animation frame cycling by tic; light thinker sequences (seeded with `P_Random`, so deterministic); damage applied on the correct tics; secret counting.
-- **Observable outcome:** Nukage animates and hurts, lights flicker, and the overlay counts secrets found. A test prints a light thinker's brightness sequence.
-- **Done when:** Nukage animates and hurts, lights flicker, and secrets are counted.
-- **Original refs:** `p_spec.c` (`P_InitPicAnims`, `P_UpdateSpecials`, `P_SpawnSpecials`, `P_PlayerInSpecialSector`), `p_lights.c` (`T_LightFlash`, `T_StrobeFlash`, `T_Glow`, `T_FireFlicker`).
+### Lesson 39a: Animated textures & scrolling walls
+- **Goal:** Make walls and flats move: water and slime flats cycle, waterfalls flow and scrolling walls slide.
+- **Concepts:** The animation table (`animdefs`: first and last picture of a run in WAD order, a new frame every 8 tics); translation tables (`texturetranslation`, `flattranslation`): sides and sectors keep their picture, the renderer draws whatever it's translated to; `P_InitPicAnims` once per WAD; `P_UpdateSpecials` per tic, after the thinkers; scrolling walls (line special 48: the front side's texture offset moves one unit per tic); `P_SpawnSpecials` at level start (the line part only so far).
+- **You'll build:** `src/core/sim/specials/animations.ts` (`ANIMDEFS`, `initPicAnims`, `animatePics`); `src/core/render/translation.ts` (`PicTranslation`), used by walls, masked middles and flats; `src/core/sim/specials/specials.ts` (`spawnSpecials`, `updateSpecials`: anims, scrolling lines, buttons).
+- **Tests:** Run lookup, missing runs skipped, the bad-cycle error; the translation per tic (printed table); a scrolling side's offset per tic; the renderer draws the translated texture and flat.
+- **Observable outcome:** 📸 MAP01's water and waterfalls animate in the browser; screenshots a frame apart, checked against core's framebuffer hash. A test prints the FWATER and WFALL frames per tic.
+- **Done when:** Animated flats and textures cycle and scrolling walls scroll, in the browser and headless.
+- **Original refs:** `p_spec.c` (`P_InitPicAnims`, `P_UpdateSpecials`, `P_SpawnSpecials`), `r_data.c` (`texturetranslation`, `flattranslation`), `r_segs.c` (`R_StoreWallRange`, `R_RenderMaskedSegRange`), `r_plane.c` (`R_DrawPlanes`).
+- **Size:** M
+
+### Lesson 39b: Light effects
+- **Goal:** Make lights flicker, strobe, glow and switch on and off.
+- **Concepts:** Light thinkers, one per sector (`lightflash_t`, `strobe_t`, `glow_t`, `fireflicker_t`), seeded and timed with `P_Random`, so deterministic; the lowest light around (`P_FindMinSurroundingLight`); sector specials 1, 2, 3, 4 (the light half), 8, 12, 13 and 17 in `P_SpawnSpecials`; light-changing lines (`EV_LightTurnOn`, `EV_TurnTagLightsOff`, `EV_StartLightStrobing`).
+- **You'll build:** `src/core/sim/specials/lights.ts`; `findMinSurroundingLight` in `sectorUtils.ts`; the sector light part of `spawnSpecials`; the light rows in the use and walk-over dispatch.
+- **Tests:** Each light thinker's brightness per tic (printed table) for a fixed RNG; synchronised vs unsynchronised strobes; lines turning tagged lights on, off and strobing.
+- **Observable outcome:** 📸 MAP01's flickering and glowing sectors change brightness in the browser; screenshots at two tics. A test prints a light thinker's brightness sequence.
+- **Done when:** Lights flicker, strobe and glow, and light lines work.
+- **Original refs:** `p_lights.c` (`T_LightFlash`, `T_StrobeFlash`, `T_Glow`, `T_FireFlicker`, `P_SpawnLightFlash`, `P_SpawnStrobeFlash`, `P_SpawnGlowingLight`, `P_SpawnFireFlicker`, `EV_LightTurnOn`, `EV_TurnTagLightsOff`, `EV_StartLightStrobing`), `p_spec.c` (`P_FindMinSurroundingLight`, `P_SpawnSpecials`).
+- **Size:** M
+
+### Lesson 39c: Damaging floors, secrets & timed doors
+- **Goal:** Floors that hurt, secrets that are counted, and doors on a timer.
+- **Concepts:** `P_PlayerInSpecialSector`: only while standing on the floor; damage floors 5, 7, 16 and 4 (5/10/20%, every 32 tics by `leveltime & 0x1f`, the suit check waits for Lesson 40); secret sectors (9: counted once, then the special is cleared; `totalsecret`); the timed door sectors (10: close after 30 seconds; 14: open after 5 minutes) and lines 16/76 (close for 30 seconds, then open).
+- **You'll build:** `src/core/sim/specials/sectorSpecials.ts` (`playerInSpecialSector`); the sector part of `spawnSpecials` (secrets, timed doors); `close30ThenOpen` and `raiseIn5Mins` in `doors.ts`; `Player.secretcount`, `World.totalsecret`; secrets in the debug overlay.
+- **Tests:** Damage on the right tics only, only on the floor; a secret counts once; the timed doors' tic counts; lines 16/76.
+- **Observable outcome:** Standing in slime hurts on every 32nd tic (a test prints health per tic), and the overlay counts secrets found as you walk into them.
+- **Done when:** Damaging floors hurt, secrets are counted, and timed doors work.
+- **Original refs:** `p_spec.c` (`P_PlayerInSpecialSector`, `P_SpawnSpecials`), `p_doors.c` (`P_SpawnDoorCloseIn30`, `P_SpawnDoorRaiseIn5Mins`, `T_VerticalDoor`).
 - **Size:** M
 
 ### Lesson 40: Items, pickups & player stats
