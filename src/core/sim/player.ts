@@ -17,6 +17,7 @@ import { S_PLAY, S_PLAY_RUN1 } from './info';
 import { setThingPosition, unsetThingPosition } from './map';
 import type { Mobj } from './Mobj';
 import { setMobjState } from './mobjState';
+import { playerInSpecialSector } from './specials/sectorSpecials';
 import type { UseWorld } from './specials/use';
 import { useLines } from './specials/use';
 
@@ -42,6 +43,8 @@ export interface Player {
   bob: number;
   /** Use was held last tic: a press uses a line once, however long it's held. */
   usedown: boolean;
+  /** Secret sectors found this level (`secretcount`): the end-of-level tally's secrets (Lesson 52). */
+  secretcount: number;
 }
 
 /**
@@ -197,8 +200,9 @@ export function calcHeight(player: Player, leveltime: number): void {
 /**
  * One tic for the player, before the thinkers run: turn and thrust by this
  * tic's cmd (unless the body is frozen after a teleport: then the freeze
- * counts down a tic instead), place the eyes, then, if use has just been pressed, use the
- * line in front (which may start a door in `world`). Our `P_PlayerThink`
+ * counts down a tic instead), place the eyes, let the sector underfoot act
+ * (slime, a secret: `playerInSpecialSector`), then, if use has just been
+ * pressed, use the line in front (which may start a door in `world`). Our `P_PlayerThink`
  * (p_user.c), the parts built so far. The body moves later in the same tic, when the thinker list
  * reaches it (`P_Ticker`'s order: players, then thinkers).
  *
@@ -211,6 +215,8 @@ export function playerThink(world: UseWorld, player: Player, leveltime: number):
   if (player.mo.reactiontime) player.mo.reactiontime--;
   else movePlayer(player);
   calcHeight(player, leveltime);
+
+  if (player.mo.subsector.sector.special) playerInSpecialSector(world, player);
 
   // Check for use: once per press.
   if (player.cmd.buttons & BT_USE) {

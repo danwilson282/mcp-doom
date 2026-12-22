@@ -1,9 +1,11 @@
 // Doors: a sector whose ceiling rises off its floor, waits and comes back
 // down. Our p_doors.c (vldoor_t, T_VerticalDoor, EV_DoDoor, EV_VerticalDoor).
 //
-// Not built yet: the doors sector specials start (close in 30 seconds, open
-// in 5 minutes: Lesson 39c), key checks (Lesson 40) and the door sounds
-// (Lesson 53). Walk-over door lines are in crossing.ts.
+// Also the timed doors that sector specials start when the level loads
+// (P_SpawnDoorCloseIn30, P_SpawnDoorRaiseIn5Mins).
+//
+// Not built yet: key checks (Lesson 40) and the door sounds (Lesson 53).
+// Walk-over door lines are in crossing.ts.
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import type { Mobj } from '../Mobj';
@@ -16,11 +18,11 @@ import { findLowestCeilingSurrounding, sectorsWithTag } from './sectorUtils';
 export const VDOORSPEED = 2 * FRACUNIT;
 /** How long a door waits open before closing (p_spec.h): 150 tics, about 4.3 seconds. */
 export const VDOORWAIT = 150;
+/** The timed doors' long waits, in tics: 30 seconds and 5 minutes. */
+const THIRTY_SECONDS = 30 * 35;
+const FIVE_MINUTES = 5 * 60 * 35;
 
-/**
- * What a door does (`vldoor_e`). Vanilla also has `close30ThenOpen` and
- * `raiseIn5Mins`, which arrive with the sector specials that start them.
- */
+/** What a door does (`vldoor_e`). */
 export type DoorType =
   /** Open, wait, close. */
   | 'normal'
@@ -28,6 +30,10 @@ export type DoorType =
   | 'close'
   /** Open and stay open. */
   | 'open'
+  /** Close, wait 30 seconds, open and stay open (lines 16, 76). */
+  | 'close30ThenOpen'
+  /** Wait 5 minutes, then become a `normal` door, already opening (sector 14). */
+  | 'raiseIn5Mins'
   /** `normal`, four times as fast. */
   | 'blazeRaise'
   | 'blazeOpen'
@@ -49,8 +55,8 @@ export class VerticalDoor extends Thinker {
   topheight = 0;
   /** Map units a tic (fixed). */
   speed = VDOORSPEED;
-  /** 1 up, 0 waiting at the top, −1 down. */
-  direction: 1 | 0 | -1 = 1;
+  /** 1 up, 0 waiting (open, or shut for `close30ThenOpen`), −1 down, 2 the first wait of `raiseIn5Mins`. */
+  direction: 1 | 0 | -1 | 2 = 1;
   /** Tics to wait at the top. */
   topwait = VDOORWAIT;
   /** Tics left of the wait, counting down while `direction` is 0. */
@@ -68,10 +74,19 @@ export class VerticalDoor extends Thinker {
   override think(): void {
     switch (this.direction) {
       case 0:
-        // Waiting at the top.
+        // Waiting: at the top, or shut for 30 seconds.
         if (!--this.topcountdown) {
-          // Time to go back down. (`open` doors never wait, so only these two get here.)
+          // Time to go back down (`open` doors never wait), or back up.
           if (this.type === 'blazeRaise' || this.type === 'normal') this.direction = -1;
+          else if (this.type === 'close30ThenOpen') this.direction = 1;
+        }
+        break;
+
+      case 2:
+        // Initial wait: five minutes, then an ordinary door, opening.
+        if (!--this.topcountdown && this.type === 'raiseIn5Mins') {
+          this.direction = 1;
+          this.type = 'normal';
         }
         break;
 
@@ -81,6 +96,10 @@ export class VerticalDoor extends Thinker {
           // Closed.
           if (this.type === 'blazeRaise' || this.type === 'blazeClose' || this.type === 'normal' || this.type === 'close') {
             this.finish();
+          } else if (this.type === 'close30ThenOpen') {
+            // Shut: stay shut for 30 seconds.
+            this.direction = 0;
+            this.topcountdown = THIRTY_SECONDS;
           }
         } else if (res === 'crushed') {
           // Something's in the way: back up, unless it's a door that only closes.
@@ -96,8 +115,8 @@ export class VerticalDoor extends Thinker {
             // Wait at the top.
             this.direction = 0;
             this.topcountdown = this.topwait;
-          } else {
-            // `open` and `blazeOpen` are done: the door stays open.
+          } else if (this.type === 'close30ThenOpen' || this.type === 'blazeOpen' || this.type === 'open') {
+            // Done: the door stays open.
             this.finish();
           }
         }
@@ -144,6 +163,11 @@ export function evDoDoor(world: DoorWorld, line: Pick<Line, 'tag'>, type: DoorTy
       case 'close':
         door.direction = -1;
         break;
+      case 'close30ThenOpen':
+        // It reopens to where its ceiling is now.
+        door.topheight = sec.ceilingheight;
+        door.direction = -1;
+        break;
       case 'blazeRaise':
       case 'blazeOpen':
         door.direction = 1;
@@ -153,9 +177,44 @@ export function evDoDoor(world: DoorWorld, line: Pick<Line, 'tag'>, type: DoorTy
       case 'open':
         door.direction = 1;
         break;
+      case 'raiseIn5Mins':
+        // Only sector 14 starts one (`spawnDoorRaiseIn5Mins`); vanilla's
+        // EV_DoDoor leaves it without a direction, so it never moves.
+        break;
     }
   }
   return rtn;
+}
+
+/**
+ * Sector special 10, at level start: the door (built open) waits 30
+ * seconds, then closes and stays closed. Our `P_SpawnDoorCloseIn30`
+ * (p_doors.c): just a `normal` door already waiting at the top.
+ *
+ * VANILLA QUIRK: vanilla never sets this door's `topheight` or `topwait`
+ * (they're whatever was in the memory it got), and needs them only if the
+ * door is blocked while closing and goes back up. Ours goes back up to
+ * where it started and waits VDOORWAIT.
+ */
+export function spawnDoorCloseIn30(world: DoorWorld, sec: Sector): void {
+  const door = newDoor(world, sec, 'normal');
+  sec.special = 0;
+  door.direction = 0;
+  door.topheight = sec.ceilingheight;
+  door.topcountdown = THIRTY_SECONDS;
+}
+
+/**
+ * Sector special 14, at level start: the door (built shut) waits 5
+ * minutes, then opens, waits and closes like a `normal` door. Our
+ * `P_SpawnDoorRaiseIn5Mins` (p_doors.c).
+ */
+export function spawnDoorRaiseIn5Mins(world: DoorWorld, sec: Sector): void {
+  const door = newDoor(world, sec, 'raiseIn5Mins');
+  sec.special = 0;
+  door.direction = 2;
+  door.topheight = (findLowestCeilingSurrounding(sec) - 4 * FRACUNIT) | 0;
+  door.topcountdown = FIVE_MINUTES;
 }
 
 /** Manual door specials whose door, used again, turns round (`open` doors are used up instead). */

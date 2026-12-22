@@ -85,7 +85,7 @@ export interface McpDoomDebugHook {
   setWalkLimit(n: number | null): void;
   /** Turn the 3D view's visplane fill and count on or off, and redraw (like L). */
   setPlanes(on: boolean): void;
-  /** The level's spawned world: skill (0–4), live thinkers and the kill and item totals, or null with no level. */
+  /** The level's spawned world: skill (0–4), live thinkers and the kill, item and secret totals, and the secrets found, or null with no level. */
   world(): WorldSummary | null;
   /** Play at skill n (0–4) and reload the current map, like K (which steps to the next). */
   setSkill(n: number): void;
@@ -109,6 +109,9 @@ export interface WorldSummary {
   thinkers: number;
   totalkills: number;
   totalitems: number;
+  /** The level's secret sectors (`totalsecret`), and how many player 1 has found (`secretcount`). */
+  totalsecret: number;
+  secretcount: number;
 }
 
 /** The sprite browser's place: frame `frame` of `numframes`, of sprite number `index` of `count`. */

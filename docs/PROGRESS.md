@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 39c
+**Current lesson:** 40
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -55,7 +55,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 38e | Teleports | done | lesson/38e-teleports | 2026-12-22 | skipped |
 | 39a | Animated textures & scrolling walls | done | lesson/39a-animated-textures-scrolling-walls | 2026-12-22 | skipped |
 | 39b | Light effects | done | lesson/39b-light-effects | 2026-12-22 | skipped |
-| 39c | Damaging floors, secrets & timed doors | todo | | | |
+| 39c | Damaging floors, secrets & timed doors | done | lesson/39c-damaging-floors-secrets-timed-doors | 2026-12-22 | skipped |
 | 40 | Items, pickups & player stats | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
 | 42 | Player weapons I: psprites & hitscan | todo | | | |
@@ -170,3 +170,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 39a: quiz skipped; take it later with /quiz 39a.
 - 2026-12-22 · Lesson 39b: light effects. `sim/specials/lights.ts` (p_lights.c: `Strobe`/`spawnStrobeFlash` (in sync: count 1; else (P_Random & 7) + 1; min = max → 0), `LightFlash`/`spawnLightFlash` (maxtime 64 → 1-or-65-tic bright quirk), `Glow`/`spawnGlowingLight` (never shows its ends), `FireFlicker`/`spawnFireFlicker` (current-light clamp quirk); `evLightTurnOn` (bright-reuse quirk), `evTurnTagLightsOff`, `evStartLightStrobing` (strobes don't claim `specialdata`); `GLOWSPEED`/`STROBEBRIGHT`/`FASTDARK`/`SLOWDARK`; `LightWorld`). `findMinSurroundingLight` in `sectorUtils.ts`. `spawnSpecials` sector loop: 1, 2, 3, 4 (keeps special), 8, 12, 13, 17, in sector order (RNG). Rows: cross W1 12/13/17/35/104, WR 79/80/81; use SR 138/139 (always flip). MAP01: blinks 1/80/99/194, glows 39/40/62/127/133/139/140/151/153/167, strobe 13, flickers 144/149 (17 thinkers). e2e `lights.spec.ts` (`39b-{strobe-tic15,strobe-tic16,glow-tic1,glow-tic5}.png`); `mobjs.spec` calls `spawnSpecials` (+17 thinkers), `switches.spec` drops the tic-40 hash equality; re-saved `35b-stairs-{midway,top}`, `36-animated-tic12`, `38b-switch-after`, `39a-waterfall-tic{1,9}`.
 - 2026-12-22 · Lesson 39b: quiz skipped; take it later with /quiz 39b.
+- 2026-12-22 · Lesson 39c: damaging floors, secrets & timed doors. `sim/specials/sectorSpecials.ts` (`playerInSpecialSector`, p_spec.c: feet on the sector's floor only (`z === floorheight` quirk); 7/5/16/4/11 = 5/10/20/20/20 on `!(leveltime & 0x1f)`, first bite on tic 0; 9 → `secretcount++`, special cleared; unknown special throws like `I_Error`; suit leak on 16/4 noted for Lesson 40), called from `playerThink` after `calcHeight`. `doors.ts`: `close30ThenOpen`, `raiseIn5Mins`, direction 2, `spawnDoorCloseIn30` (topheight/topwait unset quirk: ours uses its own ceiling, VDOORWAIT), `spawnDoorRaiseIn5Mins`. `spawnSpecials` sector loop: 9 (`World.totalsecret`), 10, 14. Lines W1 16 / WR 76. `Player.secretcount`. Overlay line `secrets   n/N`; `WorldSummary.totalsecret`/`secretcount`. Real WAD: MAP03 nukage sector 163 at (2559, −67); MAP01 secrets 85 (secret door) (624, −608), 130 (1087, 472), 175 (472, −1352). New e2e `secrets.spec.ts`; `mobjs.spec` expects the new summary fields. No screenshots this lesson.
+- 2026-12-22 · Lesson 39c: quiz skipped; take it later with /quiz 39c.

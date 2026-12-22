@@ -43,9 +43,11 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * | special | kind | does |
  * |---|---|---|
  * | 2, 3, 4 | once (W1) | tagged doors: open, close, open-wait-close |
+ * | 16 | once (W1) | tagged doors: close, wait 30 seconds, open (`close30ThenOpen`) |
  * | 108, 109, 110 | once (W1) | blazing open-wait-close, open, close |
  * | 10, 121 | once (W1) | tagged lifts: down, wait, up (`evDoPlat`), and blazing |
  * | 86, 75, 90 | repeatable (WR) | doors: open, close, open-wait-close |
+ * | 76 | repeatable (WR) | close, wait 30 seconds, open |
  * | 105, 106, 107 | repeatable (WR) | blazing open-wait-close, open, close |
  * | 88, 120 | repeatable (WR) | lifts, and blazing |
  * | 19, 38, 36, 37 | once (W1) | tagged floors (`evDoFloor`): lower to the highest floor around, to the lowest, turbo, lower and change |
@@ -80,7 +82,7 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * VANILLA QUIRK: line 40 starts the ceiling first, which claims the sector
  * (`specialdata`), so the floor finds it busy and never moves.
  *
- * Not built yet: the door that closes for 30 seconds (16, 76: Lesson 39c), exits (Lesson 48).
+ * Not built yet: exits (Lesson 48).
  */
 export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide, thing: Mobj): void {
   // Triggers that other things can activate.
@@ -106,6 +108,10 @@ export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide
       break;
     case 10:
       evDoPlat(world, line, 'downWaitUpStay');
+      line.special = 0;
+      break;
+    case 16:
+      evDoDoor(world, line, 'close30ThenOpen');
       line.special = 0;
       break;
     case 108:
@@ -257,6 +263,9 @@ export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide
       break;
     case 75:
       evDoDoor(world, line, 'close');
+      break;
+    case 76:
+      evDoDoor(world, line, 'close30ThenOpen');
       break;
     case 86:
       evDoDoor(world, line, 'open');

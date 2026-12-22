@@ -59,7 +59,7 @@ test.describe('map things as mobjs, per skill, on MAP01', () => {
     const { vissprites } = renderer!.renderFrame(level, view, fb);
     const counts = SKILLS.map((s) => countMapThings(level.things, s));
     drawMobjOverlay(fb, renderer!.tables.viewheight, skill, counts, world.thinkers.size, thingLinks(level, world.players[0]!.mo));
-    return { hash: fb.hash(), vissprites, thinkers: world.thinkers.size, kills: world.totalkills, items: world.totalitems };
+    return { hash: fb.hash(), vissprites, thinkers: world.thinkers.size, kills: world.totalkills, items: world.totalitems, secrets: world.totalsecret };
   }
 
   /** Opens the shell paused on the 3D view at `skill` with the overlay on, standing at SPOT. */
@@ -80,6 +80,8 @@ test.describe('map things as mobjs, per skill, on MAP01', () => {
         thinkers: expected.thinkers,
         totalkills: expected.kills,
         totalitems: expected.items,
+        totalsecret: expected.secrets,
+        secretcount: 0,
       });
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(expected.hash);
       seen.push([skill + 1, expected.thinkers, expected.vissprites]);

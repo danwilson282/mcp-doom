@@ -10,7 +10,7 @@ import { Random } from '../../math/random';
 import { Wad } from '../../wad/Wad';
 import { placePlayer } from '../player';
 import { newWorld, spawnMapThings, type World } from '../spawn';
-import { evDoDoor, evVerticalDoor, VDOORSPEED, VDOORWAIT, VerticalDoor } from './doors';
+import { evDoDoor, evVerticalDoor, spawnDoorCloseIn30, spawnDoorRaiseIn5Mins, VDOORSPEED, VDOORWAIT, VerticalDoor } from './doors';
 
 /** The door map with its things spawned (the player in the west room), ready to tick. */
 function doorWorld(spec: MapSpec = doorMap()): World {
@@ -134,5 +134,78 @@ describe('evDoDoor (EV_DoDoor): doors started by tag', () => {
     for (let i = 0; i < 14; i++) world.thinkers.run();
     expect(doorSector(world).ceilingheight).toBe(0);
     expect(doors(world)).toEqual([]); // closed and gone
+  });
+});
+
+describe('timed doors', () => {
+  /** Runs `n` tics of thinkers. */
+  const run = (world: World, n: number) => {
+    for (let i = 0; i < n; i++) world.thinkers.run();
+  };
+
+  it('sector 10 (P_SpawnDoorCloseIn30): an open door waits 30 seconds (1050 tics), then closes and is done', () => {
+    const world = doorWorld();
+    const sec = doorSector(world);
+    sec.ceilingheight = toFixed(108); // the mapper built it open
+    sec.special = 10;
+    spawnDoorCloseIn30(world, sec);
+    expect(sec.special).toBe(0);
+    const [door] = doors(world);
+    expect(door).toMatchObject({ type: 'normal', direction: 0, topcountdown: 30 * 35, speed: VDOORSPEED });
+    expect(sec.specialdata).toBe(door);
+
+    run(world, 1049);
+    expect(door!.direction).toBe(0);
+    expect(units(sec.ceilingheight)).toBe(108);
+    run(world, 1); // the 1050th tic: the wait is over, it turns to go down (no move yet)
+    expect(door!.direction).toBe(-1);
+    run(world, 55); // 108 units at 2 a tic, and the tic that finds it there
+    expect(sec.ceilingheight).toBe(0);
+    expect(doors(world)).toEqual([]);
+    expect(sec.specialdata).toBeNull();
+  });
+
+  it('sector 14 (P_SpawnDoorRaiseIn5Mins): a closed door waits 5 minutes (10500 tics), then opens, waits and closes like a normal door', () => {
+    const world = doorWorld();
+    const sec = doorSector(world);
+    sec.special = 14;
+    spawnDoorRaiseIn5Mins(world, sec);
+    expect(sec.special).toBe(0);
+    const [door] = doors(world);
+    expect(door).toMatchObject({ type: 'raiseIn5Mins', direction: 2, topcountdown: 5 * 60 * 35, topwait: VDOORWAIT });
+    expect(units(door!.topheight)).toBe(108);
+
+    run(world, 10499);
+    expect(door!.direction).toBe(2);
+    expect(sec.ceilingheight).toBe(0);
+    run(world, 1);
+    expect(door).toMatchObject({ type: 'normal', direction: 1 }); // from here on, an ordinary door
+    run(world, 55);
+    expect(door).toMatchObject({ direction: 0, topcountdown: VDOORWAIT });
+    expect(units(sec.ceilingheight)).toBe(108);
+    run(world, 150 + 55);
+    expect(sec.ceilingheight).toBe(0);
+    expect(doors(world)).toEqual([]);
+  });
+
+  it('close30ThenOpen (lines 16, 76): closes, stays shut 30 seconds, then reopens to where it was and is done', () => {
+    const world = doorWorld();
+    const sec = doorSector(world);
+    sec.ceilingheight = toFixed(100); // open, though not all the way
+    const line = { ...world.level.lines[DOOR_LINE.westWall]!, tag: 5 };
+    expect(evDoDoor(world, line, 'close30ThenOpen')).toBe(true);
+    const [door] = doors(world);
+    expect(door).toMatchObject({ type: 'close30ThenOpen', direction: -1 });
+    expect(units(door!.topheight)).toBe(100); // its own ceiling, not the lowest around
+
+    run(world, 51); // 100 at 2 a tic, and the tic that finds it shut
+    expect(sec.ceilingheight).toBe(0);
+    expect(door).toMatchObject({ direction: 0, topcountdown: 30 * 35 });
+    run(world, 1050);
+    expect(door!.direction).toBe(1);
+    run(world, 51);
+    expect(units(sec.ceilingheight)).toBe(100);
+    expect(doors(world)).toEqual([]);
+    expect(sec.specialdata).toBeNull();
   });
 });
