@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { DONUT, donutMap } from '../../../../test/helpers/donutMap';
 import { DOOR_LINE, DOOR_SECTOR, doorMap } from '../../../../test/helpers/doorMap';
 import { mapLumps, type MapSpec } from '../../../../test/helpers/mapBuilder';
 import { buildWad } from '../../../../test/helpers/wadBuilder';
@@ -100,6 +101,42 @@ describe('useSpecialLine (P_UseSpecialLine): lift switches', () => {
     useSpecialLine(world, player.mo, wall, 0);
     expect(plats(world)).toHaveLength(1);
     expect(wall.special).toBe(21);
+  });
+});
+
+describe('useSpecialLine (P_UseSpecialLine): raise-and-change lift switches', () => {
+  const plats = (world: World): Plat[] => [...world.thinkers].filter((t): t is Plat => t instanceof Plat);
+
+  it.each([
+    // S1: once.
+    [15, 'raiseAndChange', 24, 0],
+    [14, 'raiseAndChange', 32, 0],
+    [20, 'raiseToNearestAndChange', 40, 0],
+    // SR: buttons.
+    [66, 'raiseAndChange', 24, 66],
+    [67, 'raiseAndChange', 32, 67],
+    [68, 'raiseToNearestAndChange', 40, 68],
+  ] as const)('special %i starts a %s lift up to %i; afterwards the special is %i', (special, type, high, after) => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special, tag: 5 } }));
+    world.level.sectors[DOOR_SECTOR.east]!.floorheight = toFixed(40); // the next floor up
+    const wall = world.level.lines[DOOR_LINE.westWall]!;
+    expect(useSpecialLine(world, player.mo, wall, 0)).toBe(true);
+    expect(plats(world)).toMatchObject([{ sector: doorSector(world), type, status: 'up', high: toFixed(high) }]);
+    expect(wall.special).toBe(after);
+  });
+});
+
+describe('useSpecialLine (P_UseSpecialLine): the donut switch', () => {
+  it('special 9 (S1) starts a donut on the tagged hole and is used up', () => {
+    const world = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', donutMap()))), 'MAP01'), sk_medium, new Random());
+    // The donut map has no BSP to spawn a player in, so the one pressing is
+    // the door map's player: all useSpecialLine reads of it is that it is one.
+    const { player } = doorWorld();
+    const wall = Object.assign(world.level.lines[8]!, { special: 9, tag: 1 });
+    expect(useSpecialLine(world, player.mo, wall, 0)).toBe(true);
+    expect(world.level.sectors[DONUT.hole]!.specialdata).toBeInstanceOf(FloorMove);
+    expect(world.level.sectors[DONUT.ring]!.specialdata).toMatchObject({ type: 'donutRaise' });
+    expect(wall.special).toBe(0);
   });
 });
 

@@ -1,6 +1,6 @@
 // Pressing use: reaching out to the line in front of you and doing what its
 // special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
-// P_UseSpecialLine (p_switch.c), the door, lift, floor, stairs and ceiling specials so far.
+// P_UseSpecialLine (p_switch.c), the door, lift, floor, stairs, ceiling and donut specials so far.
 import type { Line } from '../../map/types';
 import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
@@ -11,14 +11,15 @@ import { lineOpening, pointOnLineSide, type LineSide } from '../map';
 import type { Mobj } from '../Mobj';
 import type { Player } from '../player';
 import type { World } from '../spawn';
-import { type CeilingWorld, evDoCeiling } from './ceilings';
+import { evDoCeiling } from './ceilings';
+import type { SpecialWorld } from './crossing';
 import { evDoDoor, evVerticalDoor } from './doors';
-import { evBuildStairs, evDoFloor } from './floors';
+import { evBuildStairs, evDoDonut, evDoFloor } from './floors';
 import { evDoPlat } from './plats';
 import { changeSwitchTexture } from './switches';
 
 /** What using a line needs from the world: what the movers need, and the button list. */
-export type UseWorld = CeilingWorld & Pick<World, 'buttonlist'>;
+export type UseWorld = SpecialWorld & Pick<World, 'buttonlist'>;
 
 /** How far a player can reach to use a line (p_local.h): 64 map units. */
 export const USERANGE = 64 * FRACUNIT;
@@ -88,12 +89,15 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * | 41, 49 | switch, once (S1) | tagged ceilings (`evDoCeiling`): lower to the floor; crush and raise |
  * | 43 | switch, repeatable (SR) | lower the ceiling to the floor |
  * | 55, 65 | S1, SR | the crushing floor (`raiseFloorCrush`) |
+ * | 15, 14 | switch, once (S1) | raise 24 or 32, taking the switch room's flat (`raiseAndChange`) |
+ * | 20 | switch, once (S1) | raise to the next floor up, taking the flat, clearing the special (`raiseToNearestAndChange`) |
+ * | 66, 67, 68 | switch, repeatable (SR) | the same three |
+ * | 9 | switch, once (S1) | donut (`evDoDonut`) |
  *
  * A switch that worked flips its texture (`changeSwitchTexture`); one that
  * started nothing (its sectors were all busy) stays as it is, special and all.
  *
- * Every other special does nothing yet: the other lifts and donuts
- * (Lesson 38d), lights (Lesson 39),
+ * Every other special does nothing yet: lights (Lesson 39),
  * key-locked switches (Lesson 40), exits (Lesson 48).
  */
 export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: LineSide): boolean {
@@ -183,6 +187,18 @@ export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: L
     case 55:
       if (evDoFloor(world, line, 'raiseFloorCrush')) changeSwitchTexture(world, line, false);
       break;
+    case 9:
+      if (evDoDonut(world, line)) changeSwitchTexture(world, line, false);
+      break;
+    case 14:
+      if (evDoPlat(world, line, 'raiseAndChange', 32)) changeSwitchTexture(world, line, false);
+      break;
+    case 15:
+      if (evDoPlat(world, line, 'raiseAndChange', 24)) changeSwitchTexture(world, line, false);
+      break;
+    case 20:
+      if (evDoPlat(world, line, 'raiseToNearestAndChange')) changeSwitchTexture(world, line, false);
+      break;
 
     // Buttons: switches that can be used again (SR).
     case 42:
@@ -232,6 +248,15 @@ export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: L
       break;
     case 65:
       if (evDoFloor(world, line, 'raiseFloorCrush')) changeSwitchTexture(world, line, true);
+      break;
+    case 66:
+      if (evDoPlat(world, line, 'raiseAndChange', 24)) changeSwitchTexture(world, line, true);
+      break;
+    case 67:
+      if (evDoPlat(world, line, 'raiseAndChange', 32)) changeSwitchTexture(world, line, true);
+      break;
+    case 68:
+      if (evDoPlat(world, line, 'raiseToNearestAndChange')) changeSwitchTexture(world, line, true);
       break;
   }
   return true;

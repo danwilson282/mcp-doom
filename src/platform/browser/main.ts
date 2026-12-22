@@ -294,7 +294,9 @@ function loadMap(name: string): void {
     // thing type (vanilla quits) is a note in the status line, and the
     // things after it are missing.
     try {
-      game.loadLevel(level);
+      // The sim measures wall textures too (raise to texture: textureheight[]).
+      const wallTextures = textures;
+      game.loadLevel(level, wallTextures ? (name) => wallTextures.heightOf(name) : undefined);
       thingsProblem = '';
     } catch (err) {
       if (!game.player) throw err; // no player start: the map can't be played

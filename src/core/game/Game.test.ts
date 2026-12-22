@@ -77,6 +77,13 @@ describe('Game with a level', () => {
     expect(mo.player).toBe(game.player);
   });
 
+  it('hands the wall texture heights the platform gives it to the world (textureheight[], for raise to texture)', () => {
+    const game = new Game();
+    const heights = (name: string): number => (name === 'STEP16' ? toFixed(16) : toFixed(64));
+    game.loadLevel(twoRooms(), heights);
+    expect(game.world!.textureheight('STEP16')).toBe(toFixed(16));
+  });
+
   it('refuses a map with no player 1 start', () => {
     const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, things: [] }))), 'MAP01');
     const game = new Game();

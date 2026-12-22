@@ -45,11 +45,17 @@ export class Game {
    * things into its sectors. Throws if the map has no player 1 start, or
    * (vanilla's error) a thing type it doesn't know; then `player` is
    * whatever was spawned before the error, maybe null.
+   *
+   * `textureheight` is the wall textures' heights by name (vanilla's
+   * `textureheight[]`, e.g. `Textures#heightOf`), which raise-to-texture
+   * floors measure. A platform that has none leaves it out; such a floor
+   * is then an error.
    */
-  loadLevel(level: Level): void {
+  loadLevel(level: Level, textureheight?: World['textureheight']): void {
     this.level = level;
     this.player = null; // nothing of the last level survives a failed spawn
     this.world = newWorld(level, this.skill, this.rng);
+    if (textureheight) this.world.textureheight = textureheight;
     try {
       spawnMapThings(this.world);
     } finally {

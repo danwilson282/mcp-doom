@@ -163,6 +163,16 @@ describe('loadTextures: every texture, by number and by name (R_InitTextures)', 
     expect(textures.textures[0]!.name).toBe('AASHITTY');
   });
 
+  it('heightOf: a texture\'s height by name, in fixed point (textureheight[], for the sim)', () => {
+    expect(textures.heightOf('COMBO')).toBe(6 * FRACUNIT);
+    expect(textures.heightOf('lower')).toBe(textures.textures[2]!.height * FRACUNIT);
+    expect(() => textures.heightOf('NOPE')).toThrow(/NOPE/);
+  });
+
+  it('VANILLA QUIRK: heightOf("-") is texture 0\'s height, since "-" is texture 0', () => {
+    expect(textures.heightOf('-')).toBe(4 * FRACUNIT);
+  });
+
   it('returns -1 for an unknown name; numForName throws instead (R_TextureNumForName)', () => {
     expect(textures.checkNumForName('NOPE')).toBe(-1);
     expect(() => textures.numForName('NOPE')).toThrow(/NOPE/);

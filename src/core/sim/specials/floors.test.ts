@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { DOOR_SECTOR, doorMap } from '../../../../test/helpers/doorMap';
+import { DONUT, donutMap } from '../../../../test/helpers/donutMap';
 import { mapLumps, type MapSectorSpec } from '../../../../test/helpers/mapBuilder';
 import { rowBoundary, rowMap } from '../../../../test/helpers/rowMap';
 import { thingAt } from '../../../../test/helpers/thingAt';
@@ -13,7 +14,7 @@ import { Wad } from '../../wad/Wad';
 import { states } from '../info';
 import { MF_DROPOFF, MF_SHOOTABLE, MF_SOLID } from '../mobjFlags';
 import { newWorld, type World } from '../spawn';
-import { evBuildStairs, evDoFloor, FloorMove, FLOORSPEED, type FloorType } from './floors';
+import { evBuildStairs, evDoDonut, evDoFloor, FloorMove, FLOORSPEED, type FloorType } from './floors';
 
 /** The rooms of a `rowMap` world; tag 1 marks the sectors the floor line moves. */
 function rowWorld(rooms: readonly MapSectorSpec[]): World {
@@ -276,5 +277,89 @@ describe('evBuildStairs (EV_BuildStairs)', () => {
       [room2, 16],
     ]);
     expect(room1!.specialdata).toBeNull();
+  });
+});
+
+describe('raiseToTexture (EV_DoFloor): up by the shortest lower texture', () => {
+  /** Texture heights for these tests, as `Textures#heightOf` would give them (fixed). "-" is AASHITTY's 64. */
+  const HEIGHTS: Record<string, number> = { '-': 64, STEP16: 16, STEP24: 24, TALL128: 128, TINY8: 8 };
+  const heights = (name: string): number => {
+    const h = HEIGHTS[name];
+    if (h === undefined) throw new Error(`textures: "${name}" not found`);
+    return h * FRACUNIT;
+  };
+
+  /** The middle room at floor 0; its two boundaries' sides get these lower textures (front, back). */
+  function textured(west: [string, string], east: [string, string]): World {
+    const world = threeRooms(0, 0, 0);
+    world.textureheight = heights;
+    const { lines, sides } = world.level;
+    const [w, e] = [lines[rowBoundary(3, 0)]!, lines[rowBoundary(3, 1)]!];
+    sides[w.sidenum[0]]!.bottomtexture = west[0];
+    sides[w.sidenum[1]]!.bottomtexture = west[1];
+    sides[e.sidenum[0]]!.bottomtexture = east[0];
+    sides[e.sidenum[1]]!.bottomtexture = east[1];
+    // A one-sided wall of the middle room: never looked at, however short.
+    sides[lines[2]!.sidenum[0]]!.bottomtexture = 'TINY8';
+    return world;
+  }
+
+  it('looks at both sides of every two-sided line, and rises by the shortest: 16', () => {
+    const world = textured(['TALL128', 'STEP24'], ['STEP16', 'TALL128']);
+    const floor = start(world, 'raiseToTexture');
+    expect(floor).toMatchObject({ direction: 1, speed: FLOORSPEED });
+    expect(units(floor.floordestheight)).toBe(16);
+  });
+
+  it('VANILLA QUIRK: a side with no lower texture ("-") counts as texture 0, 64 tall', () => {
+    const world = textured(['-', '-'], ['TALL128', 'TALL128']);
+    expect(units(start(world, 'raiseToTexture').floordestheight)).toBe(64);
+  });
+
+  it('needs the wall textures: a world without them can\'t measure', () => {
+    const world = threeRooms(0, 0, 0);
+    expect(() => evDoFloor(world, switchLine(world), 'raiseToTexture')).toThrow(/wall textures/);
+  });
+});
+
+describe('evDoDonut (EV_DoDonut)', () => {
+  const donutWorld = (): World => newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', donutMap()))), 'MAP01'), sk_medium, new Random());
+  const sector = (world: World, n: number): Sector => world.level.sectors[n]!;
+  const TAG1 = { tag: 1 };
+
+  it('lowers the hole and raises the ring, both to the outer room\'s floor, at half speed', () => {
+    const world = donutWorld();
+    expect(evDoDonut(world, TAG1)).toBe(true);
+    const ring = sector(world, DONUT.ring).specialdata;
+    const hole = sector(world, DONUT.hole).specialdata;
+    expect(ring).toBeInstanceOf(FloorMove);
+    expect(hole).toBeInstanceOf(FloorMove);
+    expect(ring).toMatchObject({ type: 'donutRaise', direction: 1, speed: FLOORSPEED / 2, floordestheight: 0, texture: 'FLOOR_O', newspecial: 0 });
+    expect(hole).toMatchObject({ type: 'lowerFloor', direction: -1, speed: FLOORSPEED / 2, floordestheight: 0 });
+    expect(floors(world)).toHaveLength(2);
+  });
+
+  it('on arrival the ring takes the outer room\'s flat, and loses its special (the slime is gone)', () => {
+    const world = donutWorld();
+    evDoDonut(world, TAG1);
+    for (let i = 0; i < 200; i++) world.thinkers.run();
+    expect(floors(world)).toEqual([]);
+    expect(sector(world, DONUT.hole)).toMatchObject({ floorheight: 0, floorpic: 'FLOOR_H', specialdata: null });
+    expect(sector(world, DONUT.ring)).toMatchObject({ floorheight: 0, floorpic: 'FLOOR_O', special: 0, specialdata: null });
+  });
+
+  it('skips a hole that is already moving, and says so', () => {
+    const world = donutWorld();
+    evDoDonut(world, TAG1);
+    expect(evDoDonut(world, TAG1)).toBe(false);
+    expect(floors(world)).toHaveLength(2);
+  });
+
+  it('VANILLA QUIRK: it never checks whether the ring is busy: a second mover takes it over', () => {
+    const world = donutWorld();
+    const busy = new FloorMove(world, sector(world, DONUT.ring), 'raiseFloor');
+    sector(world, DONUT.ring).specialdata = busy;
+    evDoDonut(world, TAG1);
+    expect(sector(world, DONUT.ring).specialdata).not.toBe(busy);
   });
 });
