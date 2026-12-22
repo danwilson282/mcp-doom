@@ -1,8 +1,8 @@
-// Moving things around the map without walking through walls, and filing
-// them where they can be found. Our slice of p_map.c (P_CheckPosition,
-// PIT_CheckLine, P_TryMove, P_SlideMove) and of p_maputl.c
-// (P_PointOnLineSide, P_BoxOnLineSide, P_LineOpening, P_AproxDistance,
-// P_SetThingPosition, P_UnsetThingPosition), P_ThingHeightClip and
+// Moving things around the map without walking through walls or each other,
+// and filing them where they can be found. Our slice of p_map.c
+// (P_CheckPosition, PIT_CheckThing, PIT_CheckLine, P_TryMove, P_SlideMove)
+// and of p_maputl.c (P_PointOnLineSide, P_BoxOnLineSide, P_LineOpening,
+// P_AproxDistance, P_SetThingPosition, P_UnsetThingPosition), P_ThingHeightClip and
 // P_ChangeSector, which re-fit things under a moving floor or ceiling, and
 // P_TeleportMove, which drops a teleporting thing on its destination.
 import type { Level } from '../map/Level';
@@ -21,7 +21,7 @@ import { mobjinfo, mobjType, stateNum } from './info';
 import { damageMobj } from './interaction';
 import { traceLines } from './lineTrace';
 import type { Mobj } from './Mobj';
-import { MF_DROPOFF, MF_DROPPED, MF_NOBLOCKMAP, MF_NOSECTOR, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { MF_DROPOFF, MF_DROPPED, MF_NOBLOCKMAP, MF_NOSECTOR, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
 import { removeMobj, setMobjState } from './mobjState';
 import { spawnMobj, type World } from './spawn';
 
@@ -147,8 +147,8 @@ function blockIndex(level: Placing, x: number, y: number): number {
  * Only the centre counts: a thing straddling two sectors or blocks is
  * listed in one. So the renderer draws a thing only if the BSP walk reaches
  * the sector its centre is in, even when part of it pokes into a room in
- * view; and collision (Lesson 40) searches every block a box *plus* the
- * biggest thing radius could reach.
+ * view; and collision (`checkPosition`) searches every block a box *plus*
+ * the biggest thing radius could reach.
  *
  * To move a thing: `unsetThingPosition`, change x and y, `setThingPosition`.
  */
@@ -232,7 +232,7 @@ export function thingLinks(level: Placing & Pick<Level, 'sectors'>, thing: Mobj)
 }
 
 /** The parts of the level a move reads and writes: the lines to hit, and the lists to refile the thing in. */
-export type Moving = Pick<Level, 'blockmap' | 'blocklinks' | 'lines' | 'nodes' | 'subsectors' | 'validcount' | 'crossSpecialLine'>;
+export type Moving = Pick<Level, 'blockmap' | 'blocklinks' | 'lines' | 'nodes' | 'subsectors' | 'validcount' | 'crossSpecialLine' | 'touchSpecialThing'>;
 
 /**
  * The biggest step up a thing can take, and the biggest drop a thing without
@@ -265,37 +265,31 @@ export interface PositionCheck {
   spechit: Line[];
 }
 
+/** What a position check reads: the lines and the things filed in the blocks. */
+export type Checking = Pick<Level, 'blockmap' | 'blocklinks' | 'lines' | 'nodes' | 'subsectors' | 'validcount' | 'touchSpecialThing'>;
+
 /**
- * Could a thing of this `radius` stand at (x, y)? Null if a line blocks it,
- * otherwise the floor and ceiling it would have. Our `P_CheckPosition`
- * (p_map.c), lines only: vanilla first tests the thing against other things
- * (`PIT_CheckThing`), which comes with items and solid things (Lesson 40).
+ * Could `thing` stand at (x, y)? Null if a thing or a line blocks it,
+ * otherwise the floor and ceiling it would have there. Our
+ * `P_CheckPosition` (p_map.c): first the things near the spot
+ * (`checkThing`), then the lines (`checkLineAgainstBox`).
  *
  * The box covers at most 2×2 blocks for a player (32 units wide, blocks 128),
  * and every line listed in them is tested once, thanks to `validcount`.
  */
-export function checkPosition(
-  level: Pick<Level, 'blockmap' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>,
-  radius: number,
-  x: number,
-  y: number,
-): PositionCheck | null {
-  const [ok, found] = checkPositionHeights(level, radius, x, y);
+export function checkPosition(level: Checking, thing: Mobj, x: number, y: number): PositionCheck | null {
+  const [ok, found] = checkPositionHeights(level, thing, x, y);
   return ok ? found : null;
 }
 
 /**
  * `checkPosition`'s work: whether the box fits, and the heights found
- * either way. When a line blocks, the heights are what the check had
+ * either way. When something blocks, the heights are what the check had
  * narrowed them to by then, as vanilla leaves them in its `tm*` globals:
  * `thingHeightClip` reads them even when the thing is stuck.
  */
-function checkPositionHeights(
-  level: Pick<Level, 'blockmap' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>,
-  radius: number,
-  x: number,
-  y: number,
-): [ok: boolean, found: PositionCheck] {
+function checkPositionHeights(level: Checking, thing: Mobj, x: number, y: number): [ok: boolean, found: PositionCheck] {
+  const { radius } = thing;
   const tmbbox: BBox = [(y + radius) | 0, (y - radius) | 0, (x - radius) | 0, (x + radius) | 0];
 
   // Start from the sector under the centre; lines the box straddles can only narrow it.
@@ -309,11 +303,27 @@ function checkPositionHeights(
 
   level.validcount++;
 
+  // Check things first. A thing is filed in the block under its centre
+  // only, but its box can reach up to MAXRADIUS into the next block: widen
+  // the search by that much, or a big thing just over a block edge is missed.
   const { bmaporgx, bmaporgy } = level.blockmap;
-  const xl = ((tmbbox[BOXLEFT] - bmaporgx) | 0) >> MAPBLOCKSHIFT;
-  const xh = ((tmbbox[BOXRIGHT] - bmaporgx) | 0) >> MAPBLOCKSHIFT;
-  const yl = ((tmbbox[BOXBOTTOM] - bmaporgy) | 0) >> MAPBLOCKSHIFT;
-  const yh = ((tmbbox[BOXTOP] - bmaporgy) | 0) >> MAPBLOCKSHIFT;
+  let xl = ((tmbbox[BOXLEFT] - bmaporgx - MAXRADIUS) | 0) >> MAPBLOCKSHIFT;
+  let xh = ((tmbbox[BOXRIGHT] - bmaporgx + MAXRADIUS) | 0) >> MAPBLOCKSHIFT;
+  let yl = ((tmbbox[BOXBOTTOM] - bmaporgy - MAXRADIUS) | 0) >> MAPBLOCKSHIFT;
+  let yh = ((tmbbox[BOXTOP] - bmaporgy + MAXRADIUS) | 0) >> MAPBLOCKSHIFT;
+
+  const checkOne = (other: Mobj): boolean => checkThing(level, thing, x, y, other);
+  for (let bx = xl; bx <= xh; bx++) {
+    for (let by = yl; by <= yh; by++) {
+      if (!blockThingsIterator(level, bx, by, checkOne)) return [false, found];
+    }
+  }
+
+  // Check lines: they're listed in every block they pass through, so no widening.
+  xl = ((tmbbox[BOXLEFT] - bmaporgx) | 0) >> MAPBLOCKSHIFT;
+  xh = ((tmbbox[BOXRIGHT] - bmaporgx) | 0) >> MAPBLOCKSHIFT;
+  yl = ((tmbbox[BOXBOTTOM] - bmaporgy) | 0) >> MAPBLOCKSHIFT;
+  yh = ((tmbbox[BOXTOP] - bmaporgy) | 0) >> MAPBLOCKSHIFT;
 
   const checkLine = (line: Line): boolean => checkLineAgainstBox(line, tmbbox, found);
   for (let bx = xl; bx <= xh; bx++) {
@@ -322,6 +332,48 @@ function checkPositionHeights(
     }
   }
   return [true, found];
+}
+
+/**
+ * Another thing near where `thing` wants to stand at (x, y): false if it's
+ * in the way, true if not. Our `PIT_CheckThing` (p_map.c), for things that
+ * walk.
+ *
+ * Only solid, special or shootable things matter. Two boxes collide when the
+ * centres are less than the two radii (`blockdist`) apart on both axes;
+ * touching edges don't count. Heights don't come into it at all: to each
+ * other, things are infinitely tall posts, so a player can't step over a
+ * barrel or walk under a hanging lamp.
+ *
+ * A special (an item) is touched, if the mover picks things up
+ * (`MF_PICKUP`: the player), by the level's `touchSpecialThing`, which may
+ * take it out of the world; it blocks only if it's solid as well. The
+ * touch happens during the check, so it counts even if the move then fails
+ * on a step or a low ceiling: bumping an item is enough.
+ *
+ * Not built yet: a charging lost soul slamming into what it hits (Lesson
+ * 46) and missiles exploding on things (Lesson 43).
+ */
+function checkThing(level: Pick<Level, 'touchSpecialThing'>, thing: Mobj, x: number, y: number, other: Mobj): boolean {
+  if (!(other.flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE))) return true;
+
+  const blockdist = (other.radius + thing.radius) | 0;
+  if (Math.abs(other.x - x) >= blockdist || Math.abs(other.y - y) >= blockdist) {
+    return true; // didn't hit it
+  }
+
+  // Don't clip against self.
+  if (other === thing) return true;
+
+  // Check for special pickup.
+  if (other.flags & MF_SPECIAL) {
+    const solid = other.flags & MF_SOLID;
+    // Can remove the thing.
+    if (thing.flags & MF_PICKUP) level.touchSpecialThing?.(other, thing);
+    return !solid;
+  }
+
+  return !(other.flags & MF_SOLID);
 }
 
 /**
@@ -361,8 +413,8 @@ function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): bo
 
 /**
  * Moves `thing` to (x, y) if it fits there; returns whether it moved. Our
- * `P_TryMove` (p_map.c). First the lines must let the box through
- * (`checkPosition`), then the heights there must suit it:
+ * `P_TryMove` (p_map.c). First the things and lines must let the box
+ * through (`checkPosition`), then the heights there must suit it:
  *
  * - the gap between floor and ceiling is at least the thing's height;
  * - the ceiling is above its head as it stands now (it can't walk in under
@@ -382,11 +434,10 @@ function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): bo
  * isn't crossing it, and only where the box ends up is looked at, not the
  * path there (moves are short enough for that: see `xyMovement`).
  *
- * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on) and
- * other things in the way (Lesson 40).
+ * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on).
  */
 export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boolean {
-  const tm = checkPosition(level, thing.radius, x, y);
+  const tm = checkPosition(level, thing, x, y);
   if (!tm) return false;
 
   if (tm.ceilingz - tm.floorz < thing.height) return false; // doesn't fit
@@ -495,7 +546,7 @@ export function thingHeightClip(thing: Mobj): boolean {
   const onfloor = thing.z === thing.floorz;
   // VANILLA QUIRK: the result of P_CheckPosition is ignored: a thing stuck
   // in a wall still takes whatever heights the check had found when it stopped.
-  const [, tm] = checkPositionHeights(thing.level, thing.radius, thing.x, thing.y);
+  const [, tm] = checkPositionHeights(thing.level, thing, thing.x, thing.y);
   thing.floorz = tm.floorz;
   thing.ceilingz = tm.ceilingz;
 

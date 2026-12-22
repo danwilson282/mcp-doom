@@ -73,6 +73,19 @@ describe('overlayText', () => {
     expect(text.split('\n').at(-1)).toBe('secrets   1/3');
   });
 
+  it('shows player 1’s health, armour and items found, before the secrets', () => {
+    const text = overlayText({
+      gametic: 70,
+      ticRate: 35,
+      frameRate: 60,
+      paused: false,
+      cmd: { forwardmove: 0, sidemove: 0, angleturn: 0, buttons: 0 },
+      stats: { health: 101, armor: 3, items: 4, totalitems: 41 },
+      secrets: { found: 1, total: 3 },
+    });
+    expect(text.split('\n').slice(-2)).toEqual(['health    101   armour 3   items 4/41', 'secrets   1/3']);
+  });
+
   it('says paused instead of a rate', () => {
     const text = overlayText({
       gametic: 70,

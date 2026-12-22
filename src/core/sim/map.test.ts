@@ -13,7 +13,8 @@ import { sk_medium } from '../game/skill';
 import { Random } from '../math/random';
 import { states } from './info';
 import { Mobj } from './Mobj';
-import { MF_DROPOFF, MF_DROPPED, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { MF_DROPOFF, MF_DROPPED, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
+import { removeMobj } from './mobjState';
 import { newWorld, type World } from './spawn';
 import { DOOR_SECTOR, doorMap } from '../../../test/helpers/doorMap';
 import { playerAt, thingAt } from '../../../test/helpers/thingAt';
@@ -148,7 +149,6 @@ function twoRooms(middleFlags = ML_TWOSIDED, east = { floor: 24, ceiling: 128 })
   return loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, linedefs, sectors }))), 'MAP01');
 }
 
-const RADIUS = toFixed(16);
 /**
  * A player-sized thing (radius 16, height 56) at (x, y) map units in
  * `level`, feet at `z`, standing on the floor there (`floorz` = z) under the
@@ -158,7 +158,8 @@ const RADIUS = toFixed(16);
 const at = (level: Level, x: number, y: number, z = 0, flags = MF_DROPOFF) => thingAt(level, x, y, { z, flags });
 
 describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
-  const clear = (level: Level, x: number, y: number) => checkPosition(level, RADIUS, toFixed(x), toFixed(y));
+  /** A player-sized mover standing at (x, y), checked where it stands (it never blocks itself). */
+  const clear = (level: Level, x: number, y: number) => checkPosition(level, at(level, x, y), toFixed(x), toFixed(y));
 
   it('is clear in the middle of a room, with that sector’s floor and ceiling', () => {
     expect(clear(twoRooms(), 64, 64)).toEqual({ floorz: 0, ceilingz: toFixed(128), dropoffz: 0, spechit: [] });
@@ -175,8 +176,9 @@ describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
   it('lets the box touch a wall but not cross it, by even 1/65536 of a unit', () => {
     const level = twoRooms();
     // Box left edge exactly on x = 0: the line's bbox only touches the box's.
-    expect(checkPosition(level, RADIUS, toFixed(16), toFixed(64))).not.toBeNull();
-    expect(checkPosition(level, RADIUS, toFixed(16) - 1, toFixed(64))).toBeNull();
+    const mover = at(level, 64, 64);
+    expect(checkPosition(level, mover, toFixed(16), toFixed(64))).not.toBeNull();
+    expect(checkPosition(level, mover, toFixed(16) - 1, toFixed(64))).toBeNull();
   });
 
   it('lets the box straddle an open two-sided line, narrowing to its opening', () => {
@@ -195,6 +197,142 @@ describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
     clear(level, 64, 64);
     clear(level, 128, 64);
     expect(level.validcount).toBe(2);
+  });
+});
+
+describe('checkPosition tests things first (PIT_CheckThing)', () => {
+  // Every thing here is player-sized (radius 16), so two boxes overlap when
+  // the centres are less than blockdist = 16 + 16 = 32 apart on both axes.
+  it('is blocked by a solid thing whose box overlaps, not one whose box only touches', () => {
+    const level = twoRooms();
+    const mover = at(level, 20, 64);
+    at(level, 100, 64, 0, MF_SOLID);
+    expect(checkPosition(level, mover, toFixed(68), toFixed(64))).not.toBeNull(); // 32 apart: edges touch
+    expect(checkPosition(level, mover, toFixed(68) + 1, toFixed(64))).toBeNull();
+    expect(checkPosition(level, mover, toFixed(100), toFixed(31))).not.toBeNull(); // overlapping in x, clear in y
+    expect(checkPosition(level, mover, toFixed(100), toFixed(33))).toBeNull();
+  });
+
+  it('ignores things that are neither solid, special nor shootable (decorations, corpses)', () => {
+    const level = twoRooms();
+    const mover = at(level, 20, 64);
+    at(level, 100, 64, 0, 0);
+    expect(checkPosition(level, mover, toFixed(100), toFixed(64))).not.toBeNull();
+  });
+
+  it('never blocks a thing on itself', () => {
+    const level = twoRooms();
+    const mover = at(level, 64, 64, 0, MF_SOLID);
+    expect(checkPosition(level, mover, toFixed(64), toFixed(64))).not.toBeNull();
+  });
+
+  it('treats things as infinitely tall: one far overhead still blocks', () => {
+    const level = twoRooms();
+    const mover = at(level, 20, 64);
+    at(level, 100, 64, 100, MF_SOLID); // feet at 100, the mover's head at 56
+    expect(checkPosition(level, mover, toFixed(100), toFixed(64))).toBeNull();
+  });
+
+  it('finds a thing filed in a block its box reaches into but the mover’s box doesn’t', () => {
+    // A thing is filed under its centre only. Blocks are 128 wide from the
+    // origin at x = -8, so block 1 starts at 120: the solid thing's centre
+    // (130) is in it, though its box reaches back to 114; the mover's box at
+    // x = 100 (84..116) is all in block 0.
+    // So the search must widen the box by MAXRADIUS, or it would miss it.
+    const level = twoRooms();
+    const mover = at(level, 20, 64);
+    at(level, 130, 64, 0, MF_SOLID);
+    expect(checkPosition(level, mover, toFixed(100), toFixed(64))).toBeNull();
+  });
+
+  it('stops at a blocking thing before testing any line', () => {
+    // Straddling the step at x = 128, the lines would raise the floor to 24.
+    // With a solid thing in the way, the check stops first, so a re-fit after
+    // a floor move (which ignores "blocked") sees only the centre's sector.
+    const level = twoRooms();
+    const mover = at(level, 120, 64);
+    at(level, 120, 80, 0, MF_SOLID);
+    expect(checkPosition(level, mover, toFixed(120), toFixed(64))).toBeNull();
+    thingHeightClip(mover);
+    expect(mover.floorz).toBe(0);
+  });
+
+  it('tryMove refuses to walk into a solid thing', () => {
+    const level = twoRooms();
+    const mover = at(level, 64, 64);
+    at(level, 100, 64, 0, MF_SOLID);
+    expect(tryMove(level, mover, toFixed(70), toFixed(64))).toBe(false);
+    expect(mover.x).toBe(toFixed(64));
+  });
+});
+
+describe('checkPosition touches special things (PIT_CheckThing → P_TouchSpecialThing)', () => {
+  /** The two-room map, recording each touch the level reports as "special (x) touched by toucher (x)". */
+  function touching(): { level: Level; touched: string[] } {
+    const level = twoRooms();
+    const touched: string[] = [];
+    level.touchSpecialThing = (special, toucher) => touched.push(`${special.x >> 16} by ${toucher.x >> 16}`);
+    return { level, touched };
+  }
+
+  it('a mover with MF_PICKUP touches a special it overlaps, and walks on through it', () => {
+    const { level, touched } = touching();
+    const mover = at(level, 20, 64, 0, MF_DROPOFF | MF_PICKUP);
+    at(level, 100, 64, 0, MF_SPECIAL);
+    expect(checkPosition(level, mover, toFixed(80), toFixed(64))).not.toBeNull();
+    expect(touched).toEqual(['100 by 20']);
+  });
+
+  it('a mover without MF_PICKUP (a monster) passes over it and leaves it be', () => {
+    const { level, touched } = touching();
+    const mover = at(level, 20, 64);
+    at(level, 100, 64, 0, MF_SPECIAL);
+    expect(checkPosition(level, mover, toFixed(80), toFixed(64))).not.toBeNull();
+    expect(touched).toEqual([]);
+  });
+
+  it('a special that is also solid is touched and still blocks', () => {
+    const { level, touched } = touching();
+    const mover = at(level, 20, 64, 0, MF_PICKUP);
+    at(level, 100, 64, 0, MF_SPECIAL | MF_SOLID);
+    expect(checkPosition(level, mover, toFixed(80), toFixed(64))).toBeNull();
+    expect(touched).toEqual(['100 by 20']);
+  });
+
+  it('touches only what the box overlaps, and every one it overlaps', () => {
+    const { level, touched } = touching();
+    const mover = at(level, 20, 64, 0, MF_PICKUP);
+    at(level, 90, 64, 0, MF_SPECIAL);
+    at(level, 110, 64, 0, MF_SPECIAL);
+    at(level, 113, 64, 0, MF_SPECIAL); // 33 away: just out of reach
+    expect(checkPosition(level, mover, toFixed(80), toFixed(64))).not.toBeNull();
+    expect(touched.sort()).toEqual(['110 by 20', '90 by 20']);
+  });
+
+  it('a touched item that removes itself mid-search doesn’t stop the search', () => {
+    // P_TouchSpecialThing removes the item while the block's list is being
+    // walked: the walk must carry on to the things after it.
+    const level = twoRooms();
+    const mover = at(level, 20, 64, 0, MF_PICKUP);
+    const first = at(level, 90, 64, 0, MF_SPECIAL);
+    const second = at(level, 92, 64, 0, MF_SPECIAL);
+    const touched: Mobj[] = [];
+    level.touchSpecialThing = (special) => {
+      touched.push(special);
+      removeMobj(special);
+    };
+    checkPosition(level, mover, toFixed(80), toFixed(64));
+    expect(touched).toHaveLength(2);
+    expect(touched).toContain(first);
+    expect(touched).toContain(second);
+  });
+
+  it('a bare level (no world) touches nothing', () => {
+    const level = twoRooms();
+    const mover = at(level, 20, 64, 0, MF_PICKUP);
+    at(level, 100, 64, 0, MF_SPECIAL);
+    expect(level.touchSpecialThing).toBeNull();
+    expect(checkPosition(level, mover, toFixed(80), toFixed(64))).not.toBeNull();
   });
 });
 
@@ -237,10 +375,11 @@ describe('tryMove crosses special lines (spechit, P_TryMove → P_CrossSpecialLi
   it('checkPosition lists the special lines the box touches (and only those)', () => {
     const { level } = openDoor();
     // Box 114..146 straddles both door faces (x = 128, 144: special 1).
-    const tm = checkPosition(level, RADIUS, toFixed(130), toFixed(64));
+    const mover = at(level, 64, 64);
+    const tm = checkPosition(level, mover, toFixed(130), toFixed(64));
     expect(tm?.spechit.map((l) => level.lines.indexOf(l)).sort()).toEqual([8, 9]);
     // In the middle of the west room it touches none.
-    expect(checkPosition(level, RADIUS, toFixed(64), toFixed(64))?.spechit).toEqual([]);
+    expect(checkPosition(level, mover, toFixed(64), toFixed(64))?.spechit).toEqual([]);
   });
 
   it('touching a special line is not crossing it', () => {

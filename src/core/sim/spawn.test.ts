@@ -286,6 +286,13 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
     expect(p.cmd).toEqual(emptyTicCmd());
   });
 
+  it('starts the player with full health on both the player and the body, no armour, nothing found (G_PlayerReborn)', () => {
+    const { p } = player1([{ x: 64, y: -32, angle: 90, type: 1 }]);
+    expect([p.health, p.mo.health]).toEqual([100, 100]);
+    expect([p.armorpoints, p.armortype]).toEqual([0, 0]);
+    expect([p.itemcount, p.secretcount, p.bonuscount]).toEqual([0, 0, 0]);
+  });
+
   it('uses the type-1 thing, not other players’ starts or monsters', () => {
     const { world, p } = player1([
       { x: 10, y: 10, angle: 0, type: 2 }, // player 2 start

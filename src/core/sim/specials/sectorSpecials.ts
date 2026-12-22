@@ -1,7 +1,7 @@
 // What a sector does to a player standing in it: the damaging floors and
 // the secrets. Our P_PlayerInSpecialSector (p_spec.c).
 //
-// Not built yet: the radiation suit (`pw_ironfeet`, Lesson 40) that keeps
+// Not built yet: the radiation suit (`pw_ironfeet`, Lesson 40b) that keeps
 // the slime off, god mode (Lesson 47), and special 11's exit (Lesson 48).
 import { damageMobj, type DamageWorld } from '../interaction';
 import type { Player } from '../player';
@@ -52,7 +52,7 @@ export function playerInSpecialSector(world: SectorSpecialWorld, player: Player)
     case 4: // STROBE HURT
       // VANILLA QUIRK: here even the suit leaks: vanilla rolls `P_Random() < 5`
       // (2%) to hurt a player wearing one, every tic, so with the suit (Lesson
-      // 40) this floor rolls the dice on every tic you stand on it.
+      // 40b) this floor rolls the dice on every tic you stand on it.
       if (bite) damageMobj(world, player.mo, 20);
       break;
     case 9: // SECRET SECTOR

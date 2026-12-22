@@ -558,15 +558,35 @@ Every lesson below uses these fields:
 - **Original refs:** `p_spec.c` (`P_PlayerInSpecialSector`, `P_SpawnSpecials`), `p_doors.c` (`P_SpawnDoorCloseIn30`, `P_SpawnDoorRaiseIn5Mins`, `T_VerticalDoor`).
 - **Size:** M
 
-### Lesson 40: Items, pickups & player stats
-- **Goal:** Pick up health, armour, ammo, keys and weapons, tracked in player state.
-- **Concepts:** `MF_SPECIAL` things; touching via `PIT_CheckThing` in movement; `P_TouchSpecialThing` dispatch by sprite; player state (health, armour type and points, ammo and max ammo, weapons owned, cards); pickup palette flash (`bonuscount`); keys and locked doors.
-- **You'll build:** `src/core/sim/interaction.ts` (`touchSpecialThing`), the player stats model, `PIT_CheckThing` in `checkPosition`, and locked-door checks in `doors.ts`.
-- **Tests:** Each pickup category; caps (200 health with a soulsphere, ammo max); a locked door refuses without the key; the bonus flash palette is selected.
-- **Observable outcome:** 📸 Walking over items picks them up (with the bonus flash), and key doors open only with the key; screenshot of the flash.
-- **Done when:** You can walk over items to collect them and open key doors.
-- **Original refs:** `p_inter.c` (`P_TouchSpecialThing`, `P_GiveAmmo`, `P_GiveWeapon`, `P_GiveBody`, `P_GiveArmor`, `P_GiveCard`), `p_map.c` (`PIT_CheckThing`), `p_doors.c` (lock checks).
+### Lesson 40a: Touching things: solid things & health pickups
+- **Goal:** Things now get in your way, and walking over health and armour picks them up, with a gold flash, tracked in player state.
+- **Concepts:** `PIT_CheckThing` in `P_CheckPosition` (things are tested before lines; `blockdist`; solid things block, infinitely tall; an `MF_SPECIAL` thing touched by an `MF_PICKUP` thing); `P_TouchSpecialThing`'s checks (the toucher's height window, the dead don't pick up) and its dispatch by sprite; player stats (`health` mirrored on the body, `armorpoints`/`armortype`, `itemcount`); `P_GiveBody`, `P_GiveArmor`, the bonuses, soulsphere and megasphere caps (100, 200); `bonuscount` and the bonus palette (`ST_doPaletteStuff`).
+- **You'll build:** thing checks in `checkPosition` (now taking the moving thing); `touchSpecialThing`, `giveBody`, `giveArmor` in `src/core/sim/interaction.ts`; the player's health, armour, item count and `bonuscount`; `playerPalette` in `src/core/ui/screenFlash.ts`; the shell's palette following the player; health and armour in the debug overlay.
+- **Tests:** Solid things block, non-solid don't, self is skipped; a special is touched only by a picker-up, within its height window; each health and armour pickup with its cap; green armour refused at 100; item count; the bonus palette for each `bonuscount`.
+- **Observable outcome:** 📸 Walking over a health or armour item in Freedoom2 MAP01 picks it up (health or armour goes up in the overlay) with the gold bonus flash; screenshot of the flash.
+- **Done when:** Things block you, and you can collect health and armour.
+- **Original refs:** `p_map.c` (`P_CheckPosition`, `PIT_CheckThing`), `p_inter.c` (`P_TouchSpecialThing`, `P_GiveBody`, `P_GiveArmor`), `st_stuff.c` (`ST_doPaletteStuff`), `g_game.c` (`G_PlayerReborn`).
 - **Size:** M
+
+### Lesson 40b: Ammo, weapons & power-ups
+- **Goal:** Pick up ammo, weapons, the backpack and the power-ups.
+- **Concepts:** ammo types, `clipammo` and `maxammo`; `P_GiveAmmo` (clips, double ammo on the easiest and hardest skills, dropped items give half); the backpack doubling the maximum; `P_GiveWeapon` (`weaponowned`, the ammo that comes with a weapon); `P_GivePower` (invulnerability, berserk, invisibility, the radiation suit, the computer map, light amplification) and their countdowns; the suit keeping slime off (Lesson 39c's check).
+- **You'll build:** the ammo, weapon and power rows of `touchSpecialThing`; `giveAmmo`, `giveWeapon`, `givePower`; ammo, weapons owned and powers in the player model; power countdowns in `playerThink`; the suit check in `playerInSpecialSector`; the radiation palette.
+- **Tests:** Each ammo pickup with skill doubling and dropped halves; max ammo and the backpack; a weapon gives ammo once; power durations and countdowns; the suit stops slime damage.
+- **Observable outcome:** The overlay shows ammo and weapons owned going up as you walk over them; wearing the suit, slime doesn't hurt (a test prints health per tic).
+- **Done when:** Every ammo, weapon and power-up can be collected.
+- **Original refs:** `p_inter.c` (`P_GiveAmmo`, `P_GiveWeapon`, `P_GivePower`, `P_TouchSpecialThing`), `p_user.c` (`P_PlayerThink`'s countdowns), `d_items.c` (`weaponinfo`).
+- **Size:** M
+
+### Lesson 40c: Keys & locked doors
+- **Goal:** Pick up keycards and skull keys, and open the doors locked to them.
+- **Concepts:** `P_GiveCard` and `cards[]`; the locked door specials (26–28 and 32–34 via `EV_VerticalDoor`, 99 and 133–137 via `EV_DoLockedDoor`); either key (card or skull) opening a coloured lock; the refusal message (stored for the HUD in Lesson 49); keys in multiplayer stay put.
+- **You'll build:** the key rows of `touchSpecialThing`, `giveCard`, the lock checks in `doors.ts`, `evDoLockedDoor`, and keys in the debug overlay.
+- **Tests:** Each key; a locked door refuses without the key and opens with either colour; the blazing locked doors; a monster can't open a locked door.
+- **Observable outcome:** 📸 A key door in Freedoom2 refuses to open until you pick up its key; screenshot of the opened door.
+- **Done when:** You can walk over keys to collect them and open key doors.
+- **Original refs:** `p_inter.c` (`P_GiveCard`), `p_doors.c` (`EV_VerticalDoor`, `EV_DoLockedDoor`).
+- **Size:** S
 
 ---
 

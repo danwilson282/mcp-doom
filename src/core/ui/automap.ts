@@ -359,7 +359,7 @@ function drawLineCharacter(
  * it, only lines the player has seen (`ML_MAPPED`, set by the renderer from
  * Lesson 19 on) are drawn, as in a normal game. Until there's a player, the
  * shell always reveals. (The computer area map power-up, which draws unseen
- * lines in grey, comes with items in Lesson 40.)
+ * lines in grey, comes with the power-ups in Lesson 40b.)
  *
  * The order matters: a secret door is a two-sided line with a ceiling
  * change, but the `ML_SECRET` test comes first, so it's drawn as a plain

@@ -7,7 +7,7 @@
 // momentum, size, floor and ceiling). The body is moved by the mobj
 // thinker, in its turn in the thinker list (mobjMove.ts); it points back
 // with `mo.player`. Spawning it is `spawnPlayer` (spawn.ts).
-import { BT_USE, type TicCmd } from '../game/ticcmd';
+import { BT_USE, emptyTicCmd, type TicCmd } from '../game/ticcmd';
 import type { Level } from '../map/Level';
 import { ANG90, angleAdd, FINEANGLES, FINEMASK, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
@@ -43,8 +43,57 @@ export interface Player {
   bob: number;
   /** Use was held last tic: a press uses a line once, however long it's held. */
   usedown: boolean;
+  /**
+   * Hit points, 0–200. Vanilla keeps them twice: here, and on the body
+   * (`mo.health`), which is what damage and death read. Pickups set both;
+   * damage takes from both, but only this one stops at 0.
+   */
+  health: number;
+  /** Armour points, 0–200. */
+  armorpoints: number;
+  /** Which armour: 0 none, 1 green (absorbs a third of each hit), 2 blue (half): absorbing is Lesson 47. */
+  armortype: number;
+  /**
+   * Tics of the gold pickup flash left: each pickup adds BONUSADD (6),
+   * `playerThink` takes one off a tic, and while it's above 0 the screen is
+   * shown through a bonus palette (`playerPalette`).
+   */
+  bonuscount: number;
+  /** Items picked up this level that count towards the tally (`MF_COUNTITEM`): the end-of-level items % (Lesson 52). */
+  itemcount: number;
   /** Secret sectors found this level (`secretcount`): the end-of-level tally's secrets (Lesson 52). */
   secretcount: number;
+}
+
+/** Full health (p_local.h): a stimpack or medikit won't take you past it. */
+export const MAXHEALTH = 100;
+
+/**
+ * A fresh player in body `mo`: full health, no armour, nothing found, an
+ * empty cmd, eyes at rest VIEWHEIGHT above the feet. The body's health is
+ * set from the player's and points back at it. The resets of
+ * `G_PlayerReborn` (g_game.c) and the linking half of `P_SpawnPlayer`
+ * (p_mobj.c).
+ */
+export function newPlayer(mo: Mobj): Player {
+  const player: Player = {
+    mo,
+    cmd: emptyTicCmd(),
+    viewz: (mo.z + VIEWHEIGHT) | 0,
+    viewheight: VIEWHEIGHT,
+    deltaviewheight: 0,
+    bob: 0,
+    usedown: false,
+    health: MAXHEALTH,
+    armorpoints: 0,
+    armortype: 0,
+    bonuscount: 0,
+    itemcount: 0,
+    secretcount: 0,
+  };
+  mo.player = player;
+  mo.health = player.health;
+  return player;
 }
 
 /**
@@ -97,6 +146,24 @@ export interface PlayerState {
 export function playerState({ mo, viewz, viewheight, deltaviewheight, bob }: Player): PlayerState {
   const { x, y, z, angle, momx, momy, momz, floorz, ceilingz } = mo;
   return { x, y, z, angle, momx, momy, momz, floorz, ceilingz, viewz, viewheight, deltaviewheight, bob };
+}
+
+/** What the status bar (Lesson 50) and, later, an agent see of a player's stats, as plain numbers. */
+export interface PlayerStats {
+  health: number;
+  /** The body's health: the same as `health` while alive, below 0 once dead. */
+  bodyhealth: number;
+  armorpoints: number;
+  armortype: number;
+  itemcount: number;
+  secretcount: number;
+  bonuscount: number;
+}
+
+/** A snapshot of `player`'s stats. */
+export function playerStats(player: Player): PlayerStats {
+  const { health, armorpoints, armortype, itemcount, secretcount, bonuscount } = player;
+  return { health, bodyhealth: player.mo.health, armorpoints, armortype, itemcount, secretcount, bonuscount };
 }
 
 /**
@@ -202,8 +269,9 @@ export function calcHeight(player: Player, leveltime: number): void {
  * tic's cmd (unless the body is frozen after a teleport: then the freeze
  * counts down a tic instead), place the eyes, let the sector underfoot act
  * (slime, a secret: `playerInSpecialSector`), then, if use has just been
- * pressed, use the line in front (which may start a door in `world`). Our `P_PlayerThink`
- * (p_user.c), the parts built so far. The body moves later in the same tic, when the thinker list
+ * pressed, use the line in front (which may start a door in `world`), and
+ * last count the pickup flash down a tic. Our `P_PlayerThink` (p_user.c),
+ * the parts built so far. The body moves later in the same tic, when the thinker list
  * reaches it (`P_Ticker`'s order: players, then thinkers).
  *
  * So the eyes (`viewz`) are placed *before* this tic's move: the frame
@@ -227,4 +295,7 @@ export function playerThink(world: UseWorld, player: Player, leveltime: number):
   } else {
     player.usedown = false;
   }
+
+  // Counters.
+  if (player.bonuscount) player.bonuscount--;
 }

@@ -2,7 +2,6 @@
 // P_SpawnPlayer, P_SpawnMapThing). Filing them where they can be found is
 // in map.ts.
 import { sk_baby, sk_nightmare, type Skill } from '../game/skill';
-import { emptyTicCmd } from '../game/ticcmd';
 import type { Level } from '../map/Level';
 import { MTF_AMBUSH, MTF_NOTSINGLE } from '../map/loadThings';
 import type { Line, MapThing } from '../map/types';
@@ -13,8 +12,9 @@ import { setThingPosition } from './map';
 import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo } from './info';
 import { Mobj } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
-import { type Player, VIEWHEIGHT } from './player';
+import { newPlayer, type Player } from './player';
 import { type Ceiling, MAXCEILINGS } from './specials/ceilings';
+import { touchSpecialThing } from './interaction';
 import { crossSpecialLine } from './specials/crossing';
 import { MAXPLATS, type Plat } from './specials/plats';
 import { type Button, emptyButton, MAXBUTTONS } from './specials/switches';
@@ -101,7 +101,8 @@ export interface World {
 /**
  * An empty world on `level`: no thinkers, nothing spawned yet. Points the
  * level's `crossSpecialLine` hook at this world, so walk-over lines can
- * start lifts and doors in it.
+ * start lifts and doors in it, and its `touchSpecialThing` hook at the
+ * pickups.
  */
 export function newWorld(level: Level, skill: Skill, rng: Random, netgame = false, deathmatch = false): World {
   const world: World = {
@@ -129,6 +130,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     linespeciallist: [],
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
+  level.touchSpecialThing = touchSpecialThing;
   return world;
 }
 
@@ -164,7 +166,8 @@ export function spawnMobj(world: Pick<World, 'level' | 'rng' | 'thinkers'>, x: n
 
 /**
  * Spawns a player at their start (THINGS type 1–4): an `MT_PLAYER` mobj on
- * the floor there, joined to a new `Player` with the eyes VIEWHEIGHT up.
+ * the floor there, joined to a fresh `Player` (`newPlayer`: full health,
+ * eyes VIEWHEIGHT up).
  * Our `P_SpawnPlayer` (p_mobj.c). Players not in the game get nothing.
  * Returns the player, or null.
  *
@@ -175,7 +178,7 @@ export function spawnMobj(world: Pick<World, 'level' | 'rng' | 'thinkers'>, x: n
  * vanilla leaves it to the first `P_CalcHeight`.
  *
  * Not built: carrying a player over from the last level (`G_PlayerReborn`,
- * Lesson 48), health, weapons and their sprites (Lessons 40–42), the
+ * Lesson 48), ammo and weapons and their sprites (Lessons 40b–42), the
  * colour translations of players 2–4, the status bar's start (Lesson 50).
  */
 export function spawnPlayer(world: World, mthing: MapThing): Player | null {
@@ -185,8 +188,7 @@ export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   const mo = spawnMobj(world, mthing.x << FRACBITS, mthing.y << FRACBITS, ONFLOORZ, mobjinfo[MT_PLAYER]!);
   // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`, as for every map thing.
   mo.angle = Math.imul(ANG45, Math.trunc(mthing.angle / 45)) >>> 0;
-  const player: Player = { mo, cmd: emptyTicCmd(), viewz: (mo.z + VIEWHEIGHT) | 0, viewheight: VIEWHEIGHT, deltaviewheight: 0, bob: 0, usedown: false, secretcount: 0 };
-  mo.player = player;
+  const player = newPlayer(mo);
   world.players[n] = player;
   return player;
 }

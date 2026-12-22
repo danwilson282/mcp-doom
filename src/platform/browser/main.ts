@@ -23,7 +23,7 @@ import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { countMapThings, type MapThingCounts, placePlayer, type Player, playerState, sprnames, thingLinks } from '../../core/sim';
+import { countMapThings, type MapThingCounts, placePlayer, type Player, playerState, playerStats, sprnames, thingLinks } from '../../core/sim';
 import { initPicAnimation } from '../../core/sim/specials/animations';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
@@ -40,6 +40,7 @@ import {
   toggleVisitOrder,
   zoomOutFull,
 } from '../../core/ui/automap';
+import { playerPalette } from '../../core/ui/screenFlash';
 import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
 import { blit, buildPaletteLut, palette332 } from './blit';
@@ -494,6 +495,22 @@ function automapControls(): AutomapControls {
 function runTic(): void {
   game.tick(cmdBuilder.build(input.keys()));
   if (automap && view === 'automap') automapTicker(automap, game.player?.mo ?? null, automapControls());
+  followFlash();
+}
+
+/** The screen flash's palette the last tic asked for: the [ and ] keys' choice stands until it changes. */
+let flashPalette = 0;
+
+/**
+ * Shows the screen through the palette the player's flash asks for, when
+ * that changes (ST_doPaletteStuff → I_SetPalette, which vanilla also calls
+ * only on a change).
+ */
+function followFlash(): void {
+  const wanted = game.player ? playerPalette(game.player) : 0;
+  if (wanted === flashPalette) return;
+  flashPalette = wanted;
+  setPalette(wanted);
 }
 
 /** Our D_Display, called every display refresh: redraw only if the game moved on. */
@@ -506,6 +523,10 @@ function draw(ticsRun: number): void {
     frameRate: meter.frameRate,
     paused: loop.isPaused(),
     cmd: game.cmd,
+    stats:
+      game.world && game.player
+        ? { health: game.player.health, armor: game.player.armorpoints, items: game.player.itemcount, totalitems: game.world.totalitems }
+        : null,
     secrets: game.world && game.player ? { found: game.player.secretcount, total: game.world.totalsecret } : null,
   });
 }
@@ -610,6 +631,7 @@ installDebugHook({
   },
   runTics: (n) => loop.runTics(n),
   player: () => (game.player ? playerState(game.player) : null),
+  stats: () => (game.player ? playerStats(game.player) : null),
   setPlayer: (x, y, angle) => {
     if (!level || !game.player) return;
     placePlayer(level, game.player, x * FRACUNIT, y * FRACUNIT, angle >>> 0);

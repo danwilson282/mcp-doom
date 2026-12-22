@@ -8,9 +8,12 @@ import { toFixed } from '../math/fixed';
 import { Random } from '../math/random';
 import { Wad } from '../wad/Wad';
 import { mobjinfo, mobjType, states } from './info';
-import { damageMobj } from './interaction';
+import { damageMobj, touchSpecialThing } from './interaction';
 import type { Mobj } from './Mobj';
+import { tryMove } from './map';
 import { MF_CORPSE, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHOOTABLE } from './mobjFlags';
+import type { Player } from './player';
+import { playerAt } from '../../../test/helpers/thingAt';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
 
 const world = (): World => newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap()))), 'MAP01'), sk_medium, new Random());
@@ -98,5 +101,146 @@ describe('damageMobj (P_DamageMobj, the parts a crusher uses)', () => {
     expect(clip).toBeDefined();
     expect(clip!.flags & MF_DROPPED).toBe(MF_DROPPED);
     expect([clip!.x, clip!.y]).toEqual([mo.x, mo.y]);
+  });
+});
+
+describe('touchSpecialThing (P_TouchSpecialThing): health and armour', () => {
+  /** A world, a player at (64, 64) in it, and an item of type `name` spawned on the player's spot. */
+  function pickup(name: string, stats: Partial<Pick<Player, 'health' | 'armorpoints' | 'armortype'>> = {}) {
+    const w = world();
+    const player = playerAt(w.level, 64, 64);
+    Object.assign(player, stats);
+    player.mo.health = player.health;
+    const item = spawn(w, name);
+    return { w, player, item, touch: () => touchSpecialThing(item, player.mo) };
+  }
+  const stats = (p: Player) => ({ health: p.health, body: p.mo.health, armorpoints: p.armorpoints, armortype: p.armortype });
+
+  it.each([
+    // [item, its sprite, health before, health after]
+    ['MT_MISC10', 'STIM', 50, 60],
+    ['MT_MISC10', 'STIM', 95, 100], // giveBody: capped at MAXHEALTH (100)
+    ['MT_MISC11', 'MEDI', 50, 75],
+    ['MT_MISC11', 'MEDI', 90, 100],
+    ['MT_MISC2', 'BON1', 100, 101], // health bonus: past 100...
+    ['MT_MISC2', 'BON1', 200, 200], // ...up to 200, and still picked up at 200
+    ['MT_MISC12', 'SOUL', 50, 150], // soulsphere: +100...
+    ['MT_MISC12', 'SOUL', 150, 200], // ...up to 200
+  ])('%s (%s) takes health from %i to %i, on the body too', (name, _sprite, before, after) => {
+    const { player, item, touch } = pickup(name, { health: before });
+    touch();
+    expect([player.health, player.mo.health]).toEqual([after, after]);
+    expect(item.removed).toBe(true);
+  });
+
+  it('a stimpack or medikit at full health is left on the floor: no bonus, not removed', () => {
+    for (const name of ['MT_MISC10', 'MT_MISC11']) {
+      const { player, item, touch } = pickup(name, { health: 100 });
+      touch();
+      expect([player.health, player.bonuscount, item.removed]).toEqual([100, 0, false]);
+    }
+  });
+
+  it('green armour (ARM1) gives 100 points of type 1, blue (ARM2) 200 of type 2', () => {
+    const green = pickup('MT_MISC0');
+    green.touch();
+    expect(stats(green.player)).toMatchObject({ armorpoints: 100, armortype: 1 });
+    const blue = pickup('MT_MISC1');
+    blue.touch();
+    expect(stats(blue.player)).toMatchObject({ armorpoints: 200, armortype: 2 });
+  });
+
+  it('armour is refused if you already have as many points as it gives, whatever its type', () => {
+    const green = pickup('MT_MISC0', { armorpoints: 100, armortype: 1 });
+    green.touch();
+    expect(green.item.removed).toBe(false);
+    const greenOverBlue = pickup('MT_MISC0', { armorpoints: 150, armortype: 2 });
+    greenOverBlue.touch();
+    expect([greenOverBlue.item.removed, greenOverBlue.player.armortype]).toEqual([false, 2]);
+    // But green over 99 points of blue swaps you down to green 100.
+    const swap = pickup('MT_MISC0', { armorpoints: 99, armortype: 2 });
+    swap.touch();
+    expect(stats(swap.player)).toMatchObject({ armorpoints: 100, armortype: 1 });
+  });
+
+  it('an armour bonus (BON2) adds 1 point up to 200, and makes the type green only if there was none', () => {
+    const none = pickup('MT_MISC3');
+    none.touch();
+    expect(stats(none.player)).toMatchObject({ armorpoints: 1, armortype: 1 });
+    const blue = pickup('MT_MISC3', { armorpoints: 200, armortype: 2 });
+    blue.touch();
+    expect(stats(blue.player)).toMatchObject({ armorpoints: 200, armortype: 2 });
+    expect(blue.item.removed).toBe(true);
+  });
+
+  it('a megasphere (MEGA) sets health to 200 and gives blue armour', () => {
+    const { player, touch } = pickup('MT_MEGA', { health: 30, armorpoints: 10, armortype: 1 });
+    touch();
+    expect(stats(player)).toEqual({ health: 200, body: 200, armorpoints: 200, armortype: 2 });
+  });
+
+  it('every pickup adds BONUSADD (6) to the bonus flash; an MF_COUNTITEM item adds to the item count', () => {
+    const w = world();
+    const player = playerAt(w.level, 64, 64);
+    player.health = player.mo.health = 50;
+    touchSpecialThing(spawn(w, 'MT_MISC10'), player.mo); // stimpack: not counted
+    expect([player.bonuscount, player.itemcount]).toEqual([6, 0]);
+    touchSpecialThing(spawn(w, 'MT_MISC2'), player.mo); // health bonus: MF_COUNTITEM
+    expect([player.bonuscount, player.itemcount]).toEqual([12, 1]);
+  });
+
+  it('takes the item out of the world: out of its block, and dropped from the thinkers', () => {
+    const { w, item, touch } = pickup('MT_MISC2');
+    touch();
+    expect(w.level.blocklinks.includes(item)).toBe(false);
+    w.thinkers.run();
+    expect(things(w)).not.toContain(item);
+  });
+
+  it.each([
+    // [item z above the player's feet, picked up?]
+    [56, true], // level with the top of the head (height 56)
+    [57, false], // above it
+    [-8, true], // 8 below the feet
+    [-9, false],
+  ])('reaches an item %i units above the feet: %s', (dz, reached) => {
+    const { player, item, touch } = pickup('MT_MISC2');
+    item.z = (player.mo.z + toFixed(dz)) | 0;
+    touch();
+    expect(item.removed).toBe(reached);
+  });
+
+  it('the dead pick up nothing', () => {
+    const { player, item, touch } = pickup('MT_MISC2', { health: 0 });
+    touch();
+    expect([item.removed, player.health]).toEqual([false, 0]);
+  });
+
+  it('items not built yet (ammo, weapons, keys, power-ups) are left alone; a thing that isn’t an item is an error', () => {
+    const { player, item, touch } = pickup('MT_CLIP');
+    touch();
+    expect([item.removed, player.bonuscount]).toEqual([false, 0]);
+    const w = world();
+    const p = playerAt(w.level, 64, 64);
+    expect(() => touchSpecialThing(spawn(w, 'MT_BARREL'), p.mo)).toThrow('P_SpecialThing: Unknown gettable thing');
+  });
+
+  it('a world wires it up: walking onto an item picks it up', () => {
+    const w = world();
+    const player = playerAt(w.level, 64, 64, { flags: MF_DROPOFF | mobjinfo[mobjType('MT_PLAYER')]!.flags });
+    const item = spawnMobj(w, toFixed(100), toFixed(64), ONFLOORZ, mobjinfo[mobjType('MT_MISC3')]!);
+    expect(tryMove(w.level, player.mo, toFixed(70), toFixed(64))).toBe(true); // 30 apart: within reach
+    expect([item.removed, player.armorpoints]).toEqual([true, 1]);
+  });
+});
+
+describe('damageMobj keeps the player’s health in step with the body', () => {
+  it('takes the damage off both, the player’s never below 0', () => {
+    const w = world();
+    const player = playerAt(w.level, 64, 64, { flags: mobjinfo[mobjType('MT_PLAYER')]!.flags });
+    damageMobj(w, player.mo, 30);
+    expect([player.health, player.mo.health]).toEqual([70, 70]);
+    damageMobj(w, player.mo, 100);
+    expect([player.health, player.mo.health]).toEqual([0, -30]);
   });
 });

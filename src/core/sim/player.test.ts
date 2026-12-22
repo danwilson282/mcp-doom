@@ -22,6 +22,7 @@ import {
   PLAYERRADIUS,
   type PlayerState,
   playerState,
+  playerStats,
   playerThink,
   thrust,
   VIEWHEIGHT,
@@ -215,6 +216,19 @@ describe('a whole tic: playerThink (P_PlayerThink), then the body’s thinker (P
   });
 });
 
+describe('playerThink counts the pickup flash down (P_PlayerThink’s counters)', () => {
+  it('takes one off bonuscount a tic, down to 0', () => {
+    const p = still();
+    p.bonuscount = 2;
+    const counts: number[] = [];
+    for (let t = 0; t < 4; t++) {
+      playerThink(noSpecials(p), p, t);
+      counts.push(p.bonuscount);
+    }
+    expect(counts).toEqual([1, 0, 0, 0]);
+  });
+});
+
 describe("the body's animation: standing (S_PLAY) and running (S_PLAY_RUN1–4)", () => {
   const name = (p: Player): string => states[p.mo.state]!.name;
 
@@ -390,6 +404,15 @@ describe('whole tics on steps and ledges', () => {
     expect(airborne.map(([, p]) => p.momz / FRACUNIT)).toEqual(airborne.map((_, k) => -2 - k));
     expect(path.at(-1)!.z).toBe(0);
     expect(path.at(-1)!.viewheight).toBe(VIEWHEIGHT);
+  });
+});
+
+describe('playerStats: the player’s stats as plain numbers', () => {
+  it('copies the health (both), armour, counts and flash', () => {
+    const p = still();
+    Object.assign(p, { health: 120, armorpoints: 50, armortype: 1, itemcount: 2, secretcount: 1, bonuscount: 6 });
+    p.mo.health = 120;
+    expect(playerStats(p)).toEqual({ health: 120, bodyhealth: 120, armorpoints: 50, armortype: 1, itemcount: 2, secretcount: 1, bonuscount: 6 });
   });
 });
 

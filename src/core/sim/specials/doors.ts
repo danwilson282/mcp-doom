@@ -4,7 +4,7 @@
 // Also the timed doors that sector specials start when the level loads
 // (P_SpawnDoorCloseIn30, P_SpawnDoorRaiseIn5Mins).
 //
-// Not built yet: key checks (Lesson 40) and the door sounds (Lesson 53).
+// Not built yet: key checks (Lesson 40c) and the door sounds (Lesson 53).
 // Walk-over door lines are in crossing.ts.
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
@@ -232,7 +232,7 @@ const RAISE_DOORS = new Set([1, 26, 27, 28, 117]);
  *   it can't be used again.
  * - 117, 118: the blazing versions of 1 and 31, four times as fast.
  *
- * Not built yet: key doors check for the key (Lesson 40); until then they
+ * Not built yet: key doors check for the key (Lesson 40c); until then they
  * open like plain doors.
  */
 export function evVerticalDoor(world: DoorWorld, line: Line, thing: Mobj): void {
