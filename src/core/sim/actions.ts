@@ -2,12 +2,13 @@
 // Vanilla's `state_t` holds a C function pointer (`actionf_t`); our states
 // hold the function's name, and `setMobjState` looks it up here.
 //
-// None of the behaviours exist yet, so every action is a stub that does
+// Most behaviours don't exist yet, so most actions are stubs that do
 // nothing: a monster's `A_Look` never sees you, so it stands idling in its
 // spawn states. The lessons that build each behaviour swap the stub for the
 // real thing. The weapon actions (`A_WeaponReady` … `A_FireBFG`) aren't
 // here: the player's psprites run them, with (player, psprite), from
 // their own registry (weapons.ts).
+import { A_BFGSpray, A_Explode } from './attack';
 import type { Mobj } from './Mobj';
 
 /** What a state runs when a mobj enters it: vanilla's `actionf_p1`. */
@@ -15,8 +16,6 @@ export type ActionFn = (mo: Mobj) => void;
 
 /** Every mobj action info.c names, still a stub, with the lesson that builds it. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 43: projectiles and splash.
-  'A_BFGSpray', 'A_Explode',
   // Lesson 45: monsters look, wake and chase.
   'A_Look', 'A_Chase', 'A_FaceTarget',
   // Lesson 46: monster attacks, pain and death.
@@ -37,8 +36,12 @@ export const STUBBED_ACTIONS: readonly string[] = [
 
 const stub: ActionFn = () => {};
 
-/** Every action by name. */
-export const actions: Record<string, ActionFn> = Object.fromEntries(STUBBED_ACTIONS.map((name) => [name, stub]));
+/** Every action by name: the stubs, then the real ones. */
+export const actions: Record<string, ActionFn> = {
+  ...Object.fromEntries(STUBBED_ACTIONS.map((name) => [name, stub])),
+  A_BFGSpray,
+  A_Explode,
+};
 
 /** The action called `name`. Throws on one the registry doesn't have. */
 export function actionFor(name: string): ActionFn {

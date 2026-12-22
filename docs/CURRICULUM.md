@@ -647,7 +647,7 @@ Every lesson below uses these fields:
 - **Concepts:** `P_RadiusAttack` (the blockmap box around the blast, `P_BlockThingsIterator`, distance falloff from the edge of the victim's box, the Cyberdemon and Spider Mastermind shrugging it off, the sight check); `A_Explode`; a barrel's death running `A_Explode`, so one blast chains into the next; `A_BFGSpray` (40 tracers from the shooter, `MT_EXTRABFG`, 15 rolls of `P_Random & 7`).
 - **You'll build:** `radiusAttack` in `attack.ts`, `A_Explode`, `A_BFGSpray`, and a stand-in sight check that Lesson 44 replaces.
 - **Tests:** Splash damage falloff; immune bosses; a barrel chain reaction on a synthetic map; BFG spray damage with a fixed RNG.
-- **Observable outcome:** 📸 A rocket into MAP01's barrels sets them off one after another; screenshot mid-explosion.
+- **Observable outcome:** 📸 A rocket bursting beside MAP01's barrel room kills one barrel, whose blast sets off the other two; screenshots of the burst and of the chain mid-explosion.
 - **Done when:** Rockets and barrels do splash damage and barrels chain-explode; the BFG's spray hurts what the shooter faces.
 - **Original refs:** `p_map.c` (`P_RadiusAttack`, `PIT_RadiusAttack`), `p_maputl.c` (`P_BlockThingsIterator`), `p_enemy.c` (`A_Explode`), `p_pspr.c` (`A_BFGSpray`).
 - **Size:** S

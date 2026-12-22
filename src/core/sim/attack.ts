@@ -1,21 +1,26 @@
-// Hitscan: shots that land the moment they're fired, by tracing a line.
-// Our "LINE ATTACK" slice of p_map.c (P_AimLineAttack, PTR_AimTraverse,
-// P_LineAttack, PTR_ShootTraverse) and the puffs and blood it leaves
-// (P_SpawnPuff, P_SpawnBlood, p_mobj.c). Every trace is a `pathTraverse`
-// (Lesson 41) from the shooter's centre.
+// Attacks: hitscan shots that land the moment they're fired, by tracing a
+// line, and explosions that hurt everything around them. Our "LINE ATTACK"
+// and "RADIUS ATTACK" slices of p_map.c (P_AimLineAttack, PTR_AimTraverse,
+// P_LineAttack, PTR_ShootTraverse, P_RadiusAttack, PIT_RadiusAttack) and
+// the puffs and blood a shot leaves (P_SpawnPuff, P_SpawnBlood, p_mobj.c).
+// Every trace is a `pathTraverse` (Lesson 41) from the shooter's centre.
+import { MAXRADIUS } from '../map/groupLines';
 import type { Level } from '../map/Level';
+import { MAPBLOCKSHIFT } from '../map/loadBlockmap';
 import { ML_TWOSIDED } from '../map/types';
-import { toFineIndex } from '../math/angle';
+import { ANG90, toFineIndex } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
 import { SKYFLATNAME } from '../render/sky';
 import { mobjinfo, mobjType, stateNum } from './info';
+import { blockThingsIterator } from './blockIter';
 import { lineOpening } from './map';
 import type { Mobj } from './Mobj';
 import { damageMobj } from './interaction';
 import { MF_NOBLOOD, MF_SHOOTABLE } from './mobjFlags';
 import { setMobjState } from './mobjState';
 import { type Intercept, pathTraverse, PT_ADDLINES, PT_ADDTHINGS } from './pathTraverse';
+import { checkSight } from './sight';
 import { spawnMobj, type World } from './spawn';
 
 /** What a shot needs of the world: the level to trace through, dice, and the thinker list for its puffs. */
@@ -119,6 +124,7 @@ export function aimLineAttack(level: Pick<Level, 'blockmap' | 'blocklinks' | 'li
 
 const MT_PUFF = mobjinfo[mobjType('MT_PUFF')]!;
 const MT_BLOOD = mobjinfo[mobjType('MT_BLOOD')]!;
+const MT_EXTRABFG = mobjinfo[mobjType('MT_EXTRABFG')]!;
 const S_PUFF3 = stateNum('S_PUFF3');
 const S_BLOOD2 = stateNum('S_BLOOD2');
 const S_BLOOD3 = stateNum('S_BLOOD3');
@@ -257,4 +263,100 @@ export function lineAttack(world: AttackWorld, t1: Mobj, angle: number, distance
   };
 
   pathTraverse(world.level, t1.x, t1.y, x2, y2, PT_ADDLINES | PT_ADDTHINGS, shootTraverse);
+}
+
+/** The two that take no damage from a blast (`PIT_RadiusAttack`'s "boss spider and cyborg"). */
+const BLAST_IMMUNE: ReadonlySet<string> = new Set(['MT_CYBORG', 'MT_SPIDER']);
+
+/**
+ * An explosion at `spot` of strength `damage`, blamed on `source` (or
+ * nobody). Our `P_RadiusAttack` (p_map.c), with `PIT_RadiusAttack` as the
+ * callback.
+ *
+ * Every shootable thing filed in the blockmap blocks within `damage` units
+ * of the spot is looked at (vanilla means `damage + MAXRADIUS`: see below). Its distance is the bigger of
+ * the x and y gaps (a square, so no square root), minus its radius, in whole
+ * units, at least 0. Closer than `damage` and in sight of the spot, it takes
+ * `damage − distance`, pushed away from the spot (`damageMobj` with the spot
+ * as the inflictor). Height plays no part. The Cyberdemon and the Spider
+ * Mastermind are never hurt.
+ */
+export function radiusAttack(world: AttackWorld, spot: Mobj, source: Mobj | null, damage: number): void {
+  const { level } = world;
+  const { bmaporgx, bmaporgy } = level.blockmap;
+  // VANILLA QUIRK: MAXRADIUS is already fixed, so shifting it again pushes
+  // it out of the 32 bits and the box reaches only `damage` units. A big
+  // monster centred just past that, in an unvisited block, isn't hurt even
+  // when its edge is in range.
+  const dist = (damage + MAXRADIUS) << FRACBITS;
+  const yh = ((spot.y + dist - bmaporgy) | 0) >> MAPBLOCKSHIFT;
+  const yl = ((spot.y - dist - bmaporgy) | 0) >> MAPBLOCKSHIFT;
+  const xh = ((spot.x + dist - bmaporgx) | 0) >> MAPBLOCKSHIFT;
+  const xl = ((spot.x - dist - bmaporgx) | 0) >> MAPBLOCKSHIFT;
+
+  // "source" is the creature that caused the explosion at "spot".
+  const radiusAttackThing = (thing: Mobj): boolean => {
+    if (!(thing.flags & MF_SHOOTABLE)) return true;
+    // Boss spider and cyborg take no damage from concussion.
+    if (BLAST_IMMUNE.has(thing.info.name)) return true;
+
+    const dx = Math.abs((thing.x - spot.x) | 0);
+    const dy = Math.abs((thing.y - spot.y) | 0);
+    let d = dx > dy ? dx : dy;
+    d = ((d - thing.radius) | 0) >> FRACBITS;
+    if (d < 0) d = 0;
+    if (d >= damage) return true; // out of range
+
+    // Must be in direct path.
+    if (checkSight(level, thing, spot)) damageMobj(world, thing, damage - d, spot, source);
+    return true;
+  };
+
+  for (let y = yl; y <= yh; y++) for (let x = xl; x <= xh; x++) blockThingsIterator(level, x, y, radiusAttackThing);
+}
+
+/**
+ * A 128-strength blast where `thingy` is, blamed on its `target`. Our
+ * `A_Explode` (p_enemy.c): the state action of a rocket's first explosion
+ * frame (S_EXPLODE1) and a barrel's fourth death frame (S_BEXP4), so a
+ * barrel killed by a blast goes off itself 12–15 tics later.
+ *
+ * A rocket's `target` is its shooter (so it hurts them too, if they're
+ * close). A barrel's is null until Lesson 46 sets it when it's hurt.
+ */
+export function A_Explode(thingy: Mobj): void {
+  radiusAttack(thingy.world, thingy, thingy.target, 128);
+}
+
+/** How far the BFG's tracers look (p_pspr.c's `16*64*FRACUNIT`): 1024 units. */
+const BFG_TRACERANGE = 16 * 64 * FRACUNIT;
+
+/**
+ * The BFG ball's burst sends 40 tracers. Our `A_BFGSpray` (p_pspr.c), run
+ * by the ball's S_BFGLAND3. Each is an autoaim (`aimLineAttack`) from the
+ * ball's *shooter* (its `target`), across a 90° fan centred on the ball's
+ * flight angle, 2.25° apart, 1024 units long. Each that finds a target
+ * spawns a green flash (MT_EXTRABFG) a quarter of the way up it, and hurts
+ * it by 15 rolls of `(P_Random & 7) + 1` (15–120), with the shooter as both
+ * inflictor and source, so the push is away from the shooter. A big monster
+ * in the middle of the fan is found by many tracers, and takes them all.
+ */
+export function A_BFGSpray(mo: Mobj): void {
+  // mo.target is the originator (player) of the missile. Vanilla would
+  // crash without one; only a fired ball gets here.
+  const source = mo.target;
+  if (!source) return;
+  const { world } = mo;
+
+  // Offset angles from its attack angle.
+  for (let i = 0; i < 40; i++) {
+    const an = (mo.angle - ANG90 / 2 + Math.trunc(ANG90 / 40) * i) >>> 0;
+    const { linetarget } = aimLineAttack(world.level, source, an, BFG_TRACERANGE);
+    if (!linetarget) continue;
+
+    spawnMobj(world, linetarget.x, linetarget.y, (linetarget.z + (linetarget.height >> 2)) | 0, MT_EXTRABFG);
+    let damage = 0;
+    for (let j = 0; j < 15; j++) damage += (world.rng.pRandom() & 7) + 1;
+    damageMobj(world, linetarget, damage, source, source);
+  }
 }
