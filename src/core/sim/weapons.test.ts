@@ -6,7 +6,7 @@ import { buildWad } from '../../../test/helpers/wadBuilder';
 import { sk_medium } from '../game/skill';
 import { BT_ATTACK, emptyTicCmd } from '../game/ticcmd';
 import { loadLevel } from '../map/Level';
-import { ANG180 } from '../math/angle';
+import { ANG180, ANG90 } from '../math/angle';
 import { FRACUNIT, toFixed } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
 import { Random } from '../math/random';
@@ -31,11 +31,12 @@ import {
   wp_shotgun,
   wp_supershotgun,
 } from './items';
+import { MF_JUSTATTACKED } from './mobjFlags';
 import type { Player } from './player';
 import { movePsprites, ps_flash, ps_weapon, setupPsprites } from './pspr';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
 import { Thinker } from './thinkers';
-import { A_BFGsound, A_FireBFG, A_FireCGun, A_FireMissile, A_FirePistol, A_FirePlasma, A_FireShotgun, A_FireShotgun2, A_Punch, BFGCELLS, bulletSlope, checkAmmo, gunShot, STUBBED_WEAPON_ACTIONS } from './weapons';
+import { A_BFGsound, A_FireBFG, A_Saw, A_FireCGun, A_FireMissile, A_FirePistol, A_FirePlasma, A_FireShotgun, A_FireShotgun2, A_Punch, BFGCELLS, bulletSlope, checkAmmo, gunShot, STUBBED_WEAPON_ACTIONS } from './weapons';
 
 /** The world of the latest `ready` player: the two-room map, a fresh RNG, leveltime 0. */
 let world: World;
@@ -427,7 +428,86 @@ describe('the projectile weapons: A_FireMissile, A_FirePlasma, A_FireBFG', () =>
     expect(world.rng.state).toEqual(before);
   });
 
-  it('only the chainsaw is still a stub (Lesson 43c)', () => {
-    expect(STUBBED_WEAPON_ACTIONS).toEqual(['A_Saw']);
+  it('no weapon action is a stub any more', () => {
+    expect(STUBBED_WEAPON_ACTIONS).toEqual([]);
+  });
+});
+
+describe('A_Saw: the chainsaw', () => {
+  /** ANG90/20 and ANG90/21 (C's unsigned division, rounded down): the saw's step and its snap margin. */
+  const STEP = Math.floor(ANG90 / 20);
+  const MARGIN = Math.floor(ANG90 / 21);
+
+  it('(P_Random % 10 + 1) × 2 damage, rolled before the spread; no kickback', () => {
+    const p = ready(wp_chainsaw);
+    const z = zombie(104, 64); // 40 straight ahead
+    z.health = 100;
+    const [dmg] = nextRolls(1);
+    A_Saw(world, p);
+    expect(z.health).toBe(100 - ((dmg! % 10) + 1) * 2);
+    expect([z.momx, z.momy]).toEqual([0, 0]); // a pushed victim would slip out of reach
+  });
+
+  it('dead ahead: nudged a step past the target (ANG90/20), the start of the wobble; MF_JUSTATTACKED set', () => {
+    const p = ready(wp_chainsaw);
+    zombie(104, 64).health = 100;
+    A_Saw(world, p);
+    expect(p.mo.angle).toBe(STEP);
+    expect(p.mo.flags & MF_JUSTATTACKED).toBe(MF_JUSTATTACKED);
+  });
+
+  it('a little to the right (under a step): nudged a step right, past it (−ANG90/20)', () => {
+    const p = ready(wp_chainsaw);
+    zombie(104, 62).health = 100; // 2.9° to the right
+    A_Saw(world, p);
+    expect(p.mo.angle).toBe((0 - STEP) >>> 0);
+  });
+
+  it('well off to one side: snapped to ANG90/21 short of the target, on that side', () => {
+    let p = ready(wp_chainsaw);
+    let z = zombie(104, 80); // 21.8° to the left
+    z.health = 100;
+    A_Saw(world, p);
+    expect(p.mo.angle).toBe((pointToAngle2(p.mo.x, p.mo.y, z.x, z.y) - MARGIN) >>> 0);
+
+    p = ready(wp_chainsaw);
+    z = zombie(104, 48); // 21.8° to the right
+    z.health = 100;
+    A_Saw(world, p);
+    expect(p.mo.angle).toBe((pointToAngle2(p.mo.x, p.mo.y, z.x, z.y) + MARGIN) >>> 0);
+  });
+
+  it('reaches MELEERANGE + 1, so its puff on a wall sparks (S_PUFF1), where the fist’s doesn’t', () => {
+    const p = ready(wp_chainsaw);
+    p.mo.x = toFixed(40);
+    p.mo.angle = ANG180; // the west wall, 40 units away
+    A_Saw(world, p);
+    expect(all('MT_PUFF').map((t) => t.state)).toEqual([stateNum('S_PUFF1')]);
+  });
+
+  it('a miss: no turn and no flag', () => {
+    const p = ready(wp_chainsaw);
+    const z = zombie(192, 64); // 128 away
+    A_Saw(world, p);
+    expect(z.health).toBe(20);
+    expect(p.mo.angle).toBe(0);
+    expect(p.mo.flags & MF_JUSTATTACKED).toBe(0);
+  });
+
+  it('holding fire cuts every 4 tics: S_SAW1 and S_SAW2 both cut, and S_SAW3 (0 tics) refires at once', () => {
+    const p = ready(wp_chainsaw);
+    const z = zombie(104, 64);
+    z.health = 1000;
+    const health: number[] = [];
+    const trail = Array.from({ length: 12 }, () => {
+      const [state] = hold(p, 1)[0]!.split(' ');
+      health.push(z.health);
+      return state;
+    });
+    // The trigger is read only as a ready frame (4 tics) starts: the cutting starts on the next one.
+    const first = trail.indexOf('S_SAW1');
+    expect(trail.slice(first, first + 9)).toEqual(['S_SAW1', 'S_SAW1', 'S_SAW1', 'S_SAW1', 'S_SAW2', 'S_SAW2', 'S_SAW2', 'S_SAW2', 'S_SAW1']);
+    const cutOn = health.flatMap((h, i) => (h < (i ? health[i - 1]! : 1000) ? [i - first] : []));
+    expect(cutOn).toEqual([0, 4, 8]);
   });
 });

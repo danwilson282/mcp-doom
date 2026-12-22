@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 43c
+**Current lesson:** 44
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -65,7 +65,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 42b | Hitscan: aim, bullets, puffs & blood | done | lesson/42b-hitscan | 2026-12-22 | skipped |
 | 43a | Missiles: rockets & plasma that fly and explode | done | lesson/43a-missiles | 2026-12-22 | skipped |
 | 43b | Splash damage & barrels | done | lesson/43b-splash-damage-barrels | 2026-12-22 | skipped |
-| 43c | The chainsaw & gun-activated lines | todo | | | |
+| 43c | The chainsaw & gun-activated lines | done | lesson/43c-chainsaw-gun-lines | 2026-12-22 | skipped |
 | 44 | Line of sight | todo | | | |
 | 45 | Monster AI I: look, wake & chase | todo | | | |
 | 46 | Monster AI II: attacks, pain, death & infighting | todo | | | |
@@ -200,3 +200,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 43a: quiz skipped; take it later with `/quiz 43a`.
 - 2026-12-22 · Lesson 43b: splash damage & barrels. `sim/sight.ts`: `checkSight(level, t1, t2)` is a STAND-IN (REJECT only, looker = first argument, no dice) until Lesson 44. `attack.ts`: `radiusAttack(world, spot, source, damage)` (= `P_RadiusAttack`/`PIT_RadiusAttack`: blockmap box, max(|dx|,|dy|) − radius in whole units, ≥ 0, `damage − d`, spot as inflictor, MT_CYBORG/MT_SPIDER immune, no height check; VANILLA QUIRK: `(damage+MAXRADIUS)<<FRACBITS` overflows, so the box is only `damage` wide); `A_Explode` (128, blamed on `target`; barrel targets stay null until 46); `A_BFGSpray` (40 aims from `mo.target` at `mo.angle − ANG90/2 + ANG90/40·i`, 1024 range, MT_EXTRABFG at z + height/4, 15 × (P_Random & 7) + 1, shooter as inflictor and source). `actions.ts`: first real mobj actions (`A_Explode`, `A_BFGSpray`). Barrels skid when blasted (mass 100). Real WAD: MAP01 barrels (864, 88), (872, 40), (912, 24); a rocket straight in catches all three at once, so the spec fires from (760, 0) at 63°: burst on the wall (840, 204) tic 64 kills the north barrel only, its A_Explode on 79 kills the other two, which go off on 92 and 94; turn to 35° on tic 56. CURRICULUM outcome reworded to match. New e2e `splash.spec.ts`, screenshots `43b-barrels-first.png`, `43b-barrels-chain.png`; `42b-barrel.png` regenerated (the pistol-killed barrel now explodes, killing its neighbour and pushing the player).
 - 2026-12-22 · Lesson 43b: quiz skipped; take it later with `/quiz 43b`.
+- 2026-12-22 · Lesson 43c: the chainsaw & gun-activated lines. `sim/specials/shoot.ts`: `shootSpecialLine` (= `P_ShootSpecialLine`: 24 G1 `raiseFloor`, 46 GR `open`, 47 G1 `raiseToNearestAndChange`; monsters 46 only; VANILLA QUIRK: the switch flips whatever the mover did; no side check), `ShootWorld` = `UseWorld`. `attack.ts`: `lineAttack` calls it for every special line the trace reaches, before the stop check; `HitscanWorld` = `AttackWorld & ShootWorld`; `WeaponWorld` = leveltime + `HitscanWorld` (pspr.test builds a real `newWorld`). `weapons.ts`: `A_Saw` (2 × (P_Random % 10 + 1), spread << 18, `MELEERANGE + 1` so its puff sparks; the pull: > ANG90/20 off → snap to ANG90/21 short, else nudge ANG90/20 past: the wobble; `MF_JUSTATTACKED`; no kickback via 42b's rule); no weapon stubs left. `mobjFlags.ts` `MF_JUSTATTACKED` 0x40. CURRICULUM's saw wording corrected (it snaps or nudges, not "at most a step") and the outcome now names MAP08. New e2e `gunline.spec.ts` (freedoom2 MAP08 line 707, the face of door sector 157; from (−728, −1184) facing east, one pistol shot on tic 24: ceiling 21 → 49 on tic 38 → 80); screenshots `43c-gun-door-shut.png`, `43c-gun-door-opening.png`. MAP14's line 50 was rejected: a shut sector stands in front of it.
+- 2026-12-22 · Lesson 43c: quiz skipped; take it later with /quiz 43c.

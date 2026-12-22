@@ -10,6 +10,7 @@ describe('mobj flags (p_mobj.h)', () => {
       MF_NOSECTOR: 0x8,
       MF_NOBLOCKMAP: 0x10,
       MF_AMBUSH: 0x20,
+      MF_JUSTATTACKED: 0x40,
       MF_JUSTHIT: 0x80,
       MF_SPAWNCEILING: 0x100,
       MF_NOGRAVITY: 0x200,

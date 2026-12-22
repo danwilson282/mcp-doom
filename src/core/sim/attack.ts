@@ -22,9 +22,13 @@ import { setMobjState } from './mobjState';
 import { type Intercept, pathTraverse, PT_ADDLINES, PT_ADDTHINGS } from './pathTraverse';
 import { checkSight } from './sight';
 import { spawnMobj, type World } from './spawn';
+import { shootSpecialLine, type ShootWorld } from './specials/shoot';
 
 /** What a shot needs of the world: the level to trace through, dice, and the thinker list for its puffs. */
 export type AttackWorld = Pick<World, 'level' | 'rng' | 'thinkers'>;
+
+/** What a hitscan shot needs: an attack's world, and what the gun lines it crosses need to move doors and floors and flip switches. */
+export type HitscanWorld = AttackWorld & ShootWorld;
 
 /** How far a hitscan shot reaches (p_local.h): 2048 units. */
 export const MISSILERANGE = 32 * 64 * FRACUNIT;
@@ -193,10 +197,11 @@ export function spawnBlood(world: AttackWorld, x: number, y: number, z: number, 
  *   crossed: blood 10 units in front of it (a puff if it's MF_NOBLOOD),
  *   and `damage`, blamed on `t1` (`damageMobj`). 0 damage only marks it.
  *
- * Not built: lines a shot triggers (`P_ShootSpecialLine`: gun-activated
- * doors, lifts and floors, Lesson 43).
+ * Every line with a special that the shot reaches, whether or not it stops
+ * there, is shot (`shootSpecialLine`): gun switches open doors and raise
+ * floors.
  */
-export function lineAttack(world: AttackWorld, t1: Mobj, angle: number, distance: number, slope: number, damage: number): void {
+export function lineAttack(world: HitscanWorld, t1: Mobj, angle: number, distance: number, slope: number, damage: number): void {
   const [x2, y2] = traceEnd(t1, angle, distance);
   const shootz = shootZ(t1);
   const aimslope = slope;
@@ -228,6 +233,7 @@ export function lineAttack(world: AttackWorld, t1: Mobj, angle: number, distance
       return false; // don't go any farther
     }
     const li = ic.line;
+    if (li.special) shootSpecialLine(world, t1, li);
 
     // Does the shot get through this line?
     let hit = !(li.flags & ML_TWOSIDED);

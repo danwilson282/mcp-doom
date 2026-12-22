@@ -17,7 +17,7 @@
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
-export { type Aim, aimLineAttack, type AttackWorld, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
+export { type Aim, aimLineAttack, type AttackWorld, type HitscanWorld, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
 export { blockLinesIterator, blockThingsIterator } from './blockIter';
 export {
   infoForDoomednum,
@@ -158,6 +158,7 @@ export {
   type PlatWorld,
 } from './specials/plats';
 export { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
+export { shootSpecialLine, type ShootWorld } from './specials/shoot';
 export { USERANGE, useLines, useSpecialLine } from './specials/use';
 export { BONUSADD, type DamageWorld, damageMobj, giveAmmo, giveArmor, giveBody, givePower, giveWeapon, killMobj, type PickupWorld, touchSpecialThing } from './interaction';
 export * from './items';

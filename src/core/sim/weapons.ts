@@ -2,7 +2,7 @@
 // of the state table run. Our slice of p_pspr.c. They run on a player's
 // psprites (pspr.ts), so unlike a mobj's actions (actions.ts) they get the
 // player and the psprite: vanilla's `actionf_p2`.
-import { FINEANGLES, FINEMASK } from '../math/angle';
+import { ANG180, ANG90, FINEANGLES, FINEMASK } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
@@ -30,6 +30,7 @@ import {
 } from './items';
 import { spawnPlayerMissile } from './missiles';
 import type { Mobj } from './Mobj';
+import { MF_JUSTATTACKED } from './mobjFlags';
 import { setMobjState } from './mobjState';
 import type { Player } from './player';
 import { bringUpWeapon, LOWERSPEED, type PspDef, ps_flash, ps_weapon, RAISESPEED, setPsprite, WEAPONBOTTOM, WEAPONTOP, type WeaponWorld } from './pspr';
@@ -406,11 +407,46 @@ export function A_CloseShotgun2(world: WeaponWorld, player: Player): void {
   A_ReFire(world, player);
 }
 
-/** Every weapon action info.c names that's still a stub, with the lesson that builds it. */
-export const STUBBED_WEAPON_ACTIONS: readonly string[] = [
-  // Lesson 43c: the chainsaw.
-  'A_Saw',
-];
+/** How far the saw turns you in a tic when you're nearly on target (`ANG90/20`, 4.5°). */
+const SAW_STEP = Math.floor(ANG90 / 20);
+/** How far short of the target a far-off saw snaps you (`ANG90/21`, 4.3°). */
+const SAW_MARGIN = Math.floor(ANG90 / 21);
+
+/**
+ * A chainsaw cut, on each of its two firing frames: 2–20 damage
+ * ((P_Random % 10 + 1) × 2, berserk or not), a spread like the fist's, and
+ * MELEERANGE + 1 of reach ("so the puff doesn't skip the flash": see
+ * `spawnPuff`). A cut that finds a target pulls you round to face it:
+ * - more than ANG90/20 off: snapped to ANG90/21 short of it;
+ * - less: nudged ANG90/20 towards it, which goes past it,
+ * so the view wobbles across a target held dead ahead. It also sets
+ * MF_JUSTATTACKED on you (read only by monsters). There's no kickback:
+ * `damageMobj` skips it for a player holding the chainsaw. Our `A_Saw`
+ * (p_pspr.c). Not built yet: its sounds, a hit and a miss (Lesson 53).
+ */
+export function A_Saw(world: WeaponWorld, player: Player): void {
+  const damage = 2 * ((world.rng.pRandom() % 10) + 1);
+  const { mo } = player;
+  const angle = (mo.angle + spread(world, 18)) >>> 0;
+
+  // Use meleerange + 1 so the puff doesn't skip the flash.
+  const aim = aimLineAttack(world.level, mo, angle, MELEERANGE + 1);
+  lineAttack(world, mo, angle, MELEERANGE + 1, aim.slope, damage);
+  if (!aim.linetarget) return;
+
+  // Turn to face target. The differences are unsigned: over ANG180 means it's to the right.
+  const target = pointToAngle2(mo.x, mo.y, aim.linetarget.x, aim.linetarget.y);
+  const diff = (target - mo.angle) >>> 0;
+  if (diff > ANG180) {
+    if (diff < ((0 - SAW_STEP) >>> 0)) mo.angle = (target + SAW_MARGIN) >>> 0;
+    else mo.angle = (mo.angle - SAW_STEP) >>> 0;
+  } else if (diff > SAW_STEP) mo.angle = (target - SAW_MARGIN) >>> 0;
+  else mo.angle = (mo.angle + SAW_STEP) >>> 0;
+  mo.flags |= MF_JUSTATTACKED;
+}
+
+/** Every weapon action info.c names that's still a stub, with the lesson that builds it: none left. */
+export const STUBBED_WEAPON_ACTIONS: readonly string[] = [];
 
 const stub: PspActionFn = () => {};
 
@@ -431,6 +467,7 @@ export const weaponActions: Record<string, PspActionFn> = {
   A_FireShotgun2,
   A_FireCGun,
   A_Punch,
+  A_Saw,
   A_FireMissile,
   A_FirePlasma,
   A_FireBFG,
