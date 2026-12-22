@@ -588,6 +588,16 @@ Every lesson below uses these fields:
 - **Original refs:** `p_inter.c` (`P_GiveCard`), `p_doors.c` (`EV_VerticalDoor`, `EV_DoLockedDoor`).
 - **Size:** S
 
+### Lesson 40d: Power-ups you can see
+- **Goal:** Draw what the power-ups do to the picture: the invisible player's shimmer, the light-amplification and invulnerability views, and the computer map on the automap.
+- **Concepts:** `P_PlayerThink`'s colormap handling (`fixedcolormap`: 1 for light amplification, INVERSECOLORMAP for invulnerability, flickering in their last 128 tics); the renderer drawing walls, flats and sprites through one fixed colormap instead of the light tables (`R_SetupFrame`, `fixedcolormap` in r_segs.c/r_plane.c/r_things.c); the fuzz effect for MF_SHADOW things (`R_DrawFuzzColumn`, `fuzzoffset`, colormap 6 of the pixels around); the computer map revealing unseen lines on the automap in grey (`pw_allmap`, `AM_drawWalls`).
+- **You'll build:** `fixedcolormap` on the player, set in `playerThink`; the fixed colormap through the wall, plane and sprite drawers; `drawFuzzColumn` for shadow sprites; `pw_allmap` passed to the automap's reveal.
+- **Tests:** The fixed colormap for each power and its flicker; a fixed-colormap frame hash differs from the lit one and uses only that map; fuzz columns read the neighbouring pixels through colormap 6 with `fuzzoffset`'s pattern; the automap with the computer map shows unseen lines and not ML_DONTDRAW ones.
+- **Observable outcome:** 📸 Freedoom2 MAP01 through light amplification and through invulnerability, and the automap with the computer map; screenshots.
+- **Done when:** Every power-up that changes the picture is drawn.
+- **Original refs:** `p_user.c` (`P_PlayerThink`), `r_main.c` (`R_SetupFrame`), `r_draw.c` (`R_DrawFuzzColumn`), `r_things.c` (`R_DrawVisSprite`), `am_map.c` (`AM_drawWalls`).
+- **Size:** M
+
 ---
 
 ## Phase 11: Combat

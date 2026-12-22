@@ -8,6 +8,7 @@ import { loadLevel } from '../../map/Level';
 import { FRACUNIT } from '../../math/fixed';
 import { Random } from '../../math/random';
 import { Wad } from '../../wad/Wad';
+import { IRONTICS, pw_ironfeet } from '../items';
 import { playerThink } from '../player';
 import { newWorld, spawnMapThings, type World } from '../spawn';
 import { playerInSpecialSector } from './sectorSpecials';
@@ -63,6 +64,65 @@ describe('playerInSpecialSector (P_PlayerInSpecialSector): damaging floors', () 
     world.leveltime = 32;
     playerInSpecialSector(world, player);
     expect(world.rng.state.prndindex).toBe((before + 1) & 0xff);
+  });
+});
+
+describe('playerInSpecialSector: the radiation suit', () => {
+  /** Health and P_Random rolls, tic by tic, standing on `special` for `tics` tics with the suit on or off. */
+  function stand(special: number, suit: boolean, tics: number) {
+    const world = standingIn(special);
+    const player = world.players[0]!;
+    player.cmd = emptyTicCmd();
+    if (suit) player.powers[pw_ironfeet] = IRONTICS;
+    const rows: { tic: number; health: number; suit: number }[] = [];
+    for (let tic = 0; tic < tics; tic++) {
+      world.leveltime = tic;
+      playerThink(world, player, tic);
+      rows.push({ tic, health: player.health, suit: player.powers[pw_ironfeet]! });
+    }
+    return { world, rows };
+  }
+
+  it('keeps nukage (7) and hellslime (5) off: health per tic, with and without', () => {
+    const without = stand(5, false, 97).rows;
+    const withSuit = stand(5, true, 97).rows;
+    const table = [0, 1, 31, 32, 33, 64, 96].map((t) => `${String(t).padStart(3)}  ${String(without[t]!.health).padStart(6)}  ${String(withSuit[t]!.health).padStart(6)}  ${withSuit[t]!.suit}`);
+    console.log(['hellslime (5), standing still', 'tic  no suit    suit  suit tics left', ...table].join('\n'));
+    expect([0, 32, 64, 96].map((t) => without[t]!.health)).toEqual([90, 80, 70, 60]);
+    expect(withSuit.every((r) => r.health === 100)).toBe(true);
+    expect(stand(7, true, 33).rows.at(-1)!.health).toBe(100);
+  });
+
+  it('VANILLA QUIRK: on 16 and 4 the suit leaks: with it on, P_Random is rolled every tic you stand there', () => {
+    for (const [suit, rolls] of [[false, 0], [true, 31]] as const) {
+      const world = standingIn(16);
+      const player = world.players[0]!;
+      if (suit) player.powers[pw_ironfeet] = IRONTICS;
+      const before = world.rng.state.prndindex;
+      for (let tic = 1; tic < 32; tic++) {
+        world.leveltime = tic; // none of them a bite tic
+        playerInSpecialSector(world, player);
+      }
+      expect(world.rng.state.prndindex).toBe((before + rolls) & 0xff);
+      expect(player.health).toBe(100);
+    }
+  });
+
+  it('…and on a bite tic, a roll under 5 (2% of them) lets the 20 damage through the suit', () => {
+    // The next roll is rndtable[(prndindex + 1) & 0xff]: rndtable[0] is 0, rndtable[1] is 8.
+    for (const [prndindex, health] of [[255, 80], [0, 100]] as const) {
+      const world = standingIn(16);
+      const player = world.players[0]!;
+      player.powers[pw_ironfeet] = IRONTICS;
+      world.rng.state = { ...world.rng.state, prndindex };
+      world.leveltime = 0;
+      playerInSpecialSector(world, player);
+      expect(player.health).toBe(health);
+    }
+  });
+
+  it('doesn’t help on 11 (the episode finale’s floor)', () => {
+    expect(stand(11, true, 1).rows[0]!.health).toBe(80);
   });
 });
 

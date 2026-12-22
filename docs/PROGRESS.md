@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 40b
+**Current lesson:** 40c
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -57,8 +57,9 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 39b | Light effects | done | lesson/39b-light-effects | 2026-12-22 | skipped |
 | 39c | Damaging floors, secrets & timed doors | done | lesson/39c-damaging-floors-secrets-timed-doors | 2026-12-22 | skipped |
 | 40a | Touching things: solid things & health pickups | done | lesson/40a-solid-things-health-pickups | 2026-12-22 | skipped |
-| 40b | Ammo, weapons & power-ups | todo | | | |
+| 40b | Ammo, weapons & power-ups | done | lesson/40b-ammo-weapons-power-ups | 2026-12-22 | skipped |
 | 40c | Keys & locked doors | todo | | | |
+| 40d | Power-ups you can see | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
 | 42 | Player weapons I: psprites & hitscan | todo | | | |
 | 43 | Player weapons II: projectiles, splash & melee | todo | | | |
@@ -177,3 +178,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 40 split into 40a (solid things & health/armour pickups), 40b (ammo, weapons & power-ups) and 40c (keys & locked doors): one lesson held thing collision, the stats model, ~25 pickup kinds and lock checks.
 - 2026-12-22 · Lesson 40a: solid things & health pickups. `checkPosition(level, thing, x, y)` now takes the mover and tests things first (`checkThing` = `PIT_CheckThing`: box widened by MAXRADIUS, `blockdist`, skip self, no heights; a special touched by an MF_PICKUP mover via the new `Level.touchSpecialThing` hook, set by `newWorld`, blocks only if also solid; a thing block returns before any line test). `interaction.ts`: `touchSpecialThing` (reach window −8..height, dead don't pick up, dispatch by sprite name: ARM1/ARM2/BON1/BON2/SOUL/MEGA/STIM/MEDI; other built-later sprites in `NOT_BUILT`, unknown throws), `giveBody`, `giveArmor`, `BONUSADD` 6; `damageMobj` mirrors `player.health` (floor 0). `player.ts`: `health`/`armorpoints`/`armortype`/`bonuscount`/`itemcount`, `MAXHEALTH`, `newPlayer` (used by `spawnPlayer` and `playerAt`), `playerStats`, bonuscount countdown at the end of `playerThink`. `ui/screenFlash.ts` `playerPalette` (bonus part of ST_doPaletteStuff; palette 9 never shown). Shell: `followFlash` after each tic, overlay `health … armour … items n/N`, hook `stats()`. Megasphere's Doom II-only check not built (no gamemode). Real WAD: MAP01 armour bonus row at x −192, y −928..−1120 (sector 153); from (−120, −928) facing west, forward 8 tics → both of the first two touched on tic 11 (bonus 12, palette 11). Screenshots `40a-bonus-flash.png`, `40a-after-flash.png`.
 - 2026-12-22 · Lesson 40a: quiz skipped; take it later with /quiz 40a.
+- 2026-12-22 · Lesson 40b: ammo, weapons & power-ups. `sim/items.ts`: `am_*`/`wp_*`/`pw_*` in vanilla order, `maxammo` [200, 50, 300, 50], `clipammo` [10, 4, 20, 1], `weaponinfo` (ammo column only; states are Lesson 42's), INVULN/INVIS/IRON/INFRA tics. `Player` gains `ammo`, `maxammo` (own copy), `backpack`, `weaponowned`, `readyweapon`/`pendingweapon` (no `wp_nochange` yet), `powers`; `newPlayer` gives fist, pistol, 50 bullets. `interaction.ts`: `giveAmmo` (0 clips = dropped half, ×2 on baby/nightmare, cap, empty-pocket weapon switch), `giveWeapon` (2 clips / 1 dropped; co-op placed weapons return false and stay; deathmatch 5 clips; no altdeath), `givePower`; `touchSpecialThing(world, special, toucher)` with `PickupWorld` (hook is a closure in `newWorld`); only keys left in `NOT_BUILT`. `playerThink` counts powers (berserk up, invisibility clears MF_SHADOW). `playerInSpecialSector`: suit blocks 7/5; 16/4 roll P_Random every tic with the suit (VANILLA QUIRK), < 5 lets the bite through; 11 ignores it. `playerPalette`: berserk red (12 − counter>>6), gold, radiation green (>128 or &8). Overlay lines `ammo`/`weapons`/`powers`; `playerStats` copies the kit. Not drawn yet and in no lesson: invisibility fuzz, `fixedcolormap` (light amp, invulnerability), computer-map automap. Real WAD: MAP01 clips (−80, −816), (−96, −864) from (−100, −910) north; shotgun (1536, −160) from (1590, −160) west, touched tic 7. New e2e `ammo.spec.ts`. No screenshots this lesson.
+- 2026-12-22 · Lesson 40b: quiz skipped; take it later with /quiz 40b.
+- 2026-12-22 · Lesson 40d added (power-ups you can see): invisibility's fuzz, `fixedcolormap` for light amplification and invulnerability, and the computer map on the automap were in no lesson; found while building 40b.

@@ -86,6 +86,45 @@ describe('overlayText', () => {
     expect(text.split('\n').slice(-2)).toEqual(['health    101   armour 3   items 4/41', 'secrets   1/3']);
   });
 
+  it('shows player 1’s ammo of its maximum and the weapons owned, after the secrets', () => {
+    const text = overlayText({
+      gametic: 70,
+      ticRate: 35,
+      frameRate: 60,
+      paused: false,
+      cmd: { forwardmove: 0, sidemove: 0, angleturn: 0, buttons: 0 },
+      secrets: { found: 1, total: 3 },
+      kit: {
+        ammo: [60, 8, 0, 2],
+        maxammo: [400, 100, 600, 100],
+        weaponowned: [true, true, true, false, true, false, false, false, false],
+        powers: [0, 0, 0, 0, 0, 0],
+      },
+    });
+    expect(text.split('\n').slice(-3)).toEqual([
+      'secrets   1/3',
+      'ammo      bullets 60/400   shells 8/100   cells 0/600   rockets 2/100',
+      'weapons   fist pistol shotgun launcher',
+    ]);
+  });
+
+  it('lists the power-ups running, with their counters, only when there are any', () => {
+    const text = overlayText({
+      gametic: 70,
+      ticRate: 35,
+      frameRate: 60,
+      paused: false,
+      cmd: { forwardmove: 0, sidemove: 0, angleturn: 0, buttons: 0 },
+      kit: {
+        ammo: [50, 0, 0, 0],
+        maxammo: [200, 50, 300, 50],
+        weaponowned: [true, true, false, false, false, false, false, false, false],
+        powers: [0, 12, 0, 2100, 1, 0],
+      },
+    });
+    expect(text.split('\n').at(-1)).toBe('powers    berserk 12   suit 2100   map 1');
+  });
+
   it('says paused instead of a rate', () => {
     const text = overlayText({
       gametic: 70,
