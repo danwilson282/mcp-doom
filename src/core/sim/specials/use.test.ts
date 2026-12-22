@@ -13,6 +13,7 @@ import { Wad } from '../../wad/Wad';
 import { mobjinfo, mobjType } from '../info';
 import { placePlayer, type Player, playerThink } from '../player';
 import { newWorld, spawnMapThings, spawnMobj, type World } from '../spawn';
+import { Ceiling } from './ceilings';
 import { VerticalDoor } from './doors';
 import { FloorMove } from './floors';
 import { Plat } from './plats';
@@ -144,6 +145,32 @@ describe('useSpecialLine (P_UseSpecialLine): floor and stairs switches', () => {
     useSpecialLine(world, player.mo, wall, 0);
     expect(side.midtexture).toBe('SW2STON1');
     expect(world.buttonlist.filter((b) => b.btimer)).toHaveLength(1);
+  });
+});
+
+describe('useSpecialLine (P_UseSpecialLine): ceiling and crusher switches', () => {
+  /** What's moving the door sector: a ceiling's or a floor's type, or nothing. */
+  function mover(world: World): string {
+    const t = doorSector(world).specialdata;
+    if (t instanceof Ceiling) return `ceiling ${t.type}`;
+    if (t instanceof FloorMove) return `floor ${t.type}`;
+    return 'nothing';
+  }
+
+  it.each([
+    // S1: once.
+    [41, 'ceiling lowerToFloor', 0],
+    [49, 'ceiling crushAndRaise', 0],
+    [55, 'floor raiseFloorCrush', 0],
+    // SR: buttons.
+    [43, 'ceiling lowerToFloor', 43],
+    [65, 'floor raiseFloorCrush', 65],
+  ] as const)('special %i starts a %s on the tagged sector; afterwards the special is %i', (special, what, after) => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special, tag: 5 } }));
+    const wall = world.level.lines[DOOR_LINE.westWall]!;
+    expect(useSpecialLine(world, player.mo, wall, 0)).toBe(true);
+    expect(mover(world)).toBe(what);
+    expect(wall.special).toBe(after);
   });
 });
 

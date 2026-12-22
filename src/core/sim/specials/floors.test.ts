@@ -10,6 +10,7 @@ import type { Line, Sector } from '../../map/types';
 import { FRACUNIT, toFixed } from '../../math/fixed';
 import { Random } from '../../math/random';
 import { Wad } from '../../wad/Wad';
+import { states } from '../info';
 import { MF_DROPOFF, MF_SHOOTABLE, MF_SOLID } from '../mobjFlags';
 import { newWorld, type World } from '../spawn';
 import { evBuildStairs, evDoFloor, FloorMove, FLOORSPEED, type FloorType } from './floors';
@@ -143,6 +144,36 @@ describe('FloorMove (T_MoveFloor)', () => {
     expect(middle(world)).toMatchObject({ floorpic: 'FLOOR_W', special: 7 });
   });
 
+  it('raiseFloorCrush: up to 8 below the lowest ceiling around, crushing', () => {
+    const world = threeRooms(0, 0, 0);
+    world.level.sectors[0]!.ceilingheight = toFixed(128);
+    const floor = start(world, 'raiseFloorCrush');
+    expect(units(floor.floordestheight)).toBe(120);
+    expect(floor).toMatchObject({ speed: FLOORSPEED, direction: 1, crush: true });
+  });
+
+  it('raiseFloorCrush keeps rising through a thing, biting every 4th tic, until the corpse is gibs', () => {
+    // The door map's middle sector (tag 5), ceiling 72: it rises to 64.
+    const world = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap()))), 'MAP01'), sk_medium, new Random());
+    const sector = world.level.sectors[DOOR_SECTOR.door]!;
+    sector.ceilingheight = toFixed(72);
+    const mo = thingAt(world.level, 136, 64, { ceiling: 72, flags: MF_SOLID | MF_SHOOTABLE | MF_DROPOFF }); // 56 tall, 100 health
+    evDoFloor(world, { tag: 5, frontsector: sector }, 'raiseFloorCrush');
+    const tic = (): void => {
+      world.thinkers.run();
+      world.leveltime++;
+    };
+    for (let i = 0; i < 16; i++) tic(); // up to 16: 16 + 56 = 72 still fits
+    expect([units(sector.floorheight), mo.health]).toEqual([16, 100]);
+    tic(); // leveltime 16: 17, squeezed: a bite, and it doesn't stop
+    expect([units(sector.floorheight), mo.health]).toEqual([17, 90]);
+    for (let i = 0; i < 60; i++) tic();
+    expect(units(sector.floorheight)).toBe(64);
+    expect(floors(world)).toEqual([]);
+    expect(mo.health).toBeLessThanOrEqual(0);
+    expect(states[mo.state]!.name).toBe('S_GIBS');
+  });
+
   it('a raising floor that a thing blocks waits there, without giving up or turning back', () => {
     // The door map's 16-wide middle sector (tag 5), ceiling 64: a 56-tall
     // thing standing in it leaves room for the floor to rise only 8.
@@ -193,7 +224,7 @@ describe('evBuildStairs (EV_BuildStairs)', () => {
     // Room 0 leads to busy room 1, and (rewired) also to room 2.
     const world = stairsWorld(['STEP', 'STEP', 'STEP']);
     const [room0, room1, room2] = world.level.sectors;
-    room1!.specialdata = new FloorMove(world.level, room1!, 'lowerFloor');
+    room1!.specialdata = new FloorMove(world, room1!, 'lowerFloor');
     const second = world.level.lines[rowBoundary(3, 1)]!; // room 1 → room 2, made room 0 → room 2
     second.frontsector = room0!;
     room0!.lines.push(second);
@@ -207,7 +238,7 @@ describe('evBuildStairs (EV_BuildStairs)', () => {
 
   it('a busy step with no other way on ends the run', () => {
     const world = stairsWorld(['STEP', 'STEP', 'STEP']);
-    world.level.sectors[1]!.specialdata = new FloorMove(world.level, world.level.sectors[1]!, 'lowerFloor');
+    world.level.sectors[1]!.specialdata = new FloorMove(world, world.level.sectors[1]!, 'lowerFloor');
     evBuildStairs(world, TAG1(world), 'build8');
     expect(dests(world)).toEqual([8]);
   });

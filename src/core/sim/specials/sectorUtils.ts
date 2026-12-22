@@ -90,6 +90,23 @@ export function findLowestCeilingSurrounding(sec: Sector): number {
 }
 
 /**
+ * The highest ceiling of the sectors next to `sec`, not counting its own
+ * (fixed). Our `P_FindHighestCeilingSurrounding` (p_spec.c). A
+ * raise-to-highest ceiling goes here.
+ *
+ * VANILLA QUIRK: it starts at 0, not the lowest possible height, so if
+ * every neighbour's ceiling is below 0 the answer is 0.
+ */
+export function findHighestCeilingSurrounding(sec: Sector): number {
+  let height = 0;
+  for (const check of sec.lines) {
+    const other = getNextSector(check, sec);
+    if (other && other.ceilingheight > height) height = other.ceilingheight;
+  }
+  return height;
+}
+
+/**
  * The number of the first sector after sector `start` tagged `tag`, or −1
  * if there's none. Our `P_FindSectorFromLineTag` (p_spec.c): pass −1 to
  * start, then the last answer back to get the next. Most callers want

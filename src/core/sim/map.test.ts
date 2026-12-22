@@ -9,7 +9,12 @@ import type { BBox } from '../math/bbox';
 import { FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { approxDistance, boxOnLineSide, changeSector, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, thingHeightClip, thingLinks, tryMove } from './map';
-import { MF_DROPOFF, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { sk_medium } from '../game/skill';
+import { Random } from '../math/random';
+import { states } from './info';
+import { Mobj } from './Mobj';
+import { MF_DROPOFF, MF_DROPPED, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { newWorld, type World } from './spawn';
 import { DOOR_SECTOR, doorMap } from '../../../test/helpers/doorMap';
 import { thingAt } from '../../../test/helpers/thingAt';
 
@@ -527,6 +532,8 @@ describe('slideMove (P_SlideMove, PTR_SlideTraverse)', () => {
 
 describe('thingHeightClip and changeSector (P_ThingHeightClip, P_ChangeSector, PIT_ChangeSector)', () => {
   const doorLevel = (): Level => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap()))), 'MAP01');
+  const worldOn = (level: Level): World => newWorld(level, sk_medium, new Random());
+  const blood = (world: World): Mobj[] => [...world.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === 'MT_BLOOD');
   /** Like the player's: solid, shootable, can step off ledges. */
   const ALIVE = MF_SOLID | MF_SHOOTABLE | MF_DROPOFF;
 
@@ -566,16 +573,69 @@ describe('thingHeightClip and changeSector (P_ThingHeightClip, P_ChangeSector, P
 
   it('changeSector reports "doesn’t fit" only for a shootable thing, near the sector', () => {
     const level = doorLevel();
+    const world = worldOn(level);
     openDoor(level, 100);
     const player = thingAt(level, 136, 64, { flags: ALIVE });
     const farAway = thingAt(level, 260, 64, { ceiling: 112, flags: ALIVE }); // east room, block 2: outside the door's blockbox
-    expect(changeSector(level, openDoor(level, 60))).toBe(false); // 60 ≥ 56: still fits
+    expect(changeSector(world, openDoor(level, 60), false)).toBe(false); // 60 ≥ 56: still fits
     expect(player.ceilingz).toBe(toFixed(60));
-    expect(changeSector(level, openDoor(level, 40))).toBe(true);
+    expect(changeSector(world, openDoor(level, 40), false)).toBe(true);
     expect(farAway.ceilingz).toBe(toFixed(112)); // never visited
 
-    // Something not shootable (a lamp, a corpse's gibs) doesn't stop the door.
+    // Something not shootable (a lamp) doesn't stop the door.
     player.flags = MF_SOLID;
-    expect(changeSector(level, openDoor(level, 20))).toBe(false);
+    expect(changeSector(world, openDoor(level, 20), false)).toBe(false);
+  });
+
+  it('crunches a corpse that doesn’t fit to gibs: no size, not solid, and it doesn’t stop the mover', () => {
+    const level = doorLevel();
+    const world = worldOn(level);
+    const corpse = thingAt(level, 136, 64, { flags: ALIVE });
+    corpse.health = 0;
+    const rng = world.rng.state;
+    expect(changeSector(world, openDoor(level, 20), true)).toBe(false);
+    expect(states[corpse.state]!.name).toBe('S_GIBS');
+    expect([corpse.radius, corpse.height, corpse.flags & MF_SOLID]).toEqual([0, 0, 0]);
+    expect(world.rng.state).toEqual(rng); // no damage, no blood
+  });
+
+  it('deletes a dropped item that doesn’t fit', () => {
+    const level = doorLevel();
+    const world = worldOn(level);
+    const clip = thingAt(level, 136, 64, { flags: MF_DROPPED });
+    expect(changeSector(world, openDoor(level, 20), true)).toBe(false);
+    expect(clip.removed).toBe(true);
+    expect(thingLinks(level, clip).blockThings).toBe(0); // out of the blockmap
+  });
+
+  it('crunch: 10 damage only on tics where leveltime & 3 is 0, each with a spray of blood', () => {
+    const level = doorLevel();
+    const world = worldOn(level);
+    const mo = thingAt(level, 136, 64, { flags: ALIVE }); // 100 health
+    const health: number[] = [];
+    for (world.leveltime = 0; world.leveltime < 9; world.leveltime++) {
+      expect(changeSector(world, openDoor(level, 40), true)).toBe(true);
+      health.push(mo.health);
+    }
+    expect(health).toEqual([90, 90, 90, 90, 80, 80, 80, 80, 70]);
+    expect(blood(world)).toHaveLength(3);
+
+    // Without crunch (a door, a lift), nothing is hurt.
+    world.leveltime = 12;
+    changeSector(world, openDoor(level, 40), false);
+    expect(mo.health).toBe(70);
+  });
+
+  it('the blood starts at half the thing’s height, pushed (P_Random − P_Random) << 12 each way', () => {
+    const level = doorLevel();
+    const world = worldOn(level);
+    const mo = thingAt(level, 136, 64, { z: 0, flags: ALIVE });
+    const probe = new Random();
+    probe.state = world.rng.state;
+    const [, , a, b, c, d] = Array.from({ length: 6 }, () => probe.pRandom()); // pain roll, blood's spawn roll, then the push
+    changeSector(world, openDoor(level, 40), true);
+    const [spray] = blood(world);
+    expect([spray!.x, spray!.y, spray!.z]).toEqual([mo.x, mo.y, (mo.height / 2) | 0]);
+    expect([spray!.momx, spray!.momy]).toEqual([(a! - b!) << 12, (c! - d!) << 12]);
   });
 });

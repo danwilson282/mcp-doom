@@ -33,8 +33,10 @@ export class Game {
   world: World | null = null;
   /** Player 1, spawned when a level loads (its body is `player.mo`, in the world's thinker list). */
   player: Player | null = null;
-  /** Tics run in this level (`leveltime`): restarts at 0 for each level. The view bob's clock. */
-  leveltime = 0;
+  /** Tics run in this level (`leveltime`, kept by the world): restarts at 0 for each level. */
+  get leveltime(): number {
+    return this.world?.leveltime ?? 0;
+  }
 
   /**
    * Starts a level: our `G_DoLoadLevel` → `P_SetupLevel`, which empties the
@@ -46,7 +48,6 @@ export class Game {
    */
   loadLevel(level: Level): void {
     this.level = level;
-    this.leveltime = 0;
     this.player = null; // nothing of the last level survives a failed spawn
     this.world = newWorld(level, this.skill, this.rng);
     try {
@@ -67,10 +68,10 @@ export class Game {
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
     if (this.player && this.world) {
       this.player.cmd = this.cmd;
-      playerThink(this.world, this.player, this.leveltime);
+      playerThink(this.world, this.player, this.world.leveltime);
       this.world.thinkers.run(); // P_RunThinkers
       updateButtons(this.world); // P_UpdateSpecials: buttons only so far (Lesson 39 adds the rest)
-      this.leveltime++; // P_Ticker, after the thinkers
+      this.world.leveltime++; // P_Ticker, after the thinkers
     }
     this.gametic++;
   }

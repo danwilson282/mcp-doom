@@ -15,9 +15,13 @@ import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { blockLinesIterator, blockThingsIterator } from './blockIter';
+import { mobjinfo, mobjType, stateNum } from './info';
+import { damageMobj } from './interaction';
 import { traceLines } from './lineTrace';
 import type { Mobj } from './Mobj';
-import { MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR, MF_SHOOTABLE } from './mobjFlags';
+import { MF_DROPOFF, MF_DROPPED, MF_NOBLOCKMAP, MF_NOSECTOR, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { removeMobj, setMobjState } from './mobjState';
+import { spawnMobj, type World } from './spawn';
 
 /** Which side of a line something is on: 0 front (right of v1 → v2), 1 back. */
 export type LineSide = 0 | 1;
@@ -438,6 +442,15 @@ export function thingHeightClip(thing: Mobj): boolean {
   return thing.ceilingz - thing.floorz >= thing.height;
 }
 
+/** What re-fitting things under a moving plane needs: the level, and for crushing, the clock, dice and somewhere to spawn blood. */
+export type CrushWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'leveltime'>;
+
+/** How much a crusher hurts each time it bites (`PIT_ChangeSector`): 10, on every 4th tic. */
+export const CRUSH_DAMAGE = 10;
+
+const S_GIBS = stateNum('S_GIBS');
+const MT_BLOOD = mobjType('MT_BLOOD');
+
 /**
  * Re-fits every thing that might be touching `sector` after its floor or
  * ceiling moved; returns true if a shootable thing no longer fits (the
@@ -448,21 +461,54 @@ export function thingHeightClip(thing: Mobj): boolean {
  * widened by MAXRADIUS: every thing whose box could poke into the sector,
  * and some that are nowhere near.
  *
- * A thing that doesn't fit but isn't shootable (a lamp, gibs) doesn't count:
- * it's just left squeezed. Not built yet (Lesson 38c, with crushers): corpses
- * crushed to gibs, dropped items removed, and the crushing damage (10 every
- * 4 tics, with blood) when the mover crushes.
+ * A thing that no longer fits:
+ * - dead: crunched to gibs (S_GIBS), with no size, so it fits anywhere;
+ * - an item a monster dropped: deleted;
+ * - anything else not shootable (a lamp): left squeezed;
+ * - shootable: doesn't fit. If the mover is a crusher (`crunch`), it takes
+ *   10 damage on every 4th tic of the level (`leveltime & 3` is 0), and
+ *   blood sprays out of it in a random direction.
+ *
+ * Map things a crusher reaches are never deleted, only gibbed, so a map's
+ * items stay put under a crusher (they aren't shootable, so they don't stop it).
  */
-export function changeSector(level: Moving, sector: Pick<Sector, 'blockbox'>): boolean {
+export function changeSector(world: CrushWorld, sector: Pick<Sector, 'blockbox'>, crunch: boolean): boolean {
   let nofit = false;
   const changeThing = (thing: Mobj): boolean => {
     if (thingHeightClip(thing)) return true; // fits: keep checking
-    if (thing.flags & MF_SHOOTABLE) nofit = true;
-    return true; // keep checking (squeeze the other things too)
+
+    // Crunch bodies to giblets.
+    if (thing.health <= 0) {
+      setMobjState(thing, S_GIBS);
+      thing.flags &= ~MF_SOLID;
+      thing.height = 0;
+      thing.radius = 0;
+      return true; // keep checking
+    }
+
+    // Crunch dropped items.
+    if (thing.flags & MF_DROPPED) {
+      removeMobj(thing);
+      return true; // keep checking
+    }
+
+    if (!(thing.flags & MF_SHOOTABLE)) return true; // assume it is bloody gibs or something
+
+    nofit = true;
+    if (crunch && !(world.leveltime & 3)) {
+      damageMobj(world, thing, CRUSH_DAMAGE);
+      // Spray blood in a random direction.
+      const mo = spawnMobj(world, thing.x, thing.y, (thing.z + ((thing.height / 2) | 0)) | 0, mobjinfo[MT_BLOOD]!);
+      // C leaves the order of the two calls open; like source ports, we
+      // roll the left one first. Either way it's two rolls each.
+      mo.momx = (world.rng.pRandom() - world.rng.pRandom()) << 12;
+      mo.momy = (world.rng.pRandom() - world.rng.pRandom()) << 12;
+    }
+    return true; // keep checking (crush other things)
   };
   const box = sector.blockbox;
   for (let x = box[BOXLEFT]; x <= box[BOXRIGHT]; x++) {
-    for (let y = box[BOXBOTTOM]; y <= box[BOXTOP]; y++) blockThingsIterator(level, x, y, changeThing);
+    for (let y = box[BOXBOTTOM]; y <= box[BOXTOP]; y++) blockThingsIterator(world.level, x, y, changeThing);
   }
   return nofit;
 }

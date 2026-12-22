@@ -12,6 +12,7 @@ import { tryMove } from '../map';
 import type { Mobj } from '../Mobj';
 import { placePlayer } from '../player';
 import { newWorld, spawnMapThings, spawnMobj, type World } from '../spawn';
+import { Ceiling } from './ceilings';
 import { crossSpecialLine } from './crossing';
 import { VerticalDoor } from './doors';
 import { FloorMove } from './floors';
@@ -29,6 +30,7 @@ function mover(w: World): string {
   const t = w.level.sectors[DOOR_SECTOR.door]!.specialdata;
   if (t instanceof VerticalDoor) return `door ${t.type}`;
   if (t instanceof Plat) return `lift ${t.type}`;
+  if (t instanceof Ceiling) return `ceiling ${t.type}`;
   if (t instanceof FloorMove) return t.type === 'stairs' ? `stairs ${t.speed / FRACUNIT}` : `floor ${t.type}`;
   return 'nothing';
 }
@@ -65,6 +67,12 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     [130, 'floor raiseFloorTurbo', 0],
     [8, 'stairs 0.25', 0],
     [100, 'stairs 4', 0],
+    [6, 'ceiling fastCrushAndRaise', 0],
+    [25, 'ceiling crushAndRaise', 0],
+    [44, 'ceiling lowerAndCrush', 0],
+    [141, 'ceiling silentCrushAndRaise', 0],
+    [40, 'ceiling raiseToHighest', 0],
+    [56, 'floor raiseFloorCrush', 0],
     // WR: every time; the special stays.
     [75, 'door close', 75],
     [86, 'door open', 86],
@@ -83,6 +91,10 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     [98, 'floor turboLower', 98],
     [128, 'floor raiseFloorToNearest', 128],
     [129, 'floor raiseFloorTurbo', 129],
+    [72, 'ceiling lowerAndCrush', 72],
+    [73, 'ceiling crushAndRaise', 73],
+    [77, 'ceiling fastCrushAndRaise', 77],
+    [94, 'floor raiseFloorCrush', 94],
   ] as const)('special %i starts a %s on the tagged sector; afterwards the special is %i', (special, what, after) => {
     const w = world();
     const line = trigger(w, special);
@@ -105,6 +117,30 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     crossSpecialLine(w, line, 0, w.players[0]!.mo);
     expect([...w.thinkers].filter((t) => t instanceof Plat)).toHaveLength(1);
     expect(line.special).toBe(0);
+  });
+});
+
+describe('crossSpecialLine: stopping crushers', () => {
+  it.each([
+    [57, 0],
+    [74, 74],
+  ] as const)('special %i stops the tagged crusher; afterwards the special is %i', (special, after) => {
+    const w = world();
+    crossSpecialLine(w, trigger(w, 73), 0, w.players[0]!.mo);
+    const crusher = w.level.sectors[DOOR_SECTOR.door]!.specialdata;
+    const line = trigger(w, special);
+    crossSpecialLine(w, line, 0, w.players[0]!.mo);
+    expect(crusher).toMatchObject({ direction: 0 });
+    expect(line.special).toBe(after);
+    crossSpecialLine(w, trigger(w, 73), 0, w.players[0]!.mo); // and the crush line again starts it
+    expect(crusher).toMatchObject({ direction: -1 });
+  });
+
+  it('VANILLA QUIRK: line 40 (raise ceiling, lower floor) only raises the ceiling: the floor finds the sector busy', () => {
+    const w = world();
+    crossSpecialLine(w, trigger(w, 40), 0, w.players[0]!.mo);
+    expect([...w.thinkers].filter((t) => t instanceof Ceiling)).toHaveLength(1);
+    expect([...w.thinkers].filter((t) => t instanceof FloorMove)).toEqual([]);
   });
 });
 

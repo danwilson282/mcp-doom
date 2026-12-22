@@ -14,6 +14,7 @@ import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo } from './info';
 import { Mobj } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
 import { type Player, VIEWHEIGHT } from './player';
+import { type Ceiling, MAXCEILINGS } from './specials/ceilings';
 import { crossSpecialLine } from './specials/crossing';
 import { type Button, emptyButton, MAXBUTTONS } from './specials/switches';
 import { ThinkerList } from './thinkers';
@@ -58,6 +59,16 @@ export interface World {
   players: (Player | null)[];
   /** The lit buttons' slots (`buttonlist`, MAXBUTTONS of them): textures to flip back. */
   buttonlist: Button[];
+  /**
+   * Tics run in this level (`leveltime`, p_tick.c), counted by the game
+   * after each tic's thinkers: the view bob's clock, and when a crusher bites.
+   */
+  leveltime: number;
+  /**
+   * The running ceilings (`activeceilings`, MAXCEILINGS slots), so a line
+   * can find the crushers with its tag to stop or restart them.
+   */
+  activeceilings: (Ceiling | null)[];
 }
 
 /**
@@ -80,6 +91,8 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     playeringame: [true, false, false, false],
     players: [null, null, null, null],
     buttonlist: Array.from({ length: MAXBUTTONS }, emptyButton),
+    leveltime: 0,
+    activeceilings: Array<Ceiling | null>(MAXCEILINGS).fill(null),
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
   return world;
@@ -93,7 +106,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
  * Like vanilla, the floor and ceiling come from the one sector under the
  * centre, not from every line the box straddles; the first move fixes them.
  */
-export function spawnMobj(world: World, x: number, y: number, z: number, info: MobjInfo): Mobj {
+export function spawnMobj(world: Pick<World, 'level' | 'rng' | 'thinkers'>, x: number, y: number, z: number, info: MobjInfo): Mobj {
   const mobj = new Mobj(info);
   mobj.level = world.level;
   mobj.x = x;

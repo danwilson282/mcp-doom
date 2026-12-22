@@ -7,6 +7,7 @@ import { type Level, loadLevel } from '../../map/Level';
 import { toFixed } from '../../math/fixed';
 import { Wad } from '../../wad/Wad';
 import {
+  findHighestCeilingSurrounding,
   findHighestFloorSurrounding,
   findSectorFromLineTag,
   findLowestCeilingSurrounding,
@@ -80,6 +81,19 @@ describe('findHighestFloorSurrounding (P_FindHighestFloorSurrounding)', () => {
 
   it('VANILLA QUIRK: starts at −500, so neighbours all below that give −500', () => {
     expect(findHighestFloorSurrounding(threeRooms(-600, 0, -700).sectors[1]!)).toBe(toFixed(-500));
+  });
+});
+
+describe('findHighestCeilingSurrounding (P_FindHighestCeilingSurrounding)', () => {
+  const ceilings = (...heights: number[]): Level => doorLevel(rowMap(heights.map((ceiling) => ({ floor: -256, ceiling }))));
+
+  it('is the highest ceiling of the neighbouring sectors, not counting its own', () => {
+    expect(findHighestCeilingSurrounding(ceilings(96, 300, 160).sectors[1]!)).toBe(toFixed(160));
+    expect(findHighestCeilingSurrounding(ceilings(200, 64, 128).sectors[1]!)).toBe(toFixed(200));
+  });
+
+  it('VANILLA QUIRK: starts at 0, so neighbours whose ceilings are all below 0 give 0', () => {
+    expect(findHighestCeilingSurrounding(ceilings(-64, 0, -32).sectors[1]!)).toBe(0);
   });
 });
 
