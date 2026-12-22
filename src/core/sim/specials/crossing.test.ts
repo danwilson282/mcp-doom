@@ -1,0 +1,141 @@
+import { describe, expect, it } from '@jest/globals';
+import { DOOR_LINE, DOOR_SECTOR, doorMap } from '../../../../test/helpers/doorMap';
+import { mapLumps, type MapSpec } from '../../../../test/helpers/mapBuilder';
+import { buildWad } from '../../../../test/helpers/wadBuilder';
+import { sk_medium } from '../../game/skill';
+import { loadLevel } from '../../map/Level';
+import { toFixed } from '../../math/fixed';
+import { Random } from '../../math/random';
+import { Wad } from '../../wad/Wad';
+import { mobjinfo, mobjType } from '../info';
+import { tryMove } from '../map';
+import type { Mobj } from '../Mobj';
+import { placePlayer } from '../player';
+import { newWorld, spawnMapThings, spawnMobj, type World } from '../spawn';
+import { crossSpecialLine } from './crossing';
+import { VerticalDoor } from './doors';
+import { Plat } from './plats';
+
+/** The door map, things spawned: the player in the west room. */
+function world(spec: MapSpec = doorMap()): World {
+  const w = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', spec))), 'MAP01'), sk_medium, new Random());
+  spawnMapThings(w);
+  return w;
+}
+
+/** What's moving the door sector (tag 5): a door's type or a lift's, or nothing. */
+function mover(w: World): string {
+  const t = w.level.sectors[DOOR_SECTOR.door]!.specialdata;
+  if (t instanceof VerticalDoor) return `door ${t.type}`;
+  if (t instanceof Plat) return `lift ${t.type}`;
+  return 'nothing';
+}
+
+/** The west room's west wall, given `special` and tag 5: a stand-in walk-over line. */
+function trigger(w: World, special: number) {
+  const line = w.level.lines[DOOR_LINE.westWall]!;
+  line.special = special;
+  line.tag = 5;
+  return line;
+}
+
+const spawn = (w: World, type: string): Mobj => spawnMobj(w, toFixed(96), toFixed(32), 0, mobjinfo[mobjType(type)]!);
+
+describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
+  it.each([
+    // W1: once, then the line's special is cleared.
+    [2, 'door open', 0],
+    [3, 'door close', 0],
+    [4, 'door normal', 0],
+    [108, 'door blazeRaise', 0],
+    [109, 'door blazeOpen', 0],
+    [110, 'door blazeClose', 0],
+    [10, 'lift downWaitUpStay', 0],
+    [121, 'lift blazeDWUS', 0],
+    // WR: every time; the special stays.
+    [75, 'door close', 75],
+    [86, 'door open', 86],
+    [90, 'door normal', 90],
+    [105, 'door blazeRaise', 105],
+    [106, 'door blazeOpen', 106],
+    [107, 'door blazeClose', 107],
+    [88, 'lift downWaitUpStay', 88],
+    [120, 'lift blazeDWUS', 120],
+  ] as const)('special %i starts a %s on the tagged sector; afterwards the special is %i', (special, what, after) => {
+    const w = world();
+    const line = trigger(w, special);
+    crossSpecialLine(w, line, 0, w.players[0]!.mo);
+    expect(mover(w)).toBe(what);
+    expect(line.special).toBe(after);
+  });
+
+  it('works crossed from either side', () => {
+    const w = world();
+    crossSpecialLine(w, trigger(w, 90), 1, w.players[0]!.mo);
+    expect(mover(w)).toBe('door normal');
+  });
+
+  it('VANILLA QUIRK: a W1 line is used up even when its sector was busy and nothing started', () => {
+    const w = world();
+    const line = trigger(w, 88);
+    crossSpecialLine(w, line, 0, w.players[0]!.mo); // a lift starts
+    line.special = 10; // now a W1 lift line, crossed while that lift runs
+    crossSpecialLine(w, line, 0, w.players[0]!.mo);
+    expect([...w.thinkers].filter((t) => t instanceof Plat)).toHaveLength(1);
+    expect(line.special).toBe(0);
+  });
+});
+
+describe('crossSpecialLine: who may trigger', () => {
+  it('monsters trigger only raise-door 4 and the lifts 10 and 88 (and teleports, not built yet)', () => {
+    // [special, does an imp trigger it, the special afterwards]
+    const rows = [
+      [4, true, 0],
+      [10, true, 0],
+      [88, true, 88],
+      [2, false, 2],
+      [90, false, 90],
+      [120, false, 120],
+      [121, false, 121],
+    ] as const;
+    for (const [special, triggers, after] of rows) {
+      const w = world();
+      const line = trigger(w, special);
+      crossSpecialLine(w, line, 0, spawn(w, 'MT_TROOP'));
+      expect([special, mover(w) !== 'nothing', line.special]).toEqual([special, triggers, after]);
+    }
+  });
+
+  it('the player’s rockets and plasma, and imp, cacodemon and baron fireballs, trigger nothing', () => {
+    for (const type of ['MT_ROCKET', 'MT_PLASMA', 'MT_BFG', 'MT_TROOPSHOT', 'MT_HEADSHOT', 'MT_BRUISERSHOT']) {
+      const w = world();
+      crossSpecialLine(w, trigger(w, 88), 0, spawn(w, type));
+      expect([type, mover(w)]).toEqual([type, 'nothing']);
+    }
+  });
+
+  it('VANILLA QUIRK: other projectiles aren’t on the list, so they trigger what a monster may', () => {
+    const w = world();
+    crossSpecialLine(w, trigger(w, 88), 0, spawn(w, 'MT_FATSHOT')); // a mancubus fireball
+    expect(mover(w)).toBe('lift downWaitUpStay');
+  });
+});
+
+describe('walking over a line (tryMove → level.crossSpecialLine → crossSpecialLine)', () => {
+  it('newWorld wires the level to crossSpecialLine: the player walking into the doorway over a WR line starts the lift', () => {
+    // The door open, and its west face (x = 128) a WR lift line for the east room (tag 7, floor 32).
+    const w = world(doorMap({ [DOOR_LINE.westFace]: { special: 88, tag: 7 } }));
+    w.level.sectors[DOOR_SECTOR.door]!.ceilingheight = toFixed(108);
+    const east = w.level.sectors[DOOR_SECTOR.east]!;
+    east.tag = 7;
+    east.floorheight = toFixed(16);
+    const player = w.players[0]!;
+    placePlayer(w.level, player, toFixed(120), toFixed(64), 0);
+
+    expect(tryMove(w.level, player.mo, toFixed(124), toFixed(64))).toBe(true); // still west of x = 128
+    expect(east.specialdata).toBeNull();
+    expect(tryMove(w.level, player.mo, toFixed(132), toFixed(64))).toBe(true); // over it
+    expect(east.specialdata).toBeInstanceOf(Plat);
+    expect(east.specialdata).toMatchObject({ low: 0 }); // down to the doorway's floor
+  });
+});

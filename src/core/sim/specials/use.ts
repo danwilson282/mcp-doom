@@ -1,6 +1,6 @@
 // Pressing use: reaching out to the line in front of you and doing what its
 // special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
-// P_UseSpecialLine (p_switch.c), the door specials so far.
+// P_UseSpecialLine (p_switch.c), the door and lift specials so far.
 import type { Line } from '../../map/types';
 import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
@@ -11,6 +11,7 @@ import { lineOpening, pointOnLineSide, type LineSide } from '../map';
 import type { Mobj } from '../Mobj';
 import type { Player } from '../player';
 import { type DoorWorld, evDoDoor, evVerticalDoor } from './doors';
+import { evDoPlat } from './plats';
 
 /** How far a player can reach to use a line (p_local.h): 64 map units. */
 export const USERANGE = 64 * FRACUNIT;
@@ -61,7 +62,7 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * monster), true otherwise, even if the special did nothing. Our
  * `P_UseSpecialLine` (p_switch.c).
  *
- * Built so far, the door specials:
+ * Built so far, the door and lift specials:
  *
  * | special | kind | does |
  * |---|---|---|
@@ -70,9 +71,11 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * | 117, 118 | manual | the blazing (4× speed) 1 and 31 |
  * | 29, 50, 103, 111–113 | switch, once (S1) | tagged doors: open-wait-close, close, open, and blazing raise, open, close |
  * | 63, 42, 61, 114–116 | switch, repeatable (SR) | the same |
+ * | 21, 122 | switch, once (S1) | tagged lifts: down, wait, up (`evDoPlat`), and blazing |
+ * | 62, 123 | switch, repeatable (SR) | the same |
  *
- * Every other special does nothing yet (lifts, floors and the rest are
- * Lesson 38, key-locked switches Lesson 40, exits Lesson 48).
+ * Every other special does nothing yet (floors, ceilings and the other
+ * lifts are Lesson 38b, key-locked switches Lesson 40, exits Lesson 48).
  */
 export function useSpecialLine(world: DoorWorld, thing: Mobj, line: Line, side: LineSide): boolean {
   // Use the back sides of VERY SPECIAL lines... (vanilla's comment; only an
@@ -119,6 +122,12 @@ export function useSpecialLine(world: DoorWorld, thing: Mobj, line: Line, side: 
     case 113:
       if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(line, false);
       break;
+    case 21:
+      if (evDoPlat(world, line, 'downWaitUpStay')) changeSwitchTexture(line, false);
+      break;
+    case 122:
+      if (evDoPlat(world, line, 'blazeDWUS')) changeSwitchTexture(line, false);
+      break;
 
     // Buttons: switches that can be used again (SR).
     case 42:
@@ -139,12 +148,18 @@ export function useSpecialLine(world: DoorWorld, thing: Mobj, line: Line, side: 
     case 116:
       if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(line, true);
       break;
+    case 62:
+      if (evDoPlat(world, line, 'downWaitUpStay')) changeSwitchTexture(line, true);
+      break;
+    case 123:
+      if (evDoPlat(world, line, 'blazeDWUS')) changeSwitchTexture(line, true);
+      break;
   }
   return true;
 }
 
 /**
- * TEMPORARY (Lesson 38 moves this to switches.ts and builds the rest): a
+ * TEMPORARY (Lesson 38b moves this to switches.ts and builds the rest): a
  * switch that worked. Vanilla's `P_ChangeSwitchTexture` (p_switch.c) flips
  * the line's SW1/SW2 texture (and for a button flips it back a second
  * later) and plays the click. All we keep for now is its other job: a

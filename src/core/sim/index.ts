@@ -11,7 +11,8 @@
  * thinker list, mobjs, spawning and sector/blockmap links), 35b (the
  * player as a mobj, moved by the thinker list), 36 (the states and
  * mobjinfo tables, the state machine), 37 (using lines; doors, the
- * shared plane mover and re-fitting things under it) and 38–47.
+ * shared plane mover and re-fitting things under it), 38a (lifts and
+ * walk-over lines) and 38b–47.
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
@@ -109,7 +110,9 @@ export {
   VDOORWAIT,
   VerticalDoor,
 } from './specials/doors';
+export { crossSpecialLine } from './specials/crossing';
 export { type MoveResult, movePlane, type Plane } from './specials/movePlane';
-export { findLowestCeilingSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
+export { evDoPlat, Plat, PLATSPEED, type PlatStatus, type PlatType, PLATWAIT } from './specials/plats';
+export { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
 export { USERANGE, useLines, useSpecialLine } from './specials/use';
 export { Thinker, ThinkerList } from './thinkers';

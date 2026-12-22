@@ -14,6 +14,7 @@ import { mobjinfo, mobjType } from '../info';
 import { placePlayer, type Player, playerThink } from '../player';
 import { newWorld, spawnMapThings, spawnMobj, type World } from '../spawn';
 import { VerticalDoor } from './doors';
+import { Plat } from './plats';
 import { useLines, useSpecialLine } from './use';
 
 function doorWorld(spec: MapSpec = doorMap()): { world: World; player: Player } {
@@ -69,6 +70,34 @@ describe('useLines (P_UseLines, PTR_UseTraverse)', () => {
     useLines(sr.world, sr.player);
     expect(doors(sr.world)[0]).toMatchObject({ type: 'normal' });
     expect(sr.world.level.lines[DOOR_LINE.westWall]!.special).toBe(63);
+  });
+});
+
+describe('useSpecialLine (P_UseSpecialLine): lift switches', () => {
+  const plats = (world: World): Plat[] => [...world.thinkers].filter((t): t is Plat => t instanceof Plat);
+
+  it.each([
+    [21, 'downWaitUpStay', 0],
+    [122, 'blazeDWUS', 0],
+    [62, 'downWaitUpStay', 62],
+    [123, 'blazeDWUS', 123],
+  ] as const)('special %i starts a %s lift on the tagged sector; afterwards the special is %i', (special, type, after) => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special, tag: 5 } }));
+    doorSector(world).floorheight = toFixed(64); // a lift, up
+    const wall = world.level.lines[DOOR_LINE.westWall]!;
+    expect(useSpecialLine(world, player.mo, wall, 0)).toBe(true);
+    expect(plats(world)).toMatchObject([{ sector: doorSector(world), type, status: 'down' }]);
+    expect(wall.special).toBe(after);
+  });
+
+  it('a switch whose lift is already moving does nothing, and keeps its special', () => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special: 21, tag: 5 } }));
+    const wall = world.level.lines[DOOR_LINE.westWall]!;
+    useSpecialLine(world, player.mo, wall, 0); // starts the lift, uses the switch up…
+    wall.special = 21; // …so put it back, and press again while the lift runs
+    useSpecialLine(world, player.mo, wall, 0);
+    expect(plats(world)).toHaveLength(1);
+    expect(wall.special).toBe(21);
   });
 });
 

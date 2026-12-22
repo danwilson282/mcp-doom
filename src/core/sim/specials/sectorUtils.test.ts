@@ -5,7 +5,7 @@ import { buildWad } from '../../../../test/helpers/wadBuilder';
 import { type Level, loadLevel } from '../../map/Level';
 import { toFixed } from '../../math/fixed';
 import { Wad } from '../../wad/Wad';
-import { findLowestCeilingSurrounding, getNextSector, sectorsWithTag } from './sectorUtils';
+import { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './sectorUtils';
 
 const doorLevel = (spec = doorMap()): Level => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', spec))), 'MAP01');
 
@@ -38,6 +38,23 @@ describe('findLowestCeilingSurrounding (P_FindLowestCeilingSurrounding)', () => 
     const level = doorLevel();
     const lonely = { ...level.sectors[DOOR_SECTOR.west]!, lines: [level.lines[DOOR_LINE.westWall]!] };
     expect(findLowestCeilingSurrounding(lonely)).toBe(0x7fffffff);
+  });
+});
+
+describe('findLowestFloorSurrounding (P_FindLowestFloorSurrounding)', () => {
+  it('is the lowest floor of the neighbouring sectors', () => {
+    const level = doorLevel();
+    const door = level.sectors[DOOR_SECTOR.door]!;
+    door.floorheight = toFixed(64);
+    level.sectors[DOOR_SECTOR.east]!.floorheight = toFixed(-16);
+    expect(findLowestFloorSurrounding(door)).toBe(toFixed(-16));
+  });
+
+  it('starts from the sector’s own floor: never higher than it', () => {
+    const level = doorLevel();
+    const door = level.sectors[DOOR_SECTOR.door]!;
+    door.floorheight = toFixed(-32); // below both rooms (0)
+    expect(findLowestFloorSurrounding(door)).toBe(toFixed(-32));
   });
 });
 

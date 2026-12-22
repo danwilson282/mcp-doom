@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 38
+**Current lesson:** 38b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -48,7 +48,8 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 35b | The player becomes a mobj | done | lesson/35b-the-player-becomes-a-mobj | 2026-12-21 | skipped |
 | 36 | The state machine: states & mobjinfo | done | lesson/36-state-machine-states-mobjinfo | 2026-12-21 | skipped |
 | 37 | Using lines & doors | done | lesson/37-using-lines-doors | 2026-12-22 | skipped |
-| 38 | Lifts, floors, crushers, switches & walk-over triggers | todo | | | |
+| 38a | Lifts & walk-over triggers | done | lesson/38a-lifts-walk-over-triggers | 2026-12-22 | skipped |
+| 38b | Floors, crushers & switches | todo | | | |
 | 39 | Animated textures, damaging floors, secrets & light effects | todo | | | |
 | 40 | Items, pickups & player stats | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
@@ -146,3 +147,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-21 · Lesson 36: quiz skipped; take it later with `/quiz 36`.
 - 2026-12-22 · Lesson 37: using lines & doors. `map/groupLines.ts` (`P_GroupLines`: `sector.lines`, `sector.blockbox`, `MAXRADIUS`); `Sector.specialdata`; `math/bbox.ts` `clearBox`/`addToBox` (else-if quirk). `sim/specials/`: `sectorUtils.ts` (`getNextSector`, `findLowestCeilingSurrounding`, `sectorsWithTag`), `movePlane.ts` (`T_MovePlane` → ok/crushed/pastdest), `doors.ts` (`VerticalDoor` thinker, `evDoDoor`, `evVerticalDoor`, `VDOORSPEED`, `VDOORWAIT`; types normal/close/open/blaze*; close30ThenOpen/raiseIn5Mins left for Lesson 39), `use.ts` (`useLines`, `useSpecialLine` door rows, `changeSwitchTexture` stub that only clears S1 specials). `sim/map.ts`: `checkPosition` split (`checkPositionHeights`), `thingHeightClip`, `changeSector` (no crushing damage yet); `blockThingsIterator`. `Player.usedown`; `playerThink(world, player, leveltime)`. Curriculum: Lesson 37 took `groupLines` and the height-refit half of `changeSector`; Lesson 38 keeps crushing. Key doors open without keys until Lesson 40. New fixture `test/helpers/doorMap.ts`; new `e2e/doors.spec.ts` (MAP01 blazing door at (760, −160) facing west; `37-door-{shut,half-open}.png`).
 - 2026-12-22 · Lesson 37: quiz skipped; take it later with `/quiz 37`.
+- 2026-12-22 · Lesson 38a: lifts & walk-over triggers. Lesson 38 split: 38a (lifts, walk-over lines) and 38b (floors, crushers, switch textures). `sim/specials/plats.ts` (`Plat` thinker = `plat_t`/`T_PlatRaise`, `evDoPlat`, `PLATSPEED`, `PLATWAIT`; types downWaitUpStay/blazeDWUS only; no `activeplats`/stasis yet), `findLowestFloorSurrounding`, `crossing.ts` (`crossSpecialLine`: W1/WR door and lift rows, `MONSTER_CROSSABLE`, `NEVER_TRIGGERS` by type name; 16/76 close30ThenOpen left for Lesson 39). `PositionCheck.spechit` (unbounded; overflow quirk noted); `tryMove` reports side changes through the new `Level.crossSpecialLine` hook, which `newWorld` sets. `useSpecialLine` gains lift rows 21, 62, 122, 123. New `e2e/lifts.spec.ts` (MAP01 lift sector 114 from (1088, 478) facing north, tripwire line 949; `38a-lift-{up,down}.png`). Curriculum gap: teleports (MAP01 lines 97) aren't in any lesson yet.
+- 2026-12-22 · Lesson 38a: quiz skipped; take it later with `/quiz 38a`.
