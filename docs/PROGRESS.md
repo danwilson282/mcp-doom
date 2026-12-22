@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 42b
+**Current lesson:** 43
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -62,7 +62,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 40d | Power-ups you can see | done | lesson/40d-power-ups-you-can-see | 2026-12-22 | skipped |
 | 41 | Path traversal & intercepts | done | lesson/41-path-traversal-intercepts | 2026-12-22 | skipped |
 | 42a | Weapon sprites: raise, lower, switch & fire | done | lesson/42a-weapon-sprites | 2026-12-22 | skipped |
-| 42b | Hitscan: aim, bullets, puffs & blood | todo | | | |
+| 42b | Hitscan: aim, bullets, puffs & blood | done | lesson/42b-hitscan | 2026-12-22 | skipped |
 | 43 | Player weapons II: projectiles, splash & melee | todo | | | |
 | 44 | Line of sight | todo | | | |
 | 45 | Monster AI I: look, wake & chase | todo | | | |
@@ -191,3 +191,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 42 split into 42a (weapon sprites: raise, lower, switch & fire) and 42b (hitscan: aim, bullets, puffs & blood): psprite state machines, weapon switching and drawing the weapon are one idea; autoaim, the bullet trace and puffs/blood another.
 - 2026-12-22 · Lesson 42a: weapon sprites. `sim/pspr.ts`: `PspDef` (state, tics, sx, sy, plus the picture copied like a mobj's), `ps_weapon`/`ps_flash`, `setPsprite`, `movePsprites` (weapon then flash: VANILLA QUIRK, a new flash shows a tic less), `bringUpWeapon`, `setupPsprites` (called by `spawnPlayer`), `playerSpritesView`; WEAPONTOP 32, WEAPONBOTTOM 128, ±6 a tic (switch = 31 tics). `sim/weapons.ts`: its own registry (`PspActionFn` = (world, player, psp); `WeaponWorld` = leveltime so far); `A_WeaponReady` (body out of ATK, lower on pending/no health, fire with `attackdown` no-autofire for rockets/BFG, bob 128 fine angles a tic), `A_Lower`/`A_Raise`, `checkAmmo` (fallback order; SSG >2 shells, BFG >40 quirks), `fireWeapon`, `A_ReFire` (`refire`), `A_CheckReload`, `A_GunFlash`, `A_Light0–2` (`extralight`), pistol/shotgun/SSG/chaingun fire = ammo + flash only (bullets 42b). `A_Punch` stub (42b); missile/plasma/BFG/saw stubs (43). `items.ts` weaponinfo states, `wp_nochange`; ticcmd `BT_CHANGE`/mask/shift; keys 1–8 (8 = chainsaw, quirk); `changeWeapon` (fist→chainsaw unless berserk with saw, shotgun↔SSG; no gamemode checks). `render/playerSprites.ts` `drawPlayerSprites` (BASEYCENTER 100, nearest light step, fuzz/fixed/fullbright), `FrameOptions.player`. Shell passes extralight + weapon; `?weapon=0` added to the 25 hash specs and pickups.spec; overlay `in hand`; hook `psprites()`. New e2e `weapons.spec.ts` (animate textures like the shell; fresh tables per test), screenshots `42a-pistol.png`, `42a-pistol-flash.png`.
 - 2026-12-22 · Lesson 42a: quiz skipped; take it later with `/quiz 42a`.
+- 2026-12-22 · Lesson 42b: hitscan. `sim/attack.ts`: `MISSILERANGE` 2048, `MELEERANGE` 64; `aimLineAttack` (= `P_AimLineAttack`/`PTR_AimTraverse`, returns `{slope, linetarget}`; window ±100/160 narrowed at two-sided lines); `lineAttack` (= `P_LineAttack`/`PTR_ShootTraverse`: wall puff 4 short, no puff above a sky ceiling or between two skies; thing between its slopes → blood (puff if MF_NOBLOOD) 10 short, `damageMobj(…, t1, t1)` if damage); `spawnPuff` (S_PUFF3 at MELEERANGE), `spawnBlood` (S_BLOOD2 9–12, S_BLOOD3 < 9); `jitter`/`spread` roll left first (VANILLA QUIRK). `weapons.ts`: `bulletSlope` (straight, +1<<26, −1<<26), `gunShot` (5×(r%3+1), <<18 unless accurate), bullets in pistol/chaingun (`!refire`), shotgun (7), SSG (own loop: <<19, slope <<5, 9 rolls a pellet), `A_Punch` real. `WeaponWorld` = leveltime + level, rng, thinkers. `damageMobj(world, target, damage, inflictor?, source?)`: kickback (`damage×8192×100/mass`, none from a player's chainsaw), fall-forwards roll, `reactiontime = 0`. `zMovement` honours MF_NOGRAVITY (hanging things had been falling since 36). Not built: `P_ShootSpecialLine` (moved to Lesson 43), target/threshold (46), kill tally (52), telefrag kickback. New e2e `hitscan.spec.ts` (MAP01 start facing south, `?weapon=0`; barrel room (780, 60) aimed at the barrel (872, 40)); screenshots `42b-puff.png`, `42b-barrel.png`; `42a-pistol-flash.png` regenerated (its shot now puffs the wall).
+- 2026-12-22 · Lesson 42b: quiz skipped; take it later with `/quiz 42b`.

@@ -12,10 +12,12 @@
  * player as a mobj, moved by the thinker list), 36 (the states and
  * mobjinfo tables, the state machine), 37 (using lines; doors, the
  * shared plane mover and re-fitting things under it), 38a (lifts and
- * walk-over lines), 38b–40d, 41 (`pathTraverse`: lines and things along a trace), 42a (the weapon psprites) to 47.
+ * walk-over lines), 38b–40d, 41 (`pathTraverse`: lines and things along a trace), 42a (the weapon psprites),
+ * 42b (hitscan: autoaim, bullets, puffs and blood) to 47.
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
+export { type Aim, aimLineAttack, type AttackWorld, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
 export { blockLinesIterator, blockThingsIterator } from './blockIter';
 export {
   infoForDoomednum,
@@ -176,5 +178,5 @@ export {
   WEAPONTOP,
   type WeaponWorld,
 } from './pspr';
-export { BFGCELLS, checkAmmo, fireWeapon, type PspActionFn, STUBBED_WEAPON_ACTIONS, weaponActionFor, weaponActions } from './weapons';
+export { BFGCELLS, bulletSlope, checkAmmo, fireWeapon, gunShot, type PspActionFn, STUBBED_WEAPON_ACTIONS, weaponActionFor, weaponActions } from './weapons';
 export { Thinker, ThinkerList } from './thinkers';

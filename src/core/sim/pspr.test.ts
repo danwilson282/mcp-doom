@@ -6,17 +6,20 @@ import { buildWad } from '../../../test/helpers/wadBuilder';
 import { loadLevel } from '../map/Level';
 import { FINEANGLES, FINEMASK } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
+import { Random } from '../math/random';
 import { finecosine, finesine } from '../math/tables';
 import { Wad } from '../wad/Wad';
 import { S_NULL, sprnames, states } from './info';
 import { pw_invisibility, wp_nochange, wp_pistol, wp_shotgun } from './items';
 import { type Player, MAXBOB } from './player';
-import { movePsprites, NUMPSPRITES, playerSpritesView, ps_flash, ps_weapon, setPsprite, setupPsprites, WEAPONBOTTOM, WEAPONTOP } from './pspr';
+import { movePsprites, NUMPSPRITES, playerSpritesView, ps_flash, ps_weapon, setPsprite, setupPsprites, WEAPONBOTTOM, WEAPONTOP, type WeaponWorld } from './pspr';
+import { ThinkerList } from './thinkers';
 
+const twoRooms = () => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
 /** A fresh player (pistol in hand, nothing on screen yet) in the two-room fixture. */
-const fresh = (): Player => playerAt(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01'), 64, 64);
-/** What the weapon actions read of the world: only the level's clock, for the bob. */
-const at = (leveltime: number) => ({ leveltime });
+const fresh = (): Player => playerAt(twoRooms(), 64, 64);
+/** The world the weapon actions see, at `leveltime` (the bob's clock). Nothing here fires, so the level is a spare. */
+const at = (leveltime: number): WeaponWorld => ({ leveltime, level: twoRooms(), rng: new Random(), thinkers: new ThinkerList() });
 const stateName = (p: Player, position: number): string => states[p.psprites[position]!.state]!.name;
 
 /** Runs `n` tics of psprites, at leveltime 0 (no bob: the player is still anyway). */

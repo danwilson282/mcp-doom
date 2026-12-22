@@ -61,10 +61,11 @@ export function emptyPsprite(): PspDef {
 }
 
 /**
- * What the weapon actions read of the world: so far only the level's
- * clock, for the bob. (Vanilla reads `leveltime` as a global.)
+ * What the weapon actions read of the world: the level's clock, for the
+ * bob, and what a shot needs (the level to trace through, dice, and the
+ * thinker list for puffs and blood). Vanilla reads them as globals.
  */
-export type WeaponWorld = Pick<World, 'leveltime'>;
+export type WeaponWorld = Pick<World, 'leveltime' | 'level' | 'rng' | 'thinkers'>;
 
 /**
  * Puts `player`'s psprite `position` in state `stnum`: its tics and

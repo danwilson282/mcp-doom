@@ -8,6 +8,7 @@ import { type Level, loadLevel } from '../map/Level';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import type { Mobj } from './Mobj';
+import { MF_NOGRAVITY } from './mobjFlags';
 import { FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMovement } from './mobjMove';
 import { VIEWHEIGHT } from './player';
 
@@ -283,6 +284,18 @@ describe('zMovement (P_ZMovement)', () => {
     zMovement(mo);
     expect(mo.z).toBe(toFixed(128 - 56));
     expect(mo.momz).toBe(0);
+  });
+
+  it('MF_NOGRAVITY: hangs in the air, or drifts at its own momz, never pulled down', () => {
+    // A lamp hung from the ceiling (its 56-unit body just under 128), and a puff rising at 1 a tic.
+    const lamp = thingAt(openField(), 0, 0, { z: 72, floor: 0, ceiling: 128, flags: MF_NOGRAVITY });
+    zMovement(lamp);
+    expect([lamp.z, lamp.momz]).toEqual([toFixed(72), 0]);
+    const puff = thingAt(openField(), 0, 0, { z: 40, floor: 0, ceiling: 128, flags: MF_NOGRAVITY });
+    puff.momz = FRACUNIT;
+    zMovement(puff);
+    zMovement(puff);
+    expect([puff.z, puff.momz]).toEqual([toFixed(42), FRACUNIT]);
   });
 
   it('steps up smoothly: the feet snap onto the step, the eyes drop by it and start to climb back', () => {

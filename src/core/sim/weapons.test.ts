@@ -3,14 +3,21 @@ import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { playerAt } from '../../../test/helpers/thingAt';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
+import { sk_medium } from '../game/skill';
 import { BT_ATTACK, emptyTicCmd } from '../game/ticcmd';
 import { loadLevel } from '../map/Level';
+import { ANG180 } from '../math/angle';
+import { FRACUNIT, toFixed } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
+import { Random } from '../math/random';
 import { Wad } from '../wad/Wad';
-import { S_NULL, S_PLAY, S_PLAY_ATK1, S_PLAY_ATK2, states } from './info';
+import { mobjinfo, mobjType, S_NULL, S_PLAY, S_PLAY_ATK1, S_PLAY_ATK2, stateNum, states } from './info';
+import type { Mobj } from './Mobj';
 import {
   am_clip,
   am_misl,
   am_shell,
+  pw_strength,
   type WeaponType,
   wp_bfg,
   wp_chaingun,
@@ -25,14 +32,17 @@ import {
 } from './items';
 import type { Player } from './player';
 import { movePsprites, ps_flash, ps_weapon, setupPsprites } from './pspr';
-import { BFGCELLS, checkAmmo } from './weapons';
+import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
+import { Thinker } from './thinkers';
+import { A_FireCGun, A_FirePistol, A_FireShotgun, A_FireShotgun2, A_Punch, BFGCELLS, bulletSlope, checkAmmo, gunShot } from './weapons';
 
-const world = { leveltime: 0 };
-const level = () => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
+/** The world of the latest `ready` player: the two-room map, a fresh RNG, leveltime 0. */
+let world: World;
 
-/** A player holding `weapon`, raised and ready (15 tics in), with `ammo` of everything unless given. */
+/** A player holding `weapon`, raised and ready (15 tics in), with `ammo` of everything unless given, in a fresh `world`. */
 function ready(weapon: WeaponType = wp_pistol, ammo: number[] = [50, 0, 0, 0]): Player {
-  const p = playerAt(level(), 64, 64);
+  world = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01'), sk_medium, new Random());
+  const p = playerAt(world.level, 64, 64);
   p.weaponowned[weapon] = true;
   p.readyweapon = weapon;
   p.ammo = [...ammo];
@@ -217,5 +227,148 @@ describe('the other hitscan guns', () => {
     p.pendingweapon = wp_shotgun;
     expect(hold(p, 1)[0]).toMatch(/^S_PISTOLDOWN /);
     expect(p.pendingweapon).not.toBe(wp_nochange);
+  });
+});
+
+/** A zombieman (20 health) standing on the floor at (x, y) map units in `world`. */
+const zombie = (x: number, y: number): Mobj => spawnMobj(world, toFixed(x), toFixed(y), ONFLOORZ, mobjinfo[mobjType('MT_POSSESSED')]!);
+/** Every mobj called `name` in `world`. */
+const all = (name: string): Mobj[] => [...world.thinkers].filter((t: Thinker): t is Mobj => 'info' in t && (t as Mobj).info.name === name);
+/** The next `n` P_Random rolls `world` will make. */
+function nextRolls(n: number): number[] {
+  const probe = new Random();
+  probe.state = world.rng.state;
+  return Array.from({ length: n }, () => probe.pRandom());
+}
+
+describe('P_BulletSlope: autoaim with two tries either side', () => {
+  it('straight ahead first', () => {
+    const p = ready();
+    const z = zombie(192, 64);
+    expect(bulletSlope(world, p.mo)).toEqual({ slope: 8195, linetarget: z });
+  });
+
+  it('nothing straight ahead: 5.6° left (1 << 26 BAM), then 5.6° right', () => {
+    let p = ready();
+    const left = zombie(224, 96); // missed straight on, crossed by the left try
+    expect(bulletSlope(world, p.mo).linetarget).toBe(left);
+    p = ready();
+    const right = zombie(224, 36);
+    expect(bulletSlope(world, p.mo).linetarget).toBe(right);
+  });
+
+  it('nothing anywhere: slope 0, no target', () => {
+    const p = ready();
+    expect(bulletSlope(world, p.mo)).toEqual({ slope: 0, linetarget: null });
+  });
+});
+
+describe('P_GunShot: one bullet, 5, 10 or 15 damage, and a spread unless accurate', () => {
+  it('damage is 5 × (P_Random % 3 + 1)', () => {
+    const p = ready();
+    const z = zombie(192, 64);
+    const [roll] = nextRolls(1);
+    gunShot(world, p.mo, true, bulletSlope(world, p.mo).slope);
+    expect(z.health).toBe(20 - 5 * ((roll! % 3) + 1));
+  });
+
+  it('accurate: the bullet goes dead ahead (1 roll, then the puff’s 4); not: 2 more rolls swing it ±(255 << 18) BAM', () => {
+    const p = ready();
+    let before = world.rng.state.prndindex;
+    gunShot(world, p.mo, true, 0);
+    expect(world.rng.state.prndindex - before).toBe(5);
+    // Straight down the middle: a hair north of 64, as the fine tables' half step leans "due east" (attack.test.ts).
+    expect(all('MT_PUFF')[0]!.y >> 16).toBe(64);
+    before = world.rng.state.prndindex;
+    const [, a, b] = nextRolls(3);
+    gunShot(world, p.mo, false, 0);
+    expect(world.rng.state.prndindex - before).toBe(7);
+    const spread = (a! - b!) << 18; // BAM
+    const puff = all('MT_PUFF')[1]!;
+    // The east wall is 192 units out: the puff is off-centre by about 188 × tan(spread).
+    const expected = 64 + 188 * Math.tan((spread / 2 ** 32) * 2 * Math.PI);
+    expect(Math.abs(puff.y / FRACUNIT - expected)).toBeLessThan(1);
+  });
+});
+
+describe('the guns’ bullets', () => {
+  it('the pistol’s first shot is dead accurate and hurts what’s in front', () => {
+    const p = ready();
+    const z = zombie(192, 64);
+    const [roll] = nextRolls(1);
+    hold(p, 5); // S_PISTOL2 fires
+    expect(z.health).toBe(20 - 5 * ((roll! % 3) + 1));
+    expect(all('MT_BLOOD')).toHaveLength(1);
+  });
+
+  it('held, the next shots (refire > 0) spread', () => {
+    const p = ready();
+    p.refire = 1;
+    const before = world.rng.state.prndindex;
+    A_FirePistol(world, p);
+    expect(world.rng.state.prndindex - before).toBe(7); // damage, two spread rolls, the puff
+  });
+
+  it('the shotgun fires 7 pellets, all spread, for one shell', () => {
+    const p = ready(wp_shotgun, [0, 10, 0, 0]);
+    A_FireShotgun(world, p);
+    const puffs = all('MT_PUFF');
+    expect(puffs).toHaveLength(7);
+    expect(new Set(puffs.map((t) => t.y)).size).toBeGreaterThan(1);
+    expect(p.ammo[am_shell]).toBe(9);
+  });
+
+  it('the super shotgun fires 20, spread twice as wide and up and down too, for two', () => {
+    const p = ready(wp_supershotgun, [0, 10, 0, 0]);
+    const before = world.rng.state.prndindex;
+    A_FireShotgun2(world, p);
+    expect(all('MT_PUFF')).toHaveLength(20);
+    // Each pellet: damage, 2 spread, 2 slope; then its puff's 4.
+    expect(world.rng.state.prndindex - before).toBe(20 * 9);
+    expect(new Set(all('MT_PUFF').map((t) => t.z >> 16)).size).toBeGreaterThan(3);
+    expect(p.ammo[am_shell]).toBe(8);
+  });
+
+  it('the chaingun fires a bullet on each of its two frames', () => {
+    const p = ready(wp_chaingun);
+    p.cmd = { ...emptyTicCmd(), buttons: BT_ATTACK };
+    hold(p, 8); // S_CHAIN1 fires (4 tics), S_CHAIN2 fires (4 tics)
+    expect(all('MT_PUFF')).toHaveLength(2);
+    hold(p, 1); // S_CHAIN3 lasts 0 tics: A_ReFire, and S_CHAIN1 fires again at once
+    expect(all('MT_PUFF')).toHaveLength(3);
+  });
+});
+
+describe('A_Punch: the fist', () => {
+  it('(P_Random % 10 + 1) × 2 damage, 64 units’ reach, and you turn to face whoever you hit', () => {
+    const p = ready(wp_fist);
+    const z = zombie(104, 80); // 40 out, 16 to the left
+    const [dmg] = nextRolls(1);
+    A_Punch(world, p);
+    expect(z.health).toBe(20 - ((dmg! % 10) + 1) * 2);
+    expect(p.mo.angle).toBe(pointToAngle2(p.mo.x, p.mo.y, z.x, z.y));
+  });
+
+  it('berserk hits 10× as hard', () => {
+    const p = ready(wp_fist);
+    p.powers[pw_strength] = 1;
+    const z = zombie(104, 64);
+    z.health = 1000;
+    const [dmg] = nextRolls(1);
+    A_Punch(world, p);
+    expect(z.health).toBe(1000 - ((dmg! % 10) + 1) * 20);
+  });
+
+  it('out of reach: nothing; a wall within reach gets a dull puff (S_PUFF3)', () => {
+    let p = ready(wp_fist);
+    const z = zombie(192, 64);
+    A_Punch(world, p);
+    expect(z.health).toBe(20);
+    expect(all('MT_PUFF')).toEqual([]);
+    p = ready(wp_fist);
+    p.mo.x = toFixed(40); // (only the trace's start: a line trace doesn't read the block lists)
+    p.mo.angle = ANG180; // the west wall, 40 units away
+    A_Punch(world, p);
+    expect(all('MT_PUFF').map((t) => t.state)).toEqual([stateNum('S_PUFF3')]);
   });
 });

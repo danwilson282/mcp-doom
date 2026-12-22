@@ -4,8 +4,10 @@
 // player and the psprite: vanilla's `actionf_p2`.
 import { FINEANGLES, FINEMASK } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
 import { BT_ATTACK } from '../game/ticcmd';
+import { type Aim, aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE } from './attack';
 import { S_PLAY, S_PLAY_ATK1, S_PLAY_ATK2, stateNum } from './info';
 import {
   am_cell,
@@ -13,6 +15,7 @@ import {
   am_misl,
   am_noammo,
   am_shell,
+  pw_strength,
   weaponinfo,
   wp_bfg,
   wp_chaingun,
@@ -25,6 +28,7 @@ import {
   wp_shotgun,
   wp_supershotgun,
 } from './items';
+import type { Mobj } from './Mobj';
 import { setMobjState } from './mobjState';
 import type { Player } from './player';
 import { bringUpWeapon, LOWERSPEED, type PspDef, ps_flash, ps_weapon, RAISESPEED, setPsprite, WEAPONBOTTOM, WEAPONTOP, type WeaponWorld } from './pspr';
@@ -226,23 +230,89 @@ function shoot(world: WeaponWorld, player: Player, ammo: number, flashstate: num
   setPsprite(world, player, ps_flash, flashstate);
 }
 
+/** How far a gun's autoaim looks (p_pspr.c's `16*64*FRACUNIT`): 1024 units, half a bullet's reach. */
+const BULLET_AIMRANGE = 16 * 64 * FRACUNIT;
+
+/** The autoaim's side tries (p_pspr.c's `1<<26`): 1/64 of a turn, 5.625°. */
+const AIM_NUDGE = 1 << 26;
+
 /**
- * A pistol shot: a bullet spent and the flash. Our `A_FirePistol`
- * (p_pspr.c). Not built yet: the bullet (`P_BulletSlope`, `P_GunShot`,
- * Lesson 42b) and its sound (Lesson 53).
+ * Autoaim for a gun: the slope to shoot along, and at whom. Our
+ * `P_BulletSlope` (p_pspr.c), which leaves them in the `bulletslope` and
+ * `linetarget` globals. It looks straight ahead first; with nothing there,
+ * 5.6° to the left, then 5.6° to the right. Only the slope is used: the
+ * bullets still go straight ahead, so a monster found by a side try is
+ * shot at its height but only hit if the spread (or its width) reaches it.
+ */
+export function bulletSlope(world: WeaponWorld, mo: Mobj): Aim {
+  let an = mo.angle;
+  let aim = aimLineAttack(world.level, mo, an, BULLET_AIMRANGE);
+  if (!aim.linetarget) {
+    an = (an + AIM_NUDGE) >>> 0;
+    aim = aimLineAttack(world.level, mo, an, BULLET_AIMRANGE);
+    if (!aim.linetarget) {
+      an = (an - 2 * AIM_NUDGE) >>> 0;
+      aim = aimLineAttack(world.level, mo, an, BULLET_AIMRANGE);
+    }
+  }
+  return aim;
+}
+
+/**
+ * One bullet from `mo` along `slope`: 5, 10 or 15 damage (P_Random % 3),
+ * and unless `accurate`, swung sideways by up to ±255 << 18 BAM (about
+ * ±5.6°) by two more rolls. Our `P_GunShot` (p_pspr.c). The pistol and
+ * chaingun are accurate only on the first shot of a burst (`!refire`); the
+ * shotgun never is.
+ */
+export function gunShot(world: WeaponWorld, mo: Mobj, accurate: boolean, slope: number): void {
+  const damage = 5 * ((world.rng.pRandom() % 3) + 1);
+  let angle = mo.angle;
+  if (!accurate) angle = (angle + spread(world, 18)) >>> 0;
+  lineAttack(world, mo, angle, MISSILERANGE, slope, damage);
+}
+
+/**
+ * `(P_Random() - P_Random()) << shift`: a random nudge either way, the
+ * left roll first (as in `jitter`, attack.ts). 18 for an angle (±5.6°), 19
+ * for the super shotgun's wider one, 5 for its slope.
+ */
+function spread(world: Pick<WeaponWorld, 'rng'>, shift: number): number {
+  const first = world.rng.pRandom();
+  return (first - world.rng.pRandom()) << shift;
+}
+
+/**
+ * A pistol shot: a bullet spent, the flash, and the bullet, accurate unless
+ * fire has been held since the last shot. Our `A_FirePistol` (p_pspr.c).
+ * Not built yet: its sound (Lesson 53).
  */
 export function A_FirePistol(world: WeaponWorld, player: Player): void {
   shoot(world, player, 1, weaponinfo[player.readyweapon]!.flashstate);
+  gunShot(world, player.mo, !player.refire, bulletSlope(world, player.mo).slope);
 }
 
-/** A shotgun shot: a shell and the flash. Our `A_FireShotgun`. Not built yet: its 7 pellets (Lesson 42b). */
+/** A shotgun shot: a shell, the flash, and 7 pellets, all spread, along one aim. Our `A_FireShotgun`. */
 export function A_FireShotgun(world: WeaponWorld, player: Player): void {
   shoot(world, player, 1, weaponinfo[player.readyweapon]!.flashstate);
+  const { slope } = bulletSlope(world, player.mo);
+  for (let i = 0; i < 7; i++) gunShot(world, player.mo, false, slope);
 }
 
-/** A super shotgun shot: 2 shells and the flash. Our `A_FireShotgun2`. Not built yet: its 20 pellets (Lesson 42b). */
+/**
+ * A super shotgun shot: 2 shells, the flash, and 20 pellets, each spread
+ * twice as wide as a shotgun's (<< 19) and nudged up or down too (<< 5 on
+ * the slope). Our `A_FireShotgun2` (p_pspr.c), which writes its own loop
+ * rather than calling `P_GunShot`: same damage, different spread.
+ */
 export function A_FireShotgun2(world: WeaponWorld, player: Player): void {
   shoot(world, player, 2, weaponinfo[player.readyweapon]!.flashstate);
+  const { slope } = bulletSlope(world, player.mo);
+  for (let i = 0; i < 20; i++) {
+    const damage = 5 * ((world.rng.pRandom() % 3) + 1);
+    const angle = (player.mo.angle + spread(world, 19)) >>> 0;
+    lineAttack(world, player.mo, angle, MISSILERANGE, (slope + spread(world, 5)) | 0, damage);
+  }
 }
 
 const S_CHAIN1 = stateNum('S_CHAIN1');
@@ -250,13 +320,32 @@ const S_CHAIN1 = stateNum('S_CHAIN1');
 /**
  * A chaingun shot, on each of its two firing frames: a bullet, and the
  * flash frame that goes with this firing frame (the first flash for
- * S_CHAIN1, the second for S_CHAIN2). With no bullets left, nothing: the
- * second frame of the last bullet's pair fires blank. Our `A_FireCGun`
- * (p_pspr.c). Not built yet: the bullet (Lesson 42b) and its sound.
+ * S_CHAIN1, the second for S_CHAIN2), and the bullet, accurate on the first
+ * of a burst like the pistol's. With no bullets left, nothing: the second
+ * frame of the last bullet's pair fires blank. Our `A_FireCGun` (p_pspr.c).
+ * Not built yet: its sound.
  */
 export function A_FireCGun(world: WeaponWorld, player: Player, psp: PspDef): void {
   if (!player.ammo[weaponinfo[player.readyweapon]!.ammo]) return;
   shoot(world, player, 1, weaponinfo[player.readyweapon]!.flashstate + psp.state - S_CHAIN1);
+  gunShot(world, player.mo, !player.refire, bulletSlope(world, player.mo).slope);
+}
+
+/**
+ * The fist: 2–20 damage ((P_Random % 10 + 1) × 2), 10× with berserk, a
+ * spread like a bullet's, and only MELEERANGE (64 units) of reach, aimed by
+ * its own autoaim at that range. A hit turns you to face the target. Our
+ * `A_Punch` (p_pspr.c). Not built yet: the punch sound (Lesson 53).
+ */
+export function A_Punch(world: WeaponWorld, player: Player): void {
+  let damage = ((world.rng.pRandom() % 10) + 1) << 1;
+  if (player.powers[pw_strength]) damage *= 10;
+  const { mo } = player;
+  const angle = (mo.angle + spread(world, 18)) >>> 0;
+  const aim = aimLineAttack(world.level, mo, angle, MELEERANGE);
+  lineAttack(world, mo, angle, MELEERANGE, aim.slope, damage);
+  // Turn to face target.
+  if (aim.linetarget) mo.angle = pointToAngle2(mo.x, mo.y, aim.linetarget.x, aim.linetarget.y);
 }
 
 /** The super shotgun breaks open: only a sound (Lesson 53). Our `A_OpenShotgun2`. */
@@ -272,8 +361,6 @@ export function A_CloseShotgun2(world: WeaponWorld, player: Player): void {
 
 /** Every weapon action info.c names that's still a stub, with the lesson that builds it. */
 export const STUBBED_WEAPON_ACTIONS: readonly string[] = [
-  // Lesson 42b: the fist's punch.
-  'A_Punch',
   // Lesson 43: projectiles and the chainsaw.
   'A_FireMissile', 'A_Saw', 'A_FirePlasma', 'A_BFGsound', 'A_FireBFG',
 ];
@@ -296,6 +383,7 @@ export const weaponActions: Record<string, PspActionFn> = {
   A_FireShotgun,
   A_FireShotgun2,
   A_FireCGun,
+  A_Punch,
   A_OpenShotgun2,
   A_LoadShotgun2,
   A_CloseShotgun2,

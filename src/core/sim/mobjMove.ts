@@ -6,6 +6,7 @@ import { FixedMul, FRACUNIT } from '../math/fixed';
 import { S_PLAY, S_PLAY_RUN1, states } from './info';
 import { type Moving, slideMove, tryMove } from './map';
 import type { Mobj } from './Mobj';
+import { MF_NOGRAVITY } from './mobjFlags';
 import { setMobjState } from './mobjState';
 import { VIEWHEIGHT } from './player';
 
@@ -129,10 +130,10 @@ const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -m
  * 2. Move by `momz`.
  * 3. On or below the floor: land. A player landing faster than 8 units a tic
  *    squats (the eyes dip). Above it: gravity, −2 on the first tic of a fall
- *    and one more each tic after.
+ *    and one more each tic after, unless MF_NOGRAVITY.
  * 4. Head through the ceiling: put it back under, and stop rising.
  *
- * Not built yet: MF_NOGRAVITY, floating monsters (MF_FLOAT), lost souls
+ * Not built yet: floating monsters (MF_FLOAT), lost souls
  * (MF_SKULLFLY) and missiles exploding on floors and ceilings (Lessons 36 on);
  * the hard landing's "oof" sound (Lesson 53).
  */
@@ -154,10 +155,10 @@ export function zMovement(mo: Mobj): void {
       mo.momz = 0;
     }
     mo.z = mo.floorz;
-  } else if (mo.momz === 0) {
-    mo.momz = -GRAVITY * 2;
-  } else {
-    mo.momz = (mo.momz - GRAVITY) | 0;
+  } else if (!(mo.flags & MF_NOGRAVITY)) {
+    // Things that hang or float (lamps from the ceiling, bullet puffs) keep their own momz.
+    if (mo.momz === 0) mo.momz = -GRAVITY * 2;
+    else mo.momz = (mo.momz - GRAVITY) | 0;
   }
 
   if (mo.z + mo.height > mo.ceilingz) {
