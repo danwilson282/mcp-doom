@@ -1,6 +1,6 @@
 # MCP-Doom curriculum: building a WAD-format engine from scratch
 
-This is the full build journey: **68 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
+This is the full build journey: **71 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
 
 ## How a lesson works
 
@@ -682,14 +682,44 @@ Every lesson below uses these fields:
 - **Original refs:** `p_enemy.c` (`A_Look`, `A_Chase`, `P_NewChaseDir`, `P_Move`, `P_TryWalk`, `P_LookForPlayers`, `P_NoiseAlert`, `P_RecursiveSound`).
 - **Size:** M
 
-### Lesson 46: Monster AI II: attacks, pain, death & infighting
-- **Goal:** Monsters attack (melee, hitscan, projectile), flinch in pain, die and fight each other.
-- **Concepts:** `P_CheckMissileRange` and `P_CheckMeleeRange`; attack actions (`A_PosAttack`, `A_TroopAttack`, `A_FaceTarget`…); pain chance (`P_Random < painchance`); death and xdeath (gib) states, corpses (`MF_CORPSE`), dropped items; infighting by switching `target` on damage; special deaths that trigger map events (`A_BossDeath`).
-- **You'll build:** Attack actions in `enemy.ts`; pain and death state transitions; `killMobj` in `interaction.ts`.
-- **Tests:** Range-check maths; attack action outcomes with a fixed RNG; death state and item drop; an infighting target switch.
-- **Observable outcome:** 📸 Monsters shoot back, flinch, die, drop items and infight; screenshot of a fight at a fixed tic.
-- **Done when:** Combat in MAP01 plays like the original: monsters shoot back, flinch, die and infight.
-- **Original refs:** `p_enemy.c` (`A_*Attack`, `A_FaceTarget`, `A_Pain`, `A_Fall`, `A_BossDeath`, `P_CheckMissileRange`, `P_CheckMeleeRange`), `p_inter.c` (`P_KillMobj`).
+### Lesson 46a: Monsters attack: melee & bullets
+- **Goal:** Awake monsters decide when to attack, and the zombies, shotgunners, chaingunners, spider mastermind and demons shoot or bite.
+- **Concepts:** `A_Chase`'s attack half (melee first, then missile; `movecount` and `reactiontime` hold fire; `MF_JUSTATTACKED` makes it walk between attacks); `P_CheckMeleeRange` (MELEERANGE − 20 + the target's radius, in sight); `P_CheckMissileRange` (in sight, `MF_JUSTHIT` fights back at once, a P_Random roll against distance, firing more often without a melee attack, per-type tweaks); `A_FaceTarget` then a hitscan shot (`P_AimLineAttack` and a jittered `P_LineAttack`); refire checks (`A_CPosRefire`, `A_SpidRefire`); a monster's bullets working gun lines.
+- **You'll build:** `checkMeleeRange`, `checkMissileRange` and the attack half of `A_Chase` in `enemy.ts`; `A_PosAttack`, `A_SPosAttack`, `A_CPosAttack`, `A_CPosRefire`, `A_SpidRefire`, `A_SargAttack`.
+- **Tests:** Melee and missile range maths; the missile roll by distance and type; each attack's damage and aim with a fixed RNG; refire giving up when the target hides; attack timing in `A_Chase`.
+- **Observable outcome:** 📸 On MAP01 a zombie that has come for you stops and shoots; your health drops; screenshot of the shot.
+- **Done when:** Zombies, shotgunners, chaingunners and demons attack the player in MAP01 as in vanilla.
+- **Original refs:** `p_enemy.c` (`A_Chase`, `P_CheckMeleeRange`, `P_CheckMissileRange`, `A_PosAttack`, `A_SPosAttack`, `A_CPosAttack`, `A_CPosRefire`, `A_SpidRefire`, `A_SargAttack`).
+- **Size:** M
+
+### Lesson 46b: Monster missiles
+- **Goal:** Imps, cacodemons, barons, arachnotrons, cyberdemons, mancubi and revenants throw their projectiles, and the melee-or-missile monsters claw up close.
+- **Concepts:** `P_SpawnMissile` (aimed at the target, thrown off by MF_SHADOW, `momz` from the height difference over the flight time); melee-or-missile actions (`A_TroopAttack`, `A_HeadAttack`, `A_BruisAttack`); `A_BspiAttack`, `A_CyberAttack`; the mancubus's spread (`A_FatRaise`, `A_FatAttack1–3`); the revenant's punch (`A_SkelWhoosh`, `A_SkelFist`) and homing rocket (`A_SkelMissile`, `A_Tracer`, steering every 4th tic and leaving smoke).
+- **You'll build:** `spawnMissile` in `missiles.ts`; the actions above in `enemy.ts`.
+- **Tests:** A missile's angle, speed and `momz` towards a target; MF_SHADOW fuzz; each action's missiles; the mancubus fan; the tracer's turn per step.
+- **Observable outcome:** 📸 An imp's fireball flies at you on MAP01; screenshot in flight.
+- **Done when:** Every projectile-throwing monster attacks as in vanilla.
+- **Original refs:** `p_mobj.c` (`P_SpawnMissile`), `p_enemy.c` (`A_TroopAttack`, `A_HeadAttack`, `A_BruisAttack`, `A_BspiAttack`, `A_CyberAttack`, `A_FatRaise`, `A_FatAttack1–3`, `A_SkelWhoosh`, `A_SkelFist`, `A_SkelMissile`, `A_Tracer`).
+- **Size:** M
+
+### Lesson 46c: Pain, death & infighting
+- **Goal:** Monsters flinch, die properly (scream, fall, gib, leave a corpse you can walk over) and turn on whoever hurts them.
+- **Concepts:** `A_Pain`, `A_Scream`, `A_XScream`, `A_Fall` (a corpse stops being solid); `P_DamageMobj`'s retarget (`target` = the attacker, `threshold` = BASETHRESHOLD, a sleeping monster woken to its see state, the arch-vile exception); `A_Chase` counting `threshold` down and, in a netgame, looking for a better target; `P_KillMobj` with a killer; infighting.
+- **You'll build:** `Mobj.threshold`; the retarget in `damageMobj`; `A_Pain`, `A_Scream`, `A_XScream`, `A_Fall`; the threshold part of `A_Chase`.
+- **Tests:** Retarget and threshold; waking a sleeping monster by shooting it; corpses not blocking; an infighting switch when one monster's shot hits another.
+- **Observable outcome:** 📸 Two monsters on MAP01 fight each other after a stray shot; screenshot of the fight.
+- **Done when:** Combat in MAP01 plays like the original: monsters flinch, die, drop items and infight.
+- **Original refs:** `p_inter.c` (`P_DamageMobj`, `P_KillMobj`), `p_enemy.c` (`A_Pain`, `A_Scream`, `A_XScream`, `A_Fall`, `A_Chase`).
+- **Size:** M
+
+### Lesson 46d: Special monsters: lost souls, pain elementals & arch-viles
+- **Goal:** The monsters with attacks of their own: charging skulls, skull spawners and the resurrecting, fire-casting arch-vile.
+- **Concepts:** `A_SkullAttack` and MF_SKULLFLY (a charge that slams into what it hits); `A_PainAttack`/`A_PainDie` spawning lost souls (the 20-soul limit); the arch-vile: `A_VileChase` raising corpses (`PIT_VileCheck`), `A_VileStart`, `A_VileTarget`, `A_VileAttack`, its fire (`A_StartFire`, `A_Fire`, `A_FireCrackle`); the walk-sound actions (`A_Metal`, `A_BabyMetal`, `A_Hoof`) that also chase.
+- **You'll build:** Those actions in `enemy.ts`; the MF_SKULLFLY parts of `checkThing`, `damageMobj` and `zMovement`.
+- **Tests:** A charge and its slam; soul spawning and the limit; a corpse raised; the vile's fire following its target and the blast.
+- **Observable outcome:** 📸 An arch-vile raises a corpse; screenshot.
+- **Done when:** Lost souls, pain elementals and arch-viles behave as in vanilla. (`A_BossDeath` and `A_KeenDie` are Lesson 48's.)
+- **Original refs:** `p_enemy.c` (`A_SkullAttack`, `A_PainAttack`, `A_PainDie`, `A_VileChase`, `A_VileStart`, `A_VileTarget`, `A_VileAttack`, `A_StartFire`, `A_Fire`, `A_FireCrackle`, `A_Metal`, `A_BabyMetal`, `A_Hoof`), `p_map.c` (`PIT_CheckThing`), `p_mobj.c` (`P_ZMovement`).
 - **Size:** M
 
 ### Lesson 47: Damage, player death & restart

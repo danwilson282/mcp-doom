@@ -16,8 +16,16 @@ import { toFixed } from '../math/fixed';
 import { Random, rndtable } from '../math/random';
 import {
   A_Chase,
+  A_CPosAttack,
+  A_CPosRefire,
   A_FaceTarget,
   A_Look,
+  A_PosAttack,
+  A_SargAttack,
+  A_SpidRefire,
+  A_SPosAttack,
+  checkMeleeRange,
+  checkMissileRange,
   DI_EAST,
   DI_NODIR,
   DI_NORTH,
@@ -36,8 +44,8 @@ import {
 } from './enemy';
 import { actions } from './actions';
 import { MT_PLAYER, mobjinfo, mobjType, states } from './info';
-import type { Mobj } from './Mobj';
-import { MF_AMBUSH, MF_INFLOAT, MF_JUSTATTACKED, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
+import { Mobj } from './Mobj';
+import { MF_AMBUSH, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
 import { FLOATSPEED } from './mobjMove';
 import type { Player } from './player';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
@@ -616,5 +624,274 @@ describe('monsterStatus: the debug views’ list of monsters (not vanilla)', () 
       { type: 'MT_TROOP', x: 96, y: 40, state: 'S_TROO_RUN1', awake: true },
     ]);
     expect(asleep.target).toBe(null);
+  });
+});
+
+describe('checkMeleeRange (P_CheckMeleeRange): close enough to bite, and in sight', () => {
+  it('in reach under MELEERANGE − 20 + the target’s radius: 60 units from a player (radius 16)', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 100, 40);
+    const near = monster(world, 'MT_SERGEANT', 41, 40); // 59 away
+    near.target = p.mo;
+    expect(checkMeleeRange(near)).toBe(true);
+    const edge = monster(world, 'MT_SERGEANT', 40, 100); // 60 across, 60 up: approx distance 90
+    edge.target = p.mo;
+    expect(checkMeleeRange(edge)).toBe(false);
+    const sixty = monster(world, 'MT_SERGEANT', 40, 40);
+    sixty.target = p.mo;
+    expect(checkMeleeRange(sixty)).toBe(false); // exactly 60: not under
+  });
+
+  it('no target, or a wall in the way: no', () => {
+    const world = scene([{}, {}], { lines: { [rowBoundary(2, 0)]: { left: -1, flags: ML_BLOCKING } } });
+    const demon = monster(world, 'MT_SERGEANT', 40, 40);
+    expect(checkMeleeRange(demon)).toBe(false);
+    demon.target = player(world, 80, 40).mo; // 40 away, through the wall at 64
+    expect(checkMeleeRange(demon)).toBe(false);
+  });
+});
+
+describe('checkMissileRange (P_CheckMissileRange): shoot from here?', () => {
+  /** A corridor 20 rooms long (1280 units); a `type` at x = 32 with player 1 at x = 32 + `dist`, both at y = 40. */
+  function range(type: string, dist: number): { world: World; mo: Mobj } {
+    const world = scene(Array.from({ length: 20 }, () => ({ ceiling: 256 })));
+    const p = player(world, 32 + dist, 40);
+    const mo = monster(world, type, 32, 40);
+    mo.target = p.mo;
+    mo.reactiontime = 0;
+    return { world, mo };
+  }
+
+  it('the roll: P_Random (109 here) under the distance − 64, − 128 more with no melee attack, means not this time', () => {
+    // A zombie has no melee attack: dist = d − 192.
+    expect(checkMissileRange(range('MT_POSSESSED', 292).mo)).toBe(true); // 100: 109 isn't under it
+    expect(checkMissileRange(range('MT_POSSESSED', 302).mo)).toBe(false); // 110
+    expect(checkMissileRange(range('MT_POSSESSED', 150).mo)).toBe(true); // negative: always
+    // An imp has a claw: only the 64 comes off.
+    expect(checkMissileRange(range('MT_TROOP', 164).mo)).toBe(true); // 100
+    expect(checkMissileRange(range('MT_TROOP', 174).mo)).toBe(false); // 110
+  });
+
+  it('capped at 200, so even from far off a P_Random over 200 fires', () => {
+    const { world, mo } = range('MT_POSSESSED', 1200);
+    for (let i = 0; i < 2; i++) world.rng.pRandom(); // next roll: rndtable[4] = 222
+    expect(checkMissileRange(mo)).toBe(true);
+  });
+
+  it('per type: lost souls, the cyberdemon and the mastermind halve it; the cyberdemon caps at 160', () => {
+    // None of the three has a melee attack: dist = (d − 192) / 2.
+    expect(checkMissileRange(range('MT_SPIDER', 400).mo)).toBe(true); // 104
+    expect(checkMissileRange(range('MT_SPIDER', 420).mo)).toBe(false); // 114
+    expect(checkMissileRange(range('MT_SKULL', 400).mo)).toBe(true);
+    expect(checkMissileRange(range('MT_SKULL', 420).mo)).toBe(false);
+    // From far off the mastermind is capped at 200 and the cyberdemon at 160: a roll of 161 tells them apart.
+    for (const [type, fires] of [['MT_SPIDER', false], ['MT_CYBORG', true]] as const) {
+      const { world, mo } = range(type, 1200);
+      for (let i = 0; i < 22; i++) world.rng.pRandom(); // next: rndtable[24]
+      expect(rndtable[24]).toBe(161);
+      expect(checkMissileRange(mo)).toBe(fires);
+    }
+  });
+
+  it('per type: a revenant won’t fire closer than 196 (after the 64), then halves; an arch-vile not beyond 14 × 64', () => {
+    expect(checkMissileRange(range('MT_UNDEAD', 250).mo)).toBe(false); // 186 < 196
+    expect(checkMissileRange(range('MT_UNDEAD', 270).mo)).toBe(true); // 206 → 103
+    // The arch-vile has no melee attack: d − 192 > 896 is out of range, whatever the roll.
+    const far = range('MT_VILE', 896 + 192 + 1);
+    for (let i = 0; i < 2; i++) far.world.rng.pRandom(); // 222: over the cap
+    expect(checkMissileRange(far.mo)).toBe(false);
+    const vile = range('MT_VILE', 896 + 192);
+    for (let i = 0; i < 2; i++) vile.world.rng.pRandom();
+    expect(checkMissileRange(vile.mo)).toBe(true);
+  });
+
+  it('not before reactiontime runs out, unless just hurt (MF_JUSTHIT, cleared): then it fights back at once', () => {
+    const { mo } = range('MT_POSSESSED', 1200);
+    mo.reactiontime = 8;
+    expect(checkMissileRange(mo)).toBe(false);
+    mo.flags |= MF_JUSTHIT;
+    expect(checkMissileRange(mo)).toBe(true);
+    expect(mo.flags & MF_JUSTHIT).toBe(0);
+  });
+
+  it('out of sight: never, and no roll', () => {
+    const world = scene([{}, {}], { lines: { [rowBoundary(2, 0)]: { left: -1, flags: ML_BLOCKING } } });
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40);
+    zombie.target = player(world, 96, 40).mo;
+    zombie.flags |= MF_JUSTHIT;
+    expect(checkMissileRange(zombie)).toBe(false);
+    expect(rolls(world.rng)).toBe(1);
+  });
+});
+
+describe('A_Chase’s attacks: melee first, then missile', () => {
+  /** An awake `type` at (x, 40), its reactiontime spent, after player 1 at (px, 40), walking east with `movecount` steps to go. */
+  function ready(type: string, x: number, px: number, movecount = 0): { world: World; mo: Mobj } {
+    const world = scene([{}, {}, {}, {}, {}]);
+    const p = player(world, px, 40);
+    const mo = monster(world, type, x, 40);
+    mo.target = p.mo;
+    mo.reactiontime = 0;
+    mo.movecount = movecount;
+    return { world, mo };
+  }
+
+  it('in reach: a demon goes to its melee state', () => {
+    const { mo } = ready('MT_SERGEANT', 32, 80);
+    A_Chase(mo);
+    expect(stateName(mo)).toBe('S_SARG_ATK1');
+  });
+
+  it('no movecount left and the roll says fire: a zombie goes to its missile state, and remembers it attacked', () => {
+    const { mo } = ready('MT_POSSESSED', 32, 160); // 128 away: always fires
+    A_Chase(mo);
+    expect(stateName(mo)).toBe('S_POSS_ATK1');
+    expect(mo.flags & MF_JUSTATTACKED).toBe(MF_JUSTATTACKED);
+    expect(at(mo)).toEqual([32, 40]); // no step
+  });
+
+  it('steps left to walk (movecount): it walks on instead, below nightmare', () => {
+    const { mo } = ready('MT_POSSESSED', 32, 160, 3);
+    A_Chase(mo);
+    expect(stateName(mo)).toBe('S_POSS_STND'); // unchanged (the test put it straight in its spawn state): no attack
+    expect(at(mo)).toEqual([40, 40]);
+    const night = ready('MT_POSSESSED', 32, 160, 3);
+    night.world.skill = sk_nightmare;
+    A_Chase(night.mo);
+    expect(stateName(night.mo)).toBe('S_POSS_ATK1');
+  });
+
+  it('the reactiontime runs out at the top of the call, so a monster can fire on the same call its last tic of waiting ends', () => {
+    const { mo } = ready('MT_POSSESSED', 32, 160);
+    mo.reactiontime = 1;
+    A_Chase(mo);
+    expect(stateName(mo)).toBe('S_POSS_ATK1');
+  });
+
+  it('having just attacked, it walks (a new direction) and doesn’t attack, even in reach', () => {
+    const { mo } = ready('MT_SERGEANT', 32, 80);
+    mo.flags |= MF_JUSTATTACKED;
+    A_Chase(mo);
+    expect(stateName(mo)).not.toBe('S_SARG_ATK1');
+    expect(mo.flags & MF_JUSTATTACKED).toBe(0);
+  });
+
+  it('a monster with no ranged attack (the demon) out of reach just walks', () => {
+    const { mo } = ready('MT_SERGEANT', 32, 200);
+    A_Chase(mo);
+    expect(stateName(mo)).toBe('S_SARG_STND');
+    expect(at(mo)[0]).toBeGreaterThan(32);
+  });
+});
+
+describe('the bullet attacks: A_PosAttack, A_CPosAttack, A_SPosAttack', () => {
+  /** A `type` at (32, 40) facing away, after player 1 at (72, 40): 40 units east. */
+  function gunman(type: string): { world: World; mo: Mobj; p: Player } {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 72, 40);
+    const mo = monster(world, type, 32, 40, ANG180);
+    mo.target = p.mo;
+    return { world, mo, p };
+  }
+  const things = (world: World, name: string) => [...world.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === name && !t.removed);
+
+  it('a zombie turns to its target and fires one bullet: (P_Random − P_Random) << 20 off, ((P_Random % 5) + 1) × 3 damage', () => {
+    const { world, mo, p } = gunman('MT_POSSESSED');
+    A_PosAttack(mo);
+    expect(mo.angle).toBe(0); // faced the target (A_FaceTarget)
+    // Rolls after the spawn's: jitter 109 − 220 (about −10°, still on target at 40 units), damage 222 % 5 + 1 = 3, × 3.
+    expect(p.health).toBe(100 - 9);
+    expect(p.mo.health).toBe(100 - 9);
+    expect(things(world, 'MT_BLOOD')).toHaveLength(1);
+  });
+
+  it('a chaingunner’s shot is the same single bullet', () => {
+    const { mo, p } = gunman('MT_CHAINGUY');
+    A_CPosAttack(mo);
+    expect(p.health).toBe(100 - 9);
+  });
+
+  it('a shotgunner fires three pellets, each its own jitter and damage', () => {
+    const { world, mo, p } = gunman('MT_SHOTGUY');
+    A_SPosAttack(mo);
+    const hits = things(world, 'MT_BLOOD').length + things(world, 'MT_PUFF').length;
+    expect(hits).toBe(3);
+    const taken = 100 - p.health;
+    expect(taken % 3).toBe(0);
+    expect(taken).toBeGreaterThanOrEqual(3);
+    expect(taken).toBeLessThanOrEqual(45);
+  });
+
+  it('no target: nothing happens, and no rolls', () => {
+    const { world, mo } = gunman('MT_POSSESSED');
+    mo.target = null;
+    A_PosAttack(mo);
+    A_SPosAttack(mo);
+    expect(rolls(world.rng)).toBe(1);
+  });
+});
+
+describe('the refire checks: A_CPosRefire (P_Random < 40 keeps firing), A_SpidRefire (< 10)', () => {
+  /** A `type` mid-burst at (32, 40), after player 1 at (160, 40), with a wall between if `walled`. */
+  function burst(type: string, walled: boolean): { world: World; mo: Mobj } {
+    const lines = walled ? { [rowBoundary(3, 0)]: { left: -1, flags: ML_BLOCKING } } : {};
+    const world = scene([{}, {}, {}], { lines });
+    const p = player(world, 160, 40);
+    const mo = monster(world, type, 32, 40);
+    mo.target = p.mo;
+    mo.state = mobjinfo[mo.type]!.missilestate;
+    return { world, mo };
+  }
+
+  it('target still in sight: keeps firing (stays in its attack)', () => {
+    const { mo } = burst('MT_CHAINGUY', false);
+    A_CPosRefire(mo);
+    expect(stateName(mo)).toBe('S_CPOS_ATK1');
+  });
+
+  it('target out of sight: back to walking, unless the roll (under 40) says fire on regardless', () => {
+    const { mo } = burst('MT_CHAINGUY', true); // roll 109: checks, can't see
+    A_CPosRefire(mo);
+    expect(stateName(mo)).toBe('S_CPOS_RUN1');
+    const lucky = burst('MT_CHAINGUY', true);
+    for (let i = 0; i < 10; i++) lucky.world.rng.pRandom(); // next roll: rndtable[12] = 16
+    A_CPosRefire(lucky.mo);
+    expect(stateName(lucky.mo)).toBe('S_CPOS_ATK1');
+  });
+
+  it('a dead target: back to walking', () => {
+    const { mo } = burst('MT_CHAINGUY', false);
+    mo.target!.health = 0;
+    A_CPosRefire(mo);
+    expect(stateName(mo)).toBe('S_CPOS_RUN1');
+  });
+
+  it('the mastermind keeps on regardless only under 10: 16 isn’t enough', () => {
+    const { world, mo } = burst('MT_SPIDER', true);
+    for (let i = 0; i < 10; i++) world.rng.pRandom(); // 16
+    A_SpidRefire(mo);
+    expect(stateName(mo)).toBe('S_SPID_RUN1');
+  });
+});
+
+describe('A_SargAttack: the demon’s bite', () => {
+  it('still in reach when the jaws close: ((P_Random % 10) + 1) × 4 damage', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 90, 40);
+    const demon = monster(world, 'MT_SERGEANT', 32, 40, ANG180);
+    demon.target = p.mo;
+    A_SargAttack(demon);
+    expect(demon.angle).toBe(0);
+    expect(p.health).toBe(100 - ((109 % 10) + 1) * 4); // 60
+  });
+
+  it('stepped back out of reach: it bites the air, and rolls nothing', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 100, 40);
+    const demon = monster(world, 'MT_SERGEANT', 32, 40);
+    demon.target = p.mo;
+    A_SargAttack(demon);
+    expect(p.health).toBe(100);
+    expect(rolls(world.rng)).toBe(1);
   });
 });

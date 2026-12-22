@@ -275,6 +275,20 @@ describe('lineAttack works gun lines (PTR_ShootTraverse → P_ShootSpecialLine)'
   });
 });
 
+describe('a monster’s own world is enough to shoot with (Lesson 46a)', () => {
+  it('lineAttack through the monster’s `world` still works gun lines, through the level’s shootSpecialLine hook', () => {
+    const world = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap({ [DOOR_LINE.westWall]: { special: 46, tag: 5 } })))), 'MAP01'), sk_medium, new Random());
+    const zombie = monster(world, 64, 32);
+    lineAttack(zombie.world, zombie, ANG180, MISSILERANGE, 0, 0);
+    expect([...world.thinkers].filter((t) => t instanceof VerticalDoor)).toHaveLength(1);
+  });
+
+  it('a bare level (no world made for it) shoots no gun lines', () => {
+    const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap({ [DOOR_LINE.westWall]: { special: 46, tag: 5 } })))), 'MAP01');
+    expect(level.shootSpecialLine).toBe(null);
+  });
+});
+
 describe('radiusAttack: splash damage (P_RadiusAttack, PIT_RadiusAttack)', () => {
   /** A rocket (as the blast's spot) at (x, y), 32 up. */
   const spotAt = (world: World, x: number, y: number): Mobj => spawnMobj(world, toFixed(x), toFixed(y), toFixed(32), mobjinfo[mobjType('MT_ROCKET')]!);

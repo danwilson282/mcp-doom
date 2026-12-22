@@ -37,25 +37,31 @@ const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
  * On tic 30, the bullet gone (it leaves 4 tics after the press: tic 24),
  * the player turns round to face west, the way the nearest one will come
  * (facing doesn't matter to the monsters: they look, the player doesn't). It starts at (1232, 192), round a corner to the north-west,
- * comes south, and turns the corner into view on tic 250; by tic 350 it's
- * 123 units in front. Each check reads the world before that tic runs.
+ * comes south, and turns the corner into view on tic 250.
+ *
+ * Since Lesson 46a it shoots, too. It fires its first bullet on tic 333
+ * (3 damage) from about 180 units, walks closer, and on tic 410 fires again
+ * from 80 units (15 damage): the player is on 82. Each check reads the
+ * world before that tic runs, so tic 411's frame shows the muzzle flash.
  */
 const SPOT = { x: 1680, y: -80, angle: 0 };
 const TURN = { at: 30, angle: ANG180 };
 const FIRE_AT = 20;
-const CHECKS = { fired: FIRE_AT, corner: 250, close: 350 } as const;
+const CHECKS = { fired: FIRE_AT, corner: 250, shoots: 411 } as const;
 type CheckName = keyof typeof CHECKS;
-/** The checks whose frames go in the lesson notes. */
-const SHOTS: readonly CheckName[] = ['corner', 'close'];
+/** The checks whose frames go in the lesson notes (Lesson 45's later shots are no longer re-saved: the zombie now stops to fire). */
+const SHOTS: Partial<Record<CheckName, string>> = { corner: '45-chase-corner.png', shoots: '46a-zombie-shoots.png' };
 
 interface Check {
   hash: number;
   monsters: MonsterStatus[];
+  /** Player 1's health. */
+  health: number;
 }
 
 test.use({ viewport: { width: 1600, height: 1200 } });
 
-test.describe('monsters hear a shot and chase on MAP01', () => {
+test.describe('monsters hear a shot, chase and shoot on MAP01', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
@@ -87,9 +93,9 @@ test.describe('monsters hear a shot and chase on MAP01', () => {
     placePlayer(level, player, SPOT.x * FRACUNIT, SPOT.y * FRACUNIT, SPOT.angle);
     const out = {} as Record<CheckName, Check>;
     const builder = new TicCmdBuilder();
-    for (let tic = 0; tic <= CHECKS.close; tic++) {
+    for (let tic = 0; tic <= CHECKS.shoots; tic++) {
       for (const [name, when] of Object.entries(CHECKS) as [CheckName, number][]) {
-        if (when === tic) out[name] = { hash: frameHash(level, player), monsters: monsterStatus(game.world!.thinkers) };
+        if (when === tic) out[name] = { hash: frameHash(level, player), monsters: monsterStatus(game.world!.thinkers), health: player.health };
       }
       if (tic === TURN.at) placePlayer(level, player, SPOT.x * FRACUNIT, SPOT.y * FRACUNIT, TURN.angle);
       const keys: GameKeys = { ...noKeys(), fire: tic === FIRE_AT };
@@ -126,26 +132,28 @@ test.describe('monsters hear a shot and chase on MAP01', () => {
     }
   }
 
-  test('core: nobody is awake before the shot; it wakes four, and three come for the player, one round the corner', () => {
+  test('core: the shot wakes four; three come for the player, one round the corner, and it shoots', () => {
     const run = simulate();
     const was = run.fired.monsters;
-    const rows = run.close.monsters.flatMap((m, i) =>
+    const rows = run.shoots.monsters.flatMap((m, i) =>
       m.awake || m.x !== was[i]!.x || m.y !== was[i]!.y
         ? [`${m.type.padEnd(13)} (${was[i]!.x}, ${was[i]!.y}) → (${m.x.toFixed(0)}, ${m.y.toFixed(0)})  ${m.state.padEnd(12)} ${m.awake ? 'awake' : 'asleep'}`]
         : [],
     );
-    console.log(['monster       before          after (tic 350)'].concat(rows).join('\n'));
+    console.log(['monster       before          at tic 411'].concat(rows, [`player health ${run.shoots.health}`]).join('\n'));
 
     expect(was.filter((m) => m.awake)).toEqual([]);
-    const moved = run.close.monsters.filter((m, i) => m.x !== was[i]!.x || m.y !== was[i]!.y);
+    const moved = run.shoots.monsters.filter((m, i) => m.x !== was[i]!.x || m.y !== was[i]!.y);
     expect(moved.map((m) => m.type)).toEqual(['MT_POSSESSED', 'MT_POSSESSED', 'MT_POSSESSED']);
     expect(moved.every((m) => m.awake)).toBe(true);
-    // The one from (1232, 192) ends up straight ahead of the player, 123 units off.
-    const near = run.close.monsters.find((m, i) => was[i]!.x === 1232 && was[i]!.y === 192)!;
-    expect([Math.round(near.x), Math.round(near.y)]).toEqual([1557, -82]);
+    expect(run.corner.health).toBe(100);
+    // The one from (1232, 192), 80 units in front of the player, mid-shot; two bullets have hit (3, then 15).
+    const near = run.shoots.monsters.find((m, i) => was[i]!.x === 1232 && was[i]!.y === 192)!;
+    expect([Math.round(near.x), Math.round(near.y), near.state]).toEqual([1603, -87, 'S_POSS_ATK2']);
+    expect(run.shoots.health).toBe(82);
   });
 
-  test('the browser wakes and moves the same monsters, and draws the same frames', async ({ page }) => {
+  test('the browser wakes, moves and fires the same monsters, and draws the same frames', async ({ page }) => {
     const run = simulate();
     await open(page);
     let tic = 0;
@@ -154,15 +162,9 @@ test.describe('monsters hear a shot and chase on MAP01', () => {
       tic = when;
       expect(await page.evaluate(() => window.__mcpDoom!.monsters()), name).toEqual(run[name].monsters);
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash()), name).toBe(run[name].hash);
-      if (SHOTS.includes(name)) await page.locator('canvas').screenshot({ path: `docs/lessons/img/45-chase-${name}.png`, style: HIDE_OVERLAYS });
+      expect(await page.evaluate(() => window.__mcpDoom!.stats()?.health), name).toBe(run[name].health);
+      const shot = SHOTS[name];
+      if (shot) await page.locator('canvas').screenshot({ path: `docs/lessons/img/${shot}`, style: HIDE_OVERLAYS });
     }
-
-    // The whole map from above, with Lesson 44's sight overlay: who has come into view.
-    // One more tic lets the automap follow the player there (the checks are done).
-    await page.evaluate(() => window.__mcpDoom!.setView('automap'));
-    await page.evaluate(() => window.__mcpDoom!.runTics(1));
-    await page.keyboard.press('Digit0'); // the whole map
-    await page.evaluate(() => window.__mcpDoom!.setSightOverlay(true));
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/45-chase-automap.png', style: HIDE_OVERLAYS });
   });
 });

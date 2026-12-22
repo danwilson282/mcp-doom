@@ -17,6 +17,7 @@ import { setupPsprites } from './pspr';
 import { type Ceiling, MAXCEILINGS } from './specials/ceilings';
 import { touchSpecialThing } from './interaction';
 import { crossSpecialLine } from './specials/crossing';
+import { shootSpecialLine } from './specials/shoot';
 import { useSpecialLine } from './specials/use';
 import { MAXPLATS, type Plat } from './specials/plats';
 import { type Button, emptyButton, MAXBUTTONS } from './specials/switches';
@@ -109,8 +110,8 @@ export interface World {
  * An empty world on `level`: no thinkers, nothing spawned yet. Points the
  * level's `crossSpecialLine` hook at this world, so walk-over lines can
  * start lifts and doors in it, its `touchSpecialThing` hook at the
- * pickups, and its `useSpecialLine` hook at the switches, for monsters
- * that bump into doors.
+ * pickups, its `useSpecialLine` hook at the switches, for monsters that
+ * bump into doors, and its `shootSpecialLine` hook at the gun lines.
  */
 export function newWorld(level: Level, skill: Skill, rng: Random, netgame = false, deathmatch = false): World {
   const world: World = {
@@ -141,6 +142,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
   level.touchSpecialThing = (special, toucher) => touchSpecialThing(world, special, toucher);
   level.useSpecialLine = (thing, line, side) => useSpecialLine(world, thing, line, side);
+  level.shootSpecialLine = (thing, line) => shootSpecialLine(world, thing, line);
   return world;
 }
 
