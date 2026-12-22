@@ -1,6 +1,6 @@
 // A map object: anything that stands in the level and can be drawn, moved,
 // shot or picked up. Our `mobj_t` (p_mobj.h): the parts built so far. Its
-// target, reaction time and the rest arrive with the lessons that use them.
+// target, threshold and the rest arrive with the lessons that use them.
 import type { Level } from '../map/Level';
 import type { MapThing, Subsector } from '../map/types';
 import { type MobjInfo, states } from './info';
@@ -42,6 +42,14 @@ export class Mobj extends Thinker {
   flags: number;
   /** Hit points: starts at the type's `spawnhealth`; 0 or less is dead. */
   health: number;
+  /**
+   * Tics before it may act: a player can't move or turn while it's above 0
+   * (a teleport sets 18); a monster waits this long before its first attack
+   * (Lesson 45). Starts at the type's `reactiontime`.
+   *
+   * Not built yet: on nightmare it starts at 0 (Lesson 48).
+   */
+  reactiontime: number;
 
   /** Momentum, per tic. */
   momx = 0;
@@ -100,6 +108,7 @@ export class Mobj extends Thinker {
     this.height = info.height;
     this.flags = info.flags;
     this.health = info.spawnhealth;
+    this.reactiontime = info.reactiontime;
   }
 
   /** One tic: `P_MobjThinker`, which moves it by its momentum and steps it through its states. */

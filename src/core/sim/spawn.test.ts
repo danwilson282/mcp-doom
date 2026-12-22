@@ -11,7 +11,7 @@ import { emptyTicCmd } from '../game/ticcmd';
 import { FRACUNIT } from '../math/fixed';
 import { Random, rndtable } from '../math/random';
 import { Wad } from '../wad/Wad';
-import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, sprnames, stateNum } from './info';
+import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, mobjType, sprnames, stateNum } from './info';
 import { Mobj } from './Mobj';
 import { setThingPosition, unsetThingPosition } from './map';
 import { MF_AMBUSH, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
@@ -150,6 +150,12 @@ describe('spawnMobj (P_SpawnMobj)', () => {
     expect([mo.floorz, mo.ceilingz, mo.z]).toEqual([24 * F, 128 * F, 24 * F]); // the east room
     expect(world.level.sectors[1]!.thinglist).toBe(mo);
     expect([...world.thinkers]).toEqual([mo]);
+  });
+
+  it("starts its reactiontime (how long it can't act) from its type: 8 for a monster, 0 for the player", () => {
+    const world = worldWith();
+    expect(spawnMobj(world, 64 * F, 64 * F, ONFLOORZ, mobjinfo[mobjType('MT_POSSESSED')]!).reactiontime).toBe(8);
+    expect(spawnMobj(world, 64 * F, 64 * F, ONFLOORZ, mobjinfo[MT_PLAYER]!).reactiontime).toBe(0);
   });
 
   it('ONCEILINGZ hangs it its own height below the ceiling; any other z is used as given', () => {

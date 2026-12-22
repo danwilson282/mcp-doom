@@ -82,6 +82,12 @@ export interface World {
    * level (`Game#loadLevel`); without it, measuring is an error.
    */
   textureheight: (name: string) => number;
+  /**
+   * The map number (`gamemap`): 1–32 for MAPxx, the x of ExMx. Monsters
+   * telefrag only on MAP30. 0 until the game tracks which map it's on
+   * (Lesson 48).
+   */
+  gamemap: number;
 }
 
 /**
@@ -110,6 +116,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     textureheight: (name) => {
       throw new Error(`no wall textures loaded: can't measure ${JSON.stringify(name)}`);
     },
+    gamemap: 0,
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
   return world;
