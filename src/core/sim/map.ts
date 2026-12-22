@@ -9,7 +9,7 @@ import type { Level } from '../map/Level';
 import { MAXRADIUS } from '../map/groupLines';
 import { blockAt, MAPBLOCKSHIFT } from '../map/loadBlockmap';
 import type { Line, Sector } from '../map/types';
-import { ML_BLOCKING, ML_TWOSIDED, SlopeType } from '../map/types';
+import { ML_BLOCKING, ML_BLOCKMONSTERS, ML_TWOSIDED, SlopeType } from '../map/types';
 import { ANG180, ANGLETOFINESHIFT } from '../math/angle';
 import { BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP, type BBox } from '../math/bbox';
 import { FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
@@ -20,8 +20,8 @@ import { blockLinesIterator, blockThingsIterator } from './blockIter';
 import { MT_PLAYER, mobjinfo, mobjType, stateNum } from './info';
 import { damageMobj } from './interaction';
 import { type Intercept, pathTraverse, PT_ADDLINES } from './pathTraverse';
-import type { Mobj } from './Mobj';
-import { MF_DROPOFF, MF_DROPPED, MF_MISSILE, MF_NOBLOCKMAP, MF_NOSECTOR, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
+import type { Mobj, MobjWorld } from './Mobj';
+import { MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_MISSILE, MF_NOBLOCKMAP, MF_NOSECTOR, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
 import { removeMobj, setMobjState } from './mobjState';
 import { spawnMobj, type World } from './spawn';
 
@@ -443,9 +443,7 @@ function missileHits(missile: Mobj, other: Mobj): boolean {
  * (after narrowing `found` to the line's opening if the box straddles
  * it). Our `PIT_CheckLine` (p_map.c). An `ML_BLOCKING` line (a railing, a
  * window) stops walkers but not missiles: you can shoot through what you
- * can't climb through.
- *
- * Not built yet: `ML_BLOCKMONSTERS`, which stops monsters only (Lesson 45).
+ * can't climb through. An `ML_BLOCKMONSTERS` line stops monsters only.
  */
 function checkLineAgainstBox(line: Line, thing: Mobj, tmbbox: BBox, found: PositionCheck): boolean {
   // Cheap reject first: the boxes don't overlap. Touching edges don't count.
@@ -463,8 +461,12 @@ function checkLineAgainstBox(line: Line, thing: Mobj, tmbbox: BBox, found: Posit
   // The line crosses the box. A one-sided line is a solid wall.
   const opening = lineOpening(line);
   if (!opening) return false;
-  // A two-sided line can still be marked impassable (railings, windows), to all but missiles.
-  if (!(thing.flags & MF_MISSILE) && line.flags & ML_BLOCKING) return false;
+  // A two-sided line can still be marked impassable (railings, windows), to all
+  // but missiles; or to monsters only (a ledge they mustn't walk off).
+  if (!(thing.flags & MF_MISSILE)) {
+    if (line.flags & ML_BLOCKING) return false; // explicitly blocking everything
+    if (!thing.player && line.flags & ML_BLOCKMONSTERS) return false; // block monsters only
+  }
 
   // Open: the thing straddles it, so it's boxed in by both sides' heights.
   if (opening.opentop < found.ceilingz) {
@@ -488,7 +490,7 @@ function checkLineAgainstBox(line: Line, thing: Mobj, tmbbox: BBox, found: Posit
  * - the ceiling is above its head as it stands now (it can't walk in under
  *   a ceiling lower than its head: it must drop first);
  * - the floor is at most 24 units above its feet (a step, not a wall);
- * - unless it has MF_DROPOFF, its box doesn't hang over a drop of more
+ * - unless it has MF_DROPOFF or flies (MF_FLOAT), its box doesn't hang over a drop of more
  *   than 24 units.
  *
  * Then it moves, taking the new spot's floor and ceiling, and is refiled
@@ -502,29 +504,42 @@ function checkLineAgainstBox(line: Line, thing: Mobj, tmbbox: BBox, found: Posit
  * isn't crossing it, and only where the box ends up is looked at, not the
  * path there (moves are short enough for that: see `xyMovement`).
  *
- * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on).
+ * Not built yet: MF_NOCLIP and MF_TELEPORT.
  */
 export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boolean {
   return attemptMove(level, thing, x, y).moved;
 }
 
-/** What `attemptMove` found: whether the thing moved, and the line that last lowered its ceiling (moved or not). */
+/**
+ * What `attemptMove` found, moved or not: what vanilla leaves in its
+ * globals for the caller (`P_XYMovement`, `P_Move`) to read.
+ */
 export interface MoveAttempt {
   moved: boolean;
-  /** `PositionCheck.ceilingline`: what vanilla leaves in its `ceilingline` global for `P_XYMovement`. */
+  /** `PositionCheck.ceilingline`: the line that last lowered the ceiling (vanilla's `ceilingline`). */
   ceilingline: Line | null;
+  /**
+   * The box fits between the floor and ceiling there, whatever else stopped
+   * it (vanilla's `floatok`): a floating monster can rise or sink to get in.
+   */
+  floatok: boolean;
+  /** The floor found there (`tmfloorz`): which way a floater should go. */
+  floorz: number;
+  /** The special lines the box touched there (`spechit`): a blocked monster tries to open them. */
+  spechit: Line[];
 }
 
 /** `tryMove`, also handing back the `ceilingline` the check found, which a blocked missile needs. */
 export function attemptMove(level: Moving, thing: Mobj, x: number, y: number): MoveAttempt {
   const [ok, tm] = checkPositionHeights(level, thing, x, y);
-  const blocked = { moved: false, ceilingline: tm.ceilingline };
-  if (!ok) return blocked;
+  const found = { ceilingline: tm.ceilingline, floorz: tm.floorz, spechit: tm.spechit };
+  if (!ok) return { moved: false, floatok: false, ...found };
 
-  if (tm.ceilingz - tm.floorz < thing.height) return blocked; // doesn't fit
+  if (tm.ceilingz - tm.floorz < thing.height) return { moved: false, floatok: false, ...found }; // doesn't fit
+  const blocked = { moved: false, floatok: true, ...found };
   if (tm.ceilingz - thing.z < thing.height) return blocked; // must lower itself to fit
   if (tm.floorz - thing.z > MAXSTEP) return blocked; // too big a step up
-  if (!(thing.flags & MF_DROPOFF) && tm.floorz - tm.dropoffz > MAXSTEP) return blocked; // don't stand over a dropoff
+  if (!(thing.flags & (MF_DROPOFF | MF_FLOAT)) && tm.floorz - tm.dropoffz > MAXSTEP) return blocked; // don't stand over a dropoff
 
   // The move is OK: refile the thing under its new spot.
   unsetThingPosition(level, thing);
@@ -546,11 +561,11 @@ export function attemptMove(level: Moving, thing: Mobj, x: number, y: number): M
     // `ld.special` again, as vanilla does: it may have changed since it was listed.
     if (side !== oldside && ld.special) level.crossSpecialLine?.(ld, oldside, thing);
   }
-  return { moved: true, ceilingline: tm.ceilingline };
+  return { moved: true, floatok: true, ...found };
 }
 
 /** What a teleport's landing needs: somewhere to stomp, dice for the damage, and the map number (monsters stomp only on MAP30). */
-export type TeleportWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'gamemap'>;
+export type TeleportWorld = MobjWorld & Pick<World, 'gamemap'>;
 
 /** A telefrag's damage (`PIT_StompThing`): enough to kill anything. */
 export const TELEFRAG_DAMAGE = 10000;
@@ -642,7 +657,7 @@ export function thingHeightClip(thing: Mobj): boolean {
 }
 
 /** What re-fitting things under a moving plane needs: the level, and for crushing, the clock, dice and somewhere to spawn blood. */
-export type CrushWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'leveltime'>;
+export type CrushWorld = MobjWorld & Pick<World, 'leveltime'>;
 
 /** How much a crusher hurts each time it bites (`PIT_ChangeSector`): 10, on every 4th tic. */
 export const CRUSH_DAMAGE = 10;

@@ -28,6 +28,7 @@ import {
   wp_shotgun,
   wp_supershotgun,
 } from './items';
+import { noiseAlert } from './enemy';
 import { spawnPlayerMissile } from './missiles';
 import type { Mobj } from './Mobj';
 import { MF_JUSTATTACKED } from './mobjFlags';
@@ -88,12 +89,14 @@ export function checkAmmo(world: WeaponWorld, player: Player): boolean {
  * frame, then the weapon's attack state. Our `P_FireWeapon` (p_pspr.c).
  * The shot itself comes from the attack states' own actions.
  *
- * Not built: the noise that wakes monsters up (`P_NoiseAlert`, Lesson 45).
+ * Every shot is a noise (`noiseAlert`), even the fist's, and so is every
+ * refire: the sectors it floods wake their monsters.
  */
 export function fireWeapon(world: WeaponWorld, player: Player): void {
   if (!checkAmmo(world, player)) return;
   setMobjState(player.mo, S_PLAY_ATK1);
   setPsprite(world, player, ps_weapon, weaponinfo[player.readyweapon]!.atkstate);
+  noiseAlert(world.level, player.mo, player.mo);
 }
 
 /**

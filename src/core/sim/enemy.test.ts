@@ -1,0 +1,620 @@
+import { describe, expect, it, jest } from '@jest/globals';
+import { DOOR_LINE, DOOR_SECTOR, doorMap } from '../../../test/helpers/doorMap';
+import { mapLumps, type MapSectorSpec } from '../../../test/helpers/mapBuilder';
+import { corridor, rowBoundary } from '../../../test/helpers/rowMap';
+import { buildWad } from '../../../test/helpers/wadBuilder';
+import { playerAt, thingAt } from '../../../test/helpers/thingAt';
+import { sk_medium, sk_nightmare } from '../game/skill';
+import type { Level } from '../map/Level';
+import { loadLevel } from '../map/Level';
+import { ML_BLOCKING, ML_BLOCKMONSTERS, ML_SOUNDBLOCK, ML_TWOSIDED } from '../map/types';
+import { Wad } from '../wad/Wad';
+import { tryMove } from './map';
+import { ANG180, ANG45, ANG90 } from '../math/angle';
+import { pointToAngle2 } from '../math/pointToAngle';
+import { toFixed } from '../math/fixed';
+import { Random, rndtable } from '../math/random';
+import {
+  A_Chase,
+  A_FaceTarget,
+  A_Look,
+  DI_EAST,
+  DI_NODIR,
+  DI_NORTH,
+  DI_NORTHEAST,
+  DI_NORTHWEST,
+  DI_SOUTH,
+  DI_SOUTHEAST,
+  DI_SOUTHWEST,
+  DI_WEST,
+  lookForPlayers,
+  monsterStatus,
+  move,
+  newChaseDir,
+  noiseAlert,
+  tryWalk,
+} from './enemy';
+import { actions } from './actions';
+import { MT_PLAYER, mobjinfo, mobjType, states } from './info';
+import type { Mobj } from './Mobj';
+import { MF_AMBUSH, MF_INFLOAT, MF_JUSTATTACKED, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
+import { FLOATSPEED } from './mobjMove';
+import type { Player } from './player';
+import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
+
+/** Room i's middle (x = 64i + 32, y = 40), standing on the floor: a player-sized body. */
+const inRoom = (level: Level, i: number) => thingAt(level, 64 * i + 32, 40, { ceiling: 1024 });
+
+/** Which rooms' sectors have `target` as their sound target. */
+const heard = (level: Level, target: unknown): number[] =>
+  level.sectors.flatMap((s, i) => (s.soundtarget === target ? [i] : []));
+
+describe('noiseAlert (P_NoiseAlert / P_RecursiveSound): a noise floods through open lines', () => {
+  it('every sector joined by open two-sided lines hears it, and remembers who made it', () => {
+    const level = corridor([{}, {}, {}, {}]);
+    const shooter = inRoom(level, 0);
+    noiseAlert(level, shooter, shooter);
+    expect(heard(level, shooter)).toEqual([0, 1, 2, 3]);
+  });
+
+  it('a shut door (no gap between floor and ceiling) stops it', () => {
+    const level = corridor([{}, { ceiling: 0 }, {}]);
+    const shooter = inRoom(level, 0);
+    noiseAlert(level, shooter, shooter);
+    // The line into the door has no gap, so neither the door nor the room beyond hears.
+    expect(heard(level, shooter)).toEqual([0]);
+  });
+
+  it('a one-sided wall stops it', () => {
+    const level = corridor([{}, {}, {}], { lines: { [rowBoundary(3, 0)]: { left: -1, flags: ML_BLOCKING } } });
+    const shooter = inRoom(level, 0);
+    noiseAlert(level, shooter, shooter);
+    expect(heard(level, shooter)).toEqual([0]);
+  });
+
+  it('one sound-blocking line lets it through, a second one stops it', () => {
+    const lines = { [rowBoundary(4, 0)]: { flags: ML_TWOSIDED | ML_SOUNDBLOCK }, [rowBoundary(4, 2)]: { flags: ML_TWOSIDED | ML_SOUNDBLOCK } };
+    const level = corridor([{}, {}, {}, {}], { lines });
+    const shooter = inRoom(level, 0);
+    noiseAlert(level, shooter, shooter);
+    expect(heard(level, shooter)).toEqual([0, 1, 2]);
+    expect(level.sectors.map((s) => s.soundtraversed)).toEqual([1, 2, 2, 0]);
+  });
+
+  it('starts from the emitter, so a noise made in the middle floods both ways', () => {
+    const level = corridor([{}, {}, {}]);
+    const target = inRoom(level, 0);
+    const emitter = inRoom(level, 1);
+    noiseAlert(level, target, emitter);
+    expect(heard(level, target)).toEqual([0, 1, 2]);
+  });
+
+  it('a sector reached with fewer sound blocks is flooded again, so the cheaper path wins', () => {
+    // A second noise (a new validcount) floods afresh: the marks from the first don't block it.
+    const level = corridor([{}, {}, {}], { lines: { [rowBoundary(3, 0)]: { flags: ML_TWOSIDED | ML_SOUNDBLOCK } } });
+    const a = inRoom(level, 0);
+    noiseAlert(level, a, a);
+    const b = inRoom(level, 2);
+    noiseAlert(level, b, b);
+    expect(heard(level, b)).toEqual([0, 1, 2]);
+    expect(level.sectors.map((s) => s.soundtraversed)).toEqual([2, 1, 1]);
+  });
+});
+
+/** A world on a corridor of rooms (see `corridor`), with a fresh RNG. */
+function scene(rooms: readonly Partial<MapSectorSpec>[], opts: Parameters<typeof corridor>[1] = {}): World {
+  return newWorld(corridor(rooms, opts), sk_medium, new Random());
+}
+
+/** Player 1 at (x, y) map units, with a player's flags (shootable, and so on), in `world`'s player slot. */
+function player(world: World, x: number, y: number): Player {
+  const p = playerAt(world.level, x, y, { flags: mobjinfo[MT_PLAYER]!.flags, ceiling: 128 });
+  world.players[0] = p;
+  return p;
+}
+
+/** A monster of `type` spawned at (x, y) facing `angle`, set to look at player 1 first. */
+function monster(world: World, type: string, x: number, y: number, angle = 0): Mobj {
+  const mo = spawnMobj(world, toFixed(x), toFixed(y), ONFLOORZ, mobjinfo[mobjType(type)]!);
+  mo.angle = angle;
+  mo.lastlook = 0;
+  return mo;
+}
+
+const stateName = (mo: Mobj): string => states[mo.state]!.name;
+
+/** How many times `rng` has rolled P_Random so far (mod 256). */
+const rolls = (rng: Random): number => rng.state.prndindex;
+
+describe('lookForPlayers (P_LookForPlayers): a player in sight and in front', () => {
+  it('a player ahead and in sight becomes the target', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40); // facing east, at the player
+    expect(lookForPlayers(world, zombie, false)).toBe(true);
+    expect(zombie.target).toBe(p.mo);
+  });
+
+  it('a player behind it is missed, unless allaround (a monster already awake looks everywhere)', () => {
+    const world = scene([{}, {}, {}]);
+    player(world, 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40, ANG180); // facing west, away
+    expect(lookForPlayers(world, zombie, false)).toBe(false);
+    expect(zombie.target).toBe(null);
+    expect(lookForPlayers(world, zombie, true)).toBe(true);
+  });
+
+  it('…but one right behind it, within MELEERANGE (64), is noticed anyway', () => {
+    const world = scene([{}, {}, {}]);
+    player(world, 90, 40); // 58 units east
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40, ANG180);
+    expect(lookForPlayers(world, zombie, false)).toBe(true);
+  });
+
+  it('a wall in between hides the player; so does being dead', () => {
+    const walled = scene([{}, {}, {}], { lines: { [rowBoundary(3, 1)]: { left: -1, flags: ML_BLOCKING } } });
+    player(walled, 160, 40);
+    expect(lookForPlayers(walled, monster(walled, 'MT_POSSESSED', 32, 40), false)).toBe(false);
+
+    const world = scene([{}, {}, {}]);
+    player(world, 160, 40).health = 0;
+    expect(lookForPlayers(world, monster(world, 'MT_POSSESSED', 32, 40), false)).toBe(false);
+  });
+
+  it('VANILLA QUIRK: with one player, a monster whose lastlook is 1 misses its first look', () => {
+    // stop = lastlook − 1 = 0: the loop skips slots 1–3 (not in the game) and
+    // reaches player 1's slot as the stop slot, so it gives up before looking.
+    const world = scene([{}, {}, {}]);
+    player(world, 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40);
+    zombie.lastlook = 1;
+    expect(lookForPlayers(world, zombie, false)).toBe(false);
+    expect(zombie.lastlook).toBe(0);
+    expect(lookForPlayers(world, zombie, false)).toBe(true);
+  });
+});
+
+describe('A_Look: wake up to a noise in its sector, or to a player it sees', () => {
+  it('asleep: nothing heard, nobody in view: stays in its spawn state', () => {
+    const world = scene([{}, {}, {}]);
+    player(world, 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40, ANG180);
+    A_Look(zombie);
+    expect(stateName(zombie)).toBe('S_POSS_STND');
+    expect(zombie.target).toBe(null);
+  });
+
+  it('sees the player: targets them and goes to its see state (its walk)', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40);
+    A_Look(zombie);
+    expect(zombie.target).toBe(p.mo);
+    expect(stateName(zombie)).toBe('S_POSS_RUN1');
+  });
+
+  it('hears a shot: wakes facing away, targeting whoever fired', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40, ANG180);
+    noiseAlert(world.level, p.mo, p.mo);
+    A_Look(zombie);
+    expect(zombie.target).toBe(p.mo);
+    expect(stateName(zombie)).toBe('S_POSS_RUN1');
+  });
+
+  it('an ambush (deaf) monster that hears a shot wakes only if it can see the shooter: any way it faces', () => {
+    // A 100-high ledge between: the noise gets over it (there's a gap), sight doesn't.
+    const world = scene([{}, { floor: 100 }, {}]);
+    const p = player(world, 160, 40);
+    const deaf = monster(world, 'MT_POSSESSED', 32, 40, ANG180);
+    deaf.flags |= MF_AMBUSH;
+    noiseAlert(world.level, p.mo, p.mo);
+    A_Look(deaf);
+    expect(stateName(deaf)).toBe('S_POSS_STND');
+
+    const open = scene([{}, {}, {}]);
+    const q = player(open, 160, 40);
+    const deaf2 = monster(open, 'MT_POSSESSED', 32, 40, ANG180); // facing away
+    deaf2.flags |= MF_AMBUSH;
+    noiseAlert(open.level, q.mo, q.mo);
+    A_Look(deaf2);
+    expect(stateName(deaf2)).toBe('S_POSS_RUN1');
+  });
+
+  it('a sound target that can no longer be shot (dead) is ignored: back to looking', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40, ANG180);
+    noiseAlert(world.level, p.mo, p.mo);
+    p.mo.flags &= ~MF_SHOOTABLE;
+    A_Look(zombie);
+    expect(stateName(zombie)).toBe('S_POSS_STND');
+  });
+
+  it('the see sound: posit1–3 and bgsit1–2 pick one at random (a P_Random roll), others roll nothing', () => {
+    // The see state's own A_Chase runs at once and rolls too: keep it out of the count.
+    const chase = jest.spyOn(actions, 'A_Chase').mockImplementation(() => {});
+    for (const [type, seeRolls] of [['MT_POSSESSED', 1], ['MT_TROOP', 1], ['MT_SERGEANT', 0]] as const) {
+      const world = scene([{}, {}, {}]);
+      player(world, 160, 40);
+      const mo = monster(world, type, 32, 40);
+      const spawnRolls = 1; // spawnMobj's lastlook roll
+      A_Look(mo);
+      expect(mo.target).not.toBe(null);
+      expect(rolls(world.rng)).toBe(spawnRolls + seeRolls);
+    }
+    expect(chase).toHaveBeenCalledTimes(3);
+    chase.mockRestore();
+  });
+});
+
+/** Where `mo` is, in whole map units (and fractions, if any). */
+const at = (mo: Mobj): [number, number] => [mo.x / 65536, mo.y / 65536];
+
+describe('move (P_Move): one step of `speed` units along movedir', () => {
+  it('a zombie (speed 8) steps 8 units east; on a diagonal, 8 × 47000/65536 on each axis', () => {
+    const world = scene([{}, {}, {}]);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40);
+    zombie.movedir = DI_EAST;
+    expect(move(zombie)).toBe(true);
+    expect(at(zombie)).toEqual([40, 40]);
+    zombie.movedir = DI_NORTHEAST;
+    expect(move(zombie)).toBe(true);
+    expect([zombie.x, zombie.y]).toEqual([toFixed(40) + 8 * 47000, toFixed(40) + 8 * 47000]);
+  });
+
+  it('starts out facing east: a new mobj is all zeros, and DI_EAST is 0', () => {
+    const world = scene([{}]);
+    expect(monster(world, 'MT_POSSESSED', 32, 40).movedir).toBe(DI_EAST);
+  });
+
+  it('no direction: no move; a direction past 7: an error, as in vanilla', () => {
+    const world = scene([{}]);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40);
+    zombie.movedir = DI_NODIR;
+    expect(move(zombie)).toBe(false);
+    zombie.movedir = 9;
+    expect(() => move(zombie)).toThrow(/Weird actor->movedir/);
+  });
+
+  it('a wall in the way: no move', () => {
+    const world = scene([{}]);
+    const zombie = monster(world, 'MT_POSSESSED', 40, 40); // box to x = 60; the east wall is at 64
+    zombie.movedir = DI_EAST;
+    expect(move(zombie)).toBe(false);
+    expect(at(zombie)).toEqual([40, 40]);
+  });
+
+  it('a monster-blocking line (ML_BLOCKMONSTERS) stops monsters but not players', () => {
+    const lines = { [rowBoundary(2, 0)]: { flags: ML_TWOSIDED | ML_BLOCKMONSTERS } };
+    const world = scene([{}, {}], { lines });
+    const zombie = monster(world, 'MT_POSSESSED', 40, 40);
+    zombie.movedir = DI_EAST;
+    expect(move(zombie)).toBe(false);
+    const p = player(world, 40, 100);
+    expect(tryMove(world.level, p.mo, toFixed(60), toFixed(100))).toBe(true);
+  });
+
+  it('walking puts its feet on the floor (it doesn’t fall like a player)', () => {
+    const world = scene([{}]);
+    const zombie = monster(world, 'MT_POSSESSED', 20, 40);
+    zombie.z = toFixed(10);
+    zombie.movedir = DI_EAST;
+    move(zombie);
+    expect(zombie.z).toBe(0);
+  });
+
+  it('a step too high for a floater: it fits height-wise, so it rises FLOATSPEED (4) towards the step instead', () => {
+    const world = scene([{}, { floor: 40 }]);
+    const caco = monster(world, 'MT_HEAD', 32, 64); // radius 31: the step east straddles the line
+    caco.movedir = DI_EAST;
+    expect(move(caco)).toBe(true);
+    expect(at(caco)).toEqual([32, 64]);
+    expect(caco.z).toBe(FLOATSPEED);
+    expect(caco.flags & MF_INFLOAT).toBe(MF_INFLOAT);
+    // A walker just stops.
+    const zombie = monster(world, 'MT_POSSESSED', 50, 40);
+    zombie.movedir = DI_EAST;
+    expect(move(zombie)).toBe(false);
+  });
+
+  it('a floater may hang over a drop (MF_FLOAT counts as MF_DROPOFF); a walker may not', () => {
+    const world = scene([{ floor: 40 }, {}]);
+    const caco = monster(world, 'MT_HEAD', 32, 64);
+    caco.movedir = DI_EAST;
+    expect(move(caco)).toBe(true);
+    expect(at(caco)).toEqual([40, 64]);
+    expect(caco.flags & MF_INFLOAT).toBe(0); // a real move clears it
+    const zombie = monster(world, 'MT_POSSESSED', 40, 40);
+    zombie.movedir = DI_EAST;
+    expect(move(zombie)).toBe(false);
+  });
+
+  it('a shut door in the way: the monster opens it (P_UseSpecialLine) and stops choosing a direction', () => {
+    const world = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap()))), 'MAP01'), sk_medium, new Random());
+    const zombie = monster(world, 'MT_POSSESSED', 104, 64); // box to 124: the step to 112 reaches the door at 128
+    zombie.movedir = DI_EAST;
+    expect(world.level.sectors[DOOR_SECTOR.door]!.specialdata).toBe(null);
+    expect(move(zombie)).toBe(true);
+    expect(world.level.sectors[DOOR_SECTOR.door]!.specialdata).not.toBe(null);
+    expect(at(zombie)).toEqual([104, 64]); // it didn't move
+    expect(zombie.movedir).toBe(DI_NODIR);
+    expect(world.level.lines[DOOR_LINE.westFace]!.special).toBe(1);
+  });
+
+  it('a wall with no special: nothing to open, so blocked', () => {
+    const world = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap()))), 'MAP01'), sk_medium, new Random());
+    const zombie = monster(world, 'MT_POSSESSED', 24, 64, ANG180);
+    zombie.movedir = DI_WEST; // the west wall at x = 0
+    expect(move(zombie)).toBe(false);
+    expect(zombie.movedir).toBe(DI_WEST);
+  });
+});
+
+describe('tryWalk (P_TryWalk): a step, then how many more before choosing again', () => {
+  it('moved: movecount = P_Random & 15; blocked: no roll', () => {
+    const world = scene([{}]);
+    const zombie = monster(world, 'MT_POSSESSED', 20, 40);
+    zombie.movedir = DI_EAST;
+    expect(tryWalk(zombie)).toBe(true);
+    expect(zombie.movecount).toBe(rndtable[2]! & 15); // roll 1 was the spawn's lastlook
+    zombie.x = toFixed(40);
+    expect(tryWalk(zombie)).toBe(false);
+    expect(rolls(world.rng)).toBe(2);
+  });
+});
+
+describe('newChaseDir (P_NewChaseDir): pick a way towards the target, with fallbacks', () => {
+  /** A zombie at (x, y) walking `olddir`, after a (non-solid) target at (tx, ty), in a fresh corridor `world`. */
+  function chaser(world: World, x: number, y: number, tx: number, ty: number, olddir = DI_NODIR): Mobj {
+    const zombie = monster(world, 'MT_POSSESSED', x, y);
+    zombie.target = thingAt(world.level, tx, ty);
+    zombie.movedir = olddir;
+    return zombie;
+  }
+
+  it('no target is an error, as in vanilla', () => {
+    const world = scene([{}]);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 64);
+    expect(() => newChaseDir(zombie)).toThrow(/called with no target/);
+  });
+
+  it('target off on both axes: straight down the diagonal at it', () => {
+    for (const [tx, ty, dir] of [
+      [500, 100, DI_NORTHEAST],
+      [-400, 100, DI_NORTHWEST],
+      [-400, 20, DI_SOUTHWEST],
+      [500, 20, DI_SOUTHEAST],
+    ] as const) {
+      const world = scene([{}, {}, {}]);
+      const zombie = chaser(world, 96, 64, tx, ty);
+      newChaseDir(zombie);
+      expect(zombie.movedir).toBe(dir);
+    }
+  });
+
+  it('within 10 units on one axis, that axis doesn’t count: a target almost due north is due north', () => {
+    const world = scene([{}]);
+    const zombie = chaser(world, 32, 40, 37, 500);
+    newChaseDir(zombie);
+    expect(zombie.movedir).toBe(DI_NORTH);
+  });
+
+  it('the diagonal blocked: the bigger axis first (here east), then the other', () => {
+    // Against the north wall (box top 125): north-east is blocked, east isn't.
+    const world = scene([{}, {}, {}]);
+    const zombie = chaser(world, 32, 105, 160, 125);
+    newChaseDir(zombie);
+    expect(zombie.movedir).toBe(DI_EAST);
+    expect(zombie.movecount).toBe(rndtable[3]! & 15); // rolls: spawn, the swap roll (109: no swap), movecount
+  });
+
+  it('…unless the swap roll is over 200: then the other axis first', () => {
+    // A barrel north-east blocks the diagonal only: east and north are both open.
+    // Rolls: spawn (barrel 8, zombie 109), then the swap roll.
+    const plain = scene([{}, {}, {}]);
+    monster(plain, 'MT_BARREL', 66, 74);
+    const zombie = chaser(plain, 32, 40, 160, 100);
+    newChaseDir(zombie); // swap roll 220: over 200, so north first
+    expect(zombie.movedir).toBe(DI_NORTH);
+
+    const shifted = scene([{}, {}, {}]);
+    monster(shifted, 'MT_BARREL', 66, 74);
+    const z2 = chaser(shifted, 32, 40, 160, 100);
+    for (let i = 0; i < 3; i++) shifted.rng.pRandom(); // swap roll 149: no swap, the bigger axis (east) first
+    newChaseDir(z2);
+    expect(z2.movedir).toBe(DI_EAST);
+  });
+
+  it('never straight back the way it came while there’s another way: carries on along its old direction', () => {
+    // Walking west, target due east: east is the turnaround, so it keeps going west.
+    const world = scene([{}, {}, {}]);
+    const zombie = chaser(world, 96, 64, 500, 64, DI_WEST);
+    newChaseDir(zombie);
+    expect(zombie.movedir).toBe(DI_WEST);
+  });
+
+  it('nothing towards the target and the old way blocked: a sweep of every direction, its order a P_Random & 1', () => {
+    // Against the east wall, target due east behind it, walking east.
+    // Rolls: spawn (8), swap (109), sweep 220: even, so south-east → east: south-east blocked, south open.
+    const world = scene([{}]);
+    const zombie = chaser(world, 40, 64, 500, 64, DI_EAST);
+    newChaseDir(zombie);
+    expect(zombie.movedir).toBe(DI_SOUTH);
+    // One roll on, the sweep roll is 222: even again. Two on: 241, odd: east → south-east, so north-east, then north.
+    const odd = scene([{}]);
+    const z2 = chaser(odd, 40, 64, 500, 64, DI_EAST);
+    odd.rng.pRandom();
+    odd.rng.pRandom();
+    newChaseDir(z2);
+    expect(z2.movedir).toBe(DI_NORTH);
+  });
+
+  it('turning right round is the last resort; and with nowhere at all to go, DI_NODIR', () => {
+    // In the north-east corner, walking east, a barrel just south: only west is free.
+    const world = scene([{}]);
+    monster(world, 'MT_BARREL', 40, 75);
+    const zombie = chaser(world, 40, 108, 500, 108, DI_EAST);
+    newChaseDir(zombie);
+    expect(zombie.movedir).toBe(DI_WEST);
+
+    const boxed = scene([{}]);
+    monster(boxed, 'MT_BARREL', 40, 75);
+    monster(boxed, 'MT_BARREL', 5, 108);
+    const z2 = chaser(boxed, 40, 108, 500, 108, DI_EAST);
+    newChaseDir(z2);
+    expect(z2.movedir).toBe(DI_NODIR);
+  });
+});
+
+describe('A_Chase: the walk', () => {
+  /** An awake zombie at (x, y) in its walk, after player 1 at (px, py), walking `movedir` with `movecount` steps to go. */
+  function awake(world: World, x: number, y: number, px: number, py: number, movedir = DI_EAST, movecount = 5): Mobj {
+    const p = player(world, px, py);
+    const zombie = monster(world, 'MT_POSSESSED', x, y);
+    zombie.target = p.mo;
+    zombie.movedir = movedir;
+    zombie.movecount = movecount;
+    return zombie;
+  }
+
+  it('counts reactiontime down, a tic of chasing at a time, to 0', () => {
+    const world = scene([{}, {}, {}]);
+    const zombie = awake(world, 32, 40, 160, 40);
+    expect(zombie.reactiontime).toBe(8);
+    A_Chase(zombie);
+    expect(zombie.reactiontime).toBe(7);
+    zombie.reactiontime = 0;
+    A_Chase(zombie);
+    expect(zombie.reactiontime).toBe(0);
+  });
+
+  it('turns 45° a call towards its movedir, after snapping to the nearest 45° below', () => {
+    const world = scene([{}, {}, {}]);
+    const zombie = awake(world, 32, 40, 160, 40, DI_NORTH);
+    zombie.angle = 0x10000000; // 22.5°: snapped to 0
+    A_Chase(zombie);
+    expect(zombie.angle).toBe(ANG45);
+    A_Chase(zombie);
+    expect(zombie.angle).toBe(ANG90);
+    A_Chase(zombie);
+    expect(zombie.angle).toBe(ANG90);
+  });
+
+  it('turns the short way round: from east to south-east is clockwise', () => {
+    const world = scene([{}, {}, {}]);
+    const zombie = awake(world, 32, 64, 160, 64, DI_SOUTHEAST);
+    A_Chase(zombie);
+    expect(zombie.angle).toBe(0xe0000000);
+  });
+
+  it('steps along movedir while movecount lasts, then picks a new direction', () => {
+    const world = scene([{}, {}, {}]);
+    const zombie = awake(world, 32, 64, 160, 64, DI_NORTH, 1);
+    A_Chase(zombie); // movecount 1 → 0: step north
+    expect(at(zombie)).toEqual([32, 72]);
+    A_Chase(zombie); // 0 → −1: time to choose: due east
+    expect(zombie.movedir).toBe(DI_EAST);
+    expect(at(zombie)).toEqual([40, 72]);
+  });
+
+  it('a blocked step: picks a new direction there and then', () => {
+    const world = scene([{}, {}, {}]);
+    const zombie = awake(world, 32, 105, 160, 40, DI_NORTH, 5); // the north wall is right there
+    A_Chase(zombie);
+    expect(zombie.movedir).toBe(DI_SOUTHEAST);
+  });
+
+  it('no target, or one that can’t be shot: looks all round for a player; if none, back to its spawn state', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40, ANG180); // facing away
+    zombie.state = mobjinfo[zombie.type]!.seestate;
+    A_Chase(zombie);
+    expect(zombie.target).toBe(p.mo); // allaround: seen behind its back
+
+    p.mo.flags &= ~MF_SHOOTABLE;
+    p.health = 0;
+    A_Chase(zombie);
+    expect(stateName(zombie)).toBe('S_POSS_STND');
+  });
+
+  it('just attacked (MF_JUSTATTACKED): no second attack; it clears the flag and picks a direction instead of walking on', () => {
+    const world = scene([{}, {}, {}]);
+    const zombie = awake(world, 32, 64, 160, 64, DI_NORTH, 5);
+    zombie.flags |= MF_JUSTATTACKED;
+    A_Chase(zombie);
+    expect(zombie.flags & MF_JUSTATTACKED).toBe(0);
+    expect(zombie.movedir).toBe(DI_EAST); // newChaseDir, and its first step
+    expect(at(zombie)).toEqual([40, 64]);
+  });
+
+  it('…except on nightmare, where it doesn’t even stop to choose', () => {
+    const world = scene([{}, {}, {}]);
+    world.skill = sk_nightmare;
+    const zombie = awake(world, 32, 64, 160, 64, DI_NORTH, 5);
+    zombie.flags |= MF_JUSTATTACKED;
+    A_Chase(zombie);
+    expect(zombie.movedir).toBe(DI_NORTH);
+    expect(at(zombie)).toEqual([32, 64]);
+  });
+
+  it('mutters (its active sound) when P_Random comes up under 3: a roll every call, even with sound not built', () => {
+    const world = scene([{}, {}, {}]);
+    const zombie = awake(world, 32, 64, 160, 64, DI_EAST, 5);
+    const before = rolls(world.rng);
+    A_Chase(zombie); // a plain step: no other roll
+    expect(rolls(world.rng)).toBe(before + 1);
+  });
+});
+
+describe('A_FaceTarget: turn to face the target', () => {
+  it('turns straight at it, and isn’t an ambush monster any more', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 160, 100);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40);
+    zombie.flags |= MF_AMBUSH;
+    zombie.target = p.mo;
+    A_FaceTarget(zombie);
+    expect(zombie.angle).toBe(pointToAngle2(zombie.x, zombie.y, p.mo.x, p.mo.y));
+    expect(zombie.flags & MF_AMBUSH).toBe(0);
+  });
+
+  it('a shadowy target (MF_SHADOW: partial invisibility) throws its aim off by (P_Random − P_Random) << 21', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 160, 100);
+    p.mo.flags |= MF_SHADOW;
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40); // roll 1: 8
+    zombie.target = p.mo;
+    A_FaceTarget(zombie);
+    const straight = pointToAngle2(zombie.x, zombie.y, p.mo.x, p.mo.y);
+    expect(zombie.angle).toBe((straight + ((rndtable[2]! - rndtable[3]!) << 21)) >>> 0);
+  });
+
+  it('no target: nothing happens', () => {
+    const world = scene([{}]);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40, ANG90);
+    A_FaceTarget(zombie);
+    expect(zombie.angle).toBe(ANG90);
+  });
+});
+
+describe('monsterStatus: the debug views’ list of monsters (not vanilla)', () => {
+  it('lists every living monster in thinker order: type, where (map units), state, and whether it’s awake (not in a look state)', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 160, 40);
+    const asleep = monster(world, 'MT_POSSESSED', 32, 40, ANG180);
+    monster(world, 'MT_BARREL', 96, 100); // not a monster
+    const imp = monster(world, 'MT_TROOP', 96, 40);
+    const dead = monster(world, 'MT_POSSESSED', 120, 100);
+    dead.health = 0;
+    imp.target = p.mo;
+    imp.state = mobjinfo[imp.type]!.seestate;
+    expect(monsterStatus(world.thinkers)).toEqual([
+      { type: 'MT_POSSESSED', x: 32, y: 40, state: 'S_POSS_STND', awake: false },
+      { type: 'MT_TROOP', x: 96, y: 40, state: 'S_TROO_RUN1', awake: true },
+    ]);
+    expect(asleep.target).toBe(null);
+  });
+});

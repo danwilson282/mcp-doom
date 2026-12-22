@@ -4,7 +4,7 @@
 // only.
 import type { TicCmd } from '../../core/game';
 import type { FrameStats } from '../../core/render';
-import type { PlayerState, PlayerStats, ThingLinks } from '../../core/sim';
+import type { MonsterStatus, PlayerState, PlayerStats, ThingLinks } from '../../core/sim';
 import type { WadType } from '../../core/wad';
 
 /** What the shell knows about the WAD it loaded. */
@@ -113,6 +113,8 @@ export interface McpDoomDebugHook {
   setSightOverlay(on: boolean): void;
   /** Every living monster and whether it can see the player (what the S overlay colours), or null with no level (Lesson 44). */
   sight(): SightShown[] | null;
+  /** Every living monster: type, position (map units), state and whether it's awake, in thinker order; null with no level (Lesson 45). */
+  monsters(): MonsterStatus[] | null;
   /** Give player 1 power-up `power` (`pw_*`), as picking it up would, and redraw: our IDBEHOLD cheat. Ignored for an unknown number or with no level. */
   givePower(power: number): void;
   /**

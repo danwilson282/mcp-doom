@@ -40,7 +40,7 @@ import {
   pw_invulnerability,
   pw_ironfeet,
   pw_strength, weaponinfo, type WeaponType, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun } from './items';
-import type { Mobj } from './Mobj';
+import type { Mobj, MobjWorld } from './Mobj';
 import { removeMobj, setMobjState } from './mobjState';
 import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOCLIP, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY } from './mobjFlags';
 import { MAXHEALTH, type Player } from './player';
@@ -412,7 +412,7 @@ export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mo
 }
 
 /** What hurting a thing needs from the world: dice to roll, and somewhere to drop a dead monster's gun. */
-export type DamageWorld = Pick<World, 'level' | 'rng' | 'thinkers'>;
+export type DamageWorld = MobjWorld;
 
 /**
  * `target` takes `damage`. `inflictor` is what hit it (a bullet's shooter, a

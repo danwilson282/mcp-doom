@@ -9,17 +9,21 @@ import { ANG45 } from '../math/angle';
 import { FRACBITS } from '../math/fixed';
 import type { Random } from '../math/random';
 import { setThingPosition } from './map';
-import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo } from './info';
-import { Mobj } from './Mobj';
+import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, mobjType } from './info';
+import { Mobj, type MobjWorld } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
 import { newPlayer, type Player } from './player';
 import { setupPsprites } from './pspr';
 import { type Ceiling, MAXCEILINGS } from './specials/ceilings';
 import { touchSpecialThing } from './interaction';
 import { crossSpecialLine } from './specials/crossing';
+import { useSpecialLine } from './specials/use';
 import { MAXPLATS, type Plat } from './specials/plats';
 import { type Button, emptyButton, MAXBUTTONS } from './specials/switches';
 import { ThinkerList } from './thinkers';
+
+/** The lost soul: a monster that isn't counted as a kill. */
+const MT_SKULL = mobjType('MT_SKULL');
 
 /** Most players in a game (doomdef.h). */
 export const MAXPLAYERS = 4;
@@ -48,6 +52,8 @@ export interface World {
   netgame: boolean;
   /** `deathmatch`: keys don't spawn. */
   deathmatch: boolean;
+  /** `-nomonsters` (`nomonsters`, d_main.c): no monsters spawn. For trying a map's mechanics in peace. */
+  nomonsters: boolean;
   /** Monsters and items to find: the end-of-level tally's 100% (Lesson 52). */
   totalkills: number;
   totalitems: number;
@@ -102,8 +108,9 @@ export interface World {
 /**
  * An empty world on `level`: no thinkers, nothing spawned yet. Points the
  * level's `crossSpecialLine` hook at this world, so walk-over lines can
- * start lifts and doors in it, and its `touchSpecialThing` hook at the
- * pickups.
+ * start lifts and doors in it, its `touchSpecialThing` hook at the
+ * pickups, and its `useSpecialLine` hook at the switches, for monsters
+ * that bump into doors.
  */
 export function newWorld(level: Level, skill: Skill, rng: Random, netgame = false, deathmatch = false): World {
   const world: World = {
@@ -113,6 +120,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     skill,
     netgame,
     deathmatch,
+    nomonsters: false,
     totalkills: 0,
     totalitems: 0,
     totalsecret: 0,
@@ -132,6 +140,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
   level.touchSpecialThing = (special, toucher) => touchSpecialThing(world, special, toucher);
+  level.useSpecialLine = (thing, line, side) => useSpecialLine(world, thing, line, side);
   return world;
 }
 
@@ -143,7 +152,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
  * Like vanilla, the floor and ceiling come from the one sector under the
  * centre, not from every line the box straddles; the first move fixes them.
  */
-export function spawnMobj(world: Pick<World, 'level' | 'rng' | 'thinkers'>, x: number, y: number, z: number, info: MobjInfo): Mobj {
+export function spawnMobj(world: MobjWorld, x: number, y: number, z: number, info: MobjInfo): Mobj {
   const mobj = new Mobj(info);
   mobj.level = world.level;
   mobj.world = world;
@@ -207,12 +216,13 @@ function skillBit(skill: Skill): number {
 }
 
 /** What decides which map things a game spawns. */
-type GameRules = Pick<World, 'skill' | 'netgame' | 'deathmatch'>;
+type GameRules = Pick<World, 'skill' | 'netgame' | 'deathmatch'> & Partial<Pick<World, 'nomonsters'>>;
 
 /**
  * The type a THINGS record spawns as in a game with these rules, or null if
  * it doesn't belong: multiplayer-only things in single player, things
- * without this skill's bit, and keys (MF_NOTDMATCH) in deathmatch. The
+ * without this skill's bit, keys (MF_NOTDMATCH) in deathmatch, and
+ * monsters with -nomonsters. The
  * filtering half of `P_SpawnMapThing`, in its order. Not for player or
  * deathmatch starts, which it doesn't check.
  */
@@ -222,6 +232,8 @@ function mapThingInfo(mthing: MapThing, rules: GameRules): MobjInfo | null {
   const info = infoForDoomednum(mthing.type);
   if (!info) throw new Error(`P_SpawnMapThing: Unknown type ${mthing.type} at (${mthing.x}, ${mthing.y})`);
   if (rules.deathmatch && info.flags & MF_NOTDMATCH) return null;
+  // Don't spawn any monsters if -nomonsters. (Lost souls aren't kills, so they're named.)
+  if (rules.nomonsters && (info.type === MT_SKULL || info.flags & MF_COUNTKILL)) return null;
   return info;
 }
 
@@ -235,12 +247,11 @@ const isStart = (type: number): boolean => type === 11 || (type >= 1 && type <= 
  * In order: deathmatch starts are only remembered; player starts are
  * remembered and, outside deathmatch, spawn that player (`spawnPlayer`),
  * returning its body; multiplayer-only things are skipped in single player;
- * then the skill bits; then keys in deathmatch.
+ * then the skill bits; then keys in deathmatch; then monsters with -nomonsters.
  *
  * Then each animated thing starts a random number of tics into its spawn
  * state (`1 + P_Random() % tics`), rolling P_Random a second time.
  *
- * Not built: `-nomonsters`.
  */
 export function spawnMapThing(world: World, mthing: MapThing): Mobj | null {
   if (mthing.type === 11) {

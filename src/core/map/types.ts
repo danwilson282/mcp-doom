@@ -63,6 +63,22 @@ export interface Sector {
    * Vanilla's `void *specialdata`.
    */
   specialdata: Thinker | null;
+  /**
+   * Who the monsters here last heard (`soundtarget`): the player whose shot
+   * flooded this sector (`noiseAlert`), or null if none has. A sleeping
+   * monster's `A_Look` wakes up to it.
+   */
+  soundtarget: Mobj | null;
+  /**
+   * How the last noise got here (`soundtraversed`): 0 never reached, 1
+   * straight through open lines, 2 past one sound-blocking line.
+   */
+  soundtraversed: number;
+  /**
+   * The `Level#validcount` of the last noise that flooded this sector, so a
+   * flood doesn't go round in circles. Scratch space, like `Line.validcount`.
+   */
+  validcount: number;
 }
 
 /** One face of a line, the side you see from one sector (`side_t`). */

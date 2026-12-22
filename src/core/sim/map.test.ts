@@ -106,6 +106,9 @@ const sector = (floor: number, ceiling: number): Sector => ({
   lines: [],
   blockbox: [-1, 0, 0, -1],
   specialdata: null,
+  soundtarget: null,
+  soundtraversed: 0,
+  validcount: 0,
 });
 
 describe('lineOpening (P_LineOpening)', () => {

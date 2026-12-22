@@ -120,13 +120,15 @@ The registry's first real mobj actions: `A_Explode` and `A_BFGSpray` replace the
 
 ### `e2e/splash.spec.ts` (new)
 
-The MAP01 barrel room. From (760, 0) facing 63°, a rocket fired on tic 45 passes north of the three barrels and bursts on the wall at (840, 204) on tic 64. The north barrel is 106 units from it (22 damage, 20 health): it alone dies. On tic 79 its own `A_Explode` kills the other two together, and they burst on tics 92 and 94. The player turns to face the room on tic 56. Node and the browser are compared by frame hash on tics 66 and 81.
+The MAP01 barrel room, with no monsters (`?nomonsters=1`, vanilla's `-nomonsters`, added in Lesson 45). From (800, −160) facing 111°, a rocket fired on tic 45 bursts on the wall at (750, −29) on tic 60. The north barrel is 107 units from it (21 damage, 20 health): it alone dies. On tic 74 its own `A_Explode` kills the other two together, and they burst on tics 86 and 89. The player turns to face the barrels on tic 56. Node and the browser are compared by frame hash on tics 62 and 76.
 
 ```
-north  died 64  A_Explode 79
-middle died 79  A_Explode 92
-east   died 79  A_Explode 94
+north  died 60  A_Explode 74
+middle died 74  A_Explode 89
+east   died 74  A_Explode 86
 ```
+
+*Re-scripted in Lesson 45.* The first version fired from (760, 0) at 63°, and its rocket burst on a zombie that stood at (832, 240), not on a wall. Once monsters woke up and walked (Lesson 45), the zombie wandered off and the rocket flew on. With no monsters the scene can't drift.
 
 ### `docs/lessons/img/42b-barrel.png` (regenerated)
 
@@ -165,16 +167,17 @@ npm run test:e2e -- splash                                           # the MAP01
 In the browser (`npm run dev`, V for the 3D view), open the console:
 
 ```js
-__mcpDoom.setPlayer(760, 0, 0x2CCCCCCC)  // ≈63°, the spec's spot
+// open /?nomonsters=1&view=3d first
+__mcpDoom.setPlayer(800, -160, 0x4EEEEEEF)  // ≈111°, the spec's spot
 __mcpDoom.giveWeapon(4)                  // rocket launcher
-// unpause, wait for it to come up, Ctrl to fire, then turn right to watch the room
+// unpause, wait for it to come up, Ctrl to fire, then turn right to watch the barrels
 ```
 
-The rocket bursts (tic 66):
+The north barrel has just died (tic 62):
 
-![The rocket bursts on the wall beyond the barrels](img/43b-barrels-first.png)
+![The rocket has burst on the wall off to the left; the north barrel is dying](img/43b-barrels-first.png)
 
-15 tics later the north barrel goes off, killing the other two, which it has shoved back (tic 81):
+14 tics later the north barrel goes off, killing the other two (tic 76):
 
 ![The first barrel's fireball, with the other two about to follow](img/43b-barrels-chain.png)
 

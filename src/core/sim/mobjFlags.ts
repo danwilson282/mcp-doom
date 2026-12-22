@@ -17,7 +17,7 @@ export const MF_NOBLOCKMAP = 0x10;
 export const MF_AMBUSH = 0x20;
 /**
  * Just attacked: a monster that attacked last tic doesn't attack again at
- * once (`A_Chase`, Lesson 45). The chainsaw sets it on the player too, where
+ * once (`A_Chase`). The chainsaw sets it on the player too, where
  * nothing reads it.
  */
 export const MF_JUSTATTACKED = 0x40;
@@ -45,6 +45,8 @@ export const MF_SHADOW = 0x40000;
 export const MF_NOBLOOD = 0x80000;
 /** A dead body: falls off ledges, slides, isn't shootable any more. */
 export const MF_CORPSE = 0x100000;
+/** A floating monster rising or sinking to clear a step (`move`): its height is left alone while it does. */
+export const MF_INFLOAT = 0x200000;
 /** Counts towards the level's kill percentage. */
 export const MF_COUNTKILL = 0x400000;
 /** Counts towards the level's item percentage. */

@@ -190,6 +190,16 @@ describe('Game: the map things and the thinker list (Lesson 35a)', () => {
     }
   });
 
+  it('-nomonsters (`nomonsters`): the next level spawns without them, and its kill count is 0', () => {
+    const game = new Game();
+    expect(game.nomonsters).toBe(false);
+    game.skill = sk_hard;
+    game.nomonsters = true;
+    game.loadLevel(withThings());
+    expect(game.world!.nomonsters).toBe(true);
+    expect([game.world!.thinkers.size, game.world!.totalkills]).toEqual([2, 0]); // the player and the barrel
+  });
+
   it('runs every thinker once a tic, after the player thinks, and not before a level is loaded', () => {
     const game = new Game();
     const order: string[] = [];

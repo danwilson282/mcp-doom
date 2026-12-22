@@ -12,9 +12,9 @@
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import { type CardType, it_bluecard, it_blueskull, it_redcard, it_redskull, it_yellowcard, it_yellowskull } from '../items';
+import type { CrushWorld } from '../map';
 import type { Mobj } from '../Mobj';
 import type { Player } from '../player';
-import type { World } from '../spawn';
 import { Thinker } from '../thinkers';
 import { movePlane } from './movePlane';
 import { findLowestCeilingSurrounding, sectorsWithTag } from './sectorUtils';
@@ -48,7 +48,7 @@ export type DoorType =
  * What a door (or any mover) needs from the world: the level it moves, the
  * thinker list it joins, and what crushing needs (the clock and the dice).
  */
-export type DoorWorld = Pick<World, 'level' | 'thinkers' | 'rng' | 'leveltime'>;
+export type DoorWorld = CrushWorld;
 
 /**
  * A door at work on one sector's ceiling: our `vldoor_t` and its thinker

@@ -316,7 +316,7 @@ export function toggleSightOverlay(view: AutomapView): void {
  * Every living monster in the level (a thing counted as a kill,
  * MF_COUNTKILL, with health left), sector by sector, and whether it can
  * see `player`: `checkSight(monster, player)`, the monster looking, as
- * `A_Look` will ask it (Lesson 45). The sight overlay draws this; the
+ * `A_Look` asks it. The sight overlay draws this; the
  * debug hook reports it.
  */
 export function sightLines(level: Level, player: Mobj): { monster: Mobj; sees: boolean }[] {

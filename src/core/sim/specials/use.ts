@@ -65,8 +65,8 @@ export function useLines(world: UseWorld, player: Player): void {
 }
 
 /**
- * The door specials a monster may use (opening doors as it chases you,
- * Lesson 45): the plain door, and the stay-open locked doors, which then
+ * The door specials a monster may use (opening doors it walks into as it
+ * chases you: `move`): the plain door, and the stay-open locked doors, which then
  * turn it away for having no key (`evVerticalDoor`).
  */
 const MONSTER_USABLE = new Set([1, 32, 33, 34]);

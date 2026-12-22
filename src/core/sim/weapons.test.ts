@@ -113,6 +113,19 @@ describe('firing the pistol: P_FireWeapon, A_FirePistol, A_GunFlash’s cousins 
     expect([p.refire, p.attackdown]).toEqual([0, false]);
   });
 
+  it('the press is a noise (P_NoiseAlert): both rooms hear the player', () => {
+    const p = ready();
+    expect(world.level.sectors.map((s) => s.soundtarget)).toEqual([null, null]);
+    hold(p, 1);
+    expect(world.level.sectors.map((s) => s.soundtarget)).toEqual([p.mo, p.mo]);
+  });
+
+  it('no ammo, no shot, no noise', () => {
+    const p = ready(wp_pistol, [0, 0, 0, 0]);
+    hold(p, 1);
+    expect(world.level.sectors.map((s) => s.soundtarget)).toEqual([null, null]);
+  });
+
   it('A_WeaponReady puts the body back to standing (S_PLAY) once the gun is ready again', () => {
     const p = ready();
     hold(p, 1);

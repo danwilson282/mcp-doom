@@ -53,6 +53,14 @@ export interface Level extends MapGeometry {
    * `newWorld`, like `crossSpecialLine`; null until then.
    */
   touchSpecialThing: ((special: Mobj, toucher: Mobj) => void) | null;
+  /**
+   * `thing` (a monster whose step was blocked) tries to open `line`, a line
+   * with a special it ran into, from `side`: vanilla's call from `P_Move`
+   * (p_enemy.c) to `P_UseSpecialLine` (p_switch.c). True if that started
+   * something (a door). Filled in by `newWorld`; null until then, so a
+   * bare level's monsters open nothing.
+   */
+  useSpecialLine: ((thing: Mobj, line: Line, side: 0 | 1) => boolean) | null;
 }
 
 /**
@@ -76,5 +84,5 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
   groupLines(geometry, blockmap);
   const blocklinks = new Array<Mobj | null>(blockmap.bmapwidth * blockmap.bmapheight).fill(null);
-  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null };
+  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null, useSpecialLine: null };
 }

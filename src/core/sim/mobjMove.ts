@@ -5,10 +5,10 @@
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { S_PLAY, S_PLAY_RUN1, states } from './info';
 import { SKYFLATNAME } from '../render/sky';
-import { attemptMove, type Moving, slideMove } from './map';
+import { approxDistance, attemptMove, type Moving, slideMove } from './map';
 import { explodeMissile } from './missiles';
 import type { Mobj } from './Mobj';
-import { MF_MISSILE, MF_NOCLIP, MF_NOGRAVITY } from './mobjFlags';
+import { MF_FLOAT, MF_INFLOAT, MF_MISSILE, MF_NOCLIP, MF_NOGRAVITY, MF_SKULLFLY } from './mobjFlags';
 import { removeMobj, setMobjState } from './mobjState';
 import { VIEWHEIGHT } from './player';
 
@@ -20,6 +20,8 @@ export const FRICTION = 0xe800;
 export const STOPSPEED = 0x1000;
 /** How much faster a falling thing falls each tic (p_local.h): 1 map unit per tic, per tic. */
 export const GRAVITY = FRACUNIT;
+/** How far a floating monster rises or sinks a tic (p_local.h): 4 units. */
+export const FLOATSPEED = FRACUNIT * 4;
 
 /**
  * One tic for any mobj: our `P_MobjThinker` (p_mobj.c), what its `think()`
@@ -160,8 +162,13 @@ const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -m
  *
  * A missile that reaches the floor or the ceiling explodes there.
  *
- * Not built yet: floating monsters (MF_FLOAT), lost souls (MF_SKULLFLY),
- * the hard landing's "oof" sound (Lesson 53).
+ * A floating monster (MF_FLOAT) with a target drifts FLOATSPEED a tic
+ * towards the target's height, once it's closer across the map than
+ * three times the height between them, so a cacodemon comes down to meet
+ * you as it closes in.
+ *
+ * Not built yet: lost souls (MF_SKULLFLY, Lesson 46), the hard landing's
+ * "oof" sound (Lesson 53).
  */
 export function zMovement(mo: Mobj): void {
   const { player } = mo;
@@ -172,6 +179,18 @@ export function zMovement(mo: Mobj): void {
   }
 
   mo.z = (mo.z + mo.momz) | 0;
+
+  if (mo.flags & MF_FLOAT && mo.target) {
+    // Float down towards target if too close: (and up), unless it's busy
+    // clearing a step. VANILLA QUIRK: it aims its own feet at the target's
+    // feet plus half its *own* height.
+    if (!(mo.flags & MF_SKULLFLY) && !(mo.flags & MF_INFLOAT)) {
+      const dist = approxDistance((mo.x - mo.target.x) | 0, (mo.y - mo.target.y) | 0);
+      const delta = (mo.target.z + (mo.height >> 1) - mo.z) | 0;
+      if (delta < 0 && dist < -Math.imul(delta, 3)) mo.z = (mo.z - FLOATSPEED) | 0;
+      else if (delta > 0 && dist < Math.imul(delta, 3)) mo.z = (mo.z + FLOATSPEED) | 0;
+    }
+  }
 
   if (mo.z <= mo.floorz) {
     // Hit the floor.
