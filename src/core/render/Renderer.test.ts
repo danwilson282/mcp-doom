@@ -19,6 +19,7 @@ import { sk_medium } from '../game/skill';
 import type { Level } from '../map/Level';
 import { Random } from '../math/random';
 import { MT_PLAYER, mobjinfo } from '../sim/info';
+import { MF_SHADOW } from '../sim/mobjFlags';
 import { setThingPosition, unsetThingPosition } from '../sim/map';
 import { newWorld, spawnMobj } from '../sim/spawn';
 import { initSprites, type SpriteThing } from './sprites';
@@ -671,7 +672,7 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
   );
   const NEAR = 0;
   const FARR = 1;
-  const at = (x: number, y: number, sprite: number, z = 0): SpriteThing => ({ x: x * F, y: y * F, z: z * F, angle: 0, sprite, frame: 0 });
+  const at = (x: number, y: number, sprite: number, z = 0, flags = 0): SpriteThing => ({ x: x * F, y: y * F, z: z * F, angle: 0, sprite, frame: 0, flags });
   /**
    * Spawns each of `things` into `lvl` as a mobj (so into the thing list of
    * the sector it stands in, newest first), with its own sprite and z.
@@ -684,6 +685,7 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
       const mo = spawnMobj(world, t.x, t.y, t.z, info);
       mo.sprite = t.sprite;
       mo.frame = t.frame;
+      mo.flags |= t.flags;
     }
     return lvl;
   };
@@ -773,5 +775,80 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
     setThingPosition(lvl, mo);
     expect(lvl.sectors[1]!.thinglist).toBe(mo);
     expect(draw()).toBe(1);
+  });
+
+  it('an MF_SHADOW thing (an invisible player, a spectre) is drawn as fuzz: the pixels around it, through colormap 6', () => {
+    // Stand-in colormaps: map n paints everything 100 + n. The fuzz reads its
+    // neighbours through map 6, so whatever is behind, it comes out 106.
+    const shaded = new Renderer(undefined, null, Array.from({ length: 34 }, (_, n) => new Uint8Array(256).fill(100 + n)));
+    shaded.sprites = sprites;
+    const fb = new Framebuffer();
+    shaded.renderFrame(twoRooms([at(104, 64, NEAR, 0, MF_SHADOW)]), view, fb);
+    // The same rows 113–152 as the plain thing in the first test, none of its own colour.
+    expect(new Set(Array.from({ length: 40 }, (_, i) => fb.getPixel(160, 113 + i)))).toEqual(new Set([106]));
+    expect([fb.getPixel(160, 112), fb.getPixel(160, 153)]).not.toContain(106); // just above and below: not fuzzed
+  });
+});
+
+describe('fixedcolormap: the whole view through one colormap (R_SetupFrame)', () => {
+  /** Stand-in colormaps: map m turns every pixel into 100 + m, so a pixel says which map drew it. */
+  const SHADES = Array.from({ length: 34 }, (_, m) => new Uint8Array(256).fill(100 + m));
+  const wall = patchLump({ width: 8, height: 128, columns: Array.from({ length: 8 }, () => [{ topdelta: 0, pixels: new Array<number>(128).fill(7) }]) });
+  const LUMPS = [
+    { name: 'PNAMES', data: pnamesLump(['WALLP']) },
+    {
+      name: 'TEXTURE1',
+      data: textureLump([
+        { name: 'AASHITTY', width: 8, height: 128, patches: [{ originx: 0, originy: 0, patch: 0 }] },
+        { name: 'STARTAN3', width: 8, height: 128, patches: [{ originx: 0, originy: 0, patch: 0 }] },
+        { name: 'STEP1', width: 8, height: 128, patches: [{ originx: 0, originy: 0, patch: 0 }] },
+        { name: 'SKY1', width: 8, height: 128, patches: [{ originx: 0, originy: 0, patch: 0 }] },
+      ]),
+    },
+    { name: 'WALLP', data: wall },
+    { name: 'F_START' },
+    { name: 'FLOOR4_8', data: new Uint8Array(FLATSIZE).fill(9) },
+    { name: 'CEIL3_5', data: new Uint8Array(FLATSIZE).fill(9) },
+    { name: 'F_END' },
+  ];
+  /** The two rooms, the east one dark (light 64), and with `sky` open to it. */
+  const wadOf = (sky: boolean) =>
+    Wad.fromBuffer(
+      buildWad([
+        ...mapLumps('MAP01', {
+          ...TWO_ROOM_MAP,
+          sectors: [TWO_ROOM_MAP.sectors[0]!, { ...TWO_ROOM_MAP.sectors[1]!, light: 64, ...(sky ? { ceilingpic: 'F_SKY1' } : {}) }],
+        }),
+        ...LUMPS,
+      ]),
+    );
+  /** The colours of every pixel of the view from the west room facing east, through `fixedcolormap`. */
+  function colours(fixedcolormap?: number, sky = false): Set<number> {
+    const wad = wadOf(sky);
+    const renderer = new Renderer(undefined, loadTextures(wad), SHADES, loadFlats(wad));
+    if (sky) renderer.skytexture = renderer.textures!.numForName('SKY1');
+    const fb = new Framebuffer();
+    const view = setupFrame({ x: toFixed(32), y: toFixed(64), angle: 0 }, toFixed(41));
+    renderer.renderFrame(loadLevel(wad, 'MAP01'), view, fb, fixedcolormap === undefined ? {} : { fixedcolormap });
+    const out = new Set<number>();
+    for (let y = 0; y < renderer.tables.viewheight; y++) for (let x = 0; x < fb.width; x++) out.add(fb.getPixel(x, y));
+    return out;
+  }
+
+  it('lit as usual, the walls and floors use many colormaps (light bands and distance)', () => {
+    expect(colours().size).toBeGreaterThan(5);
+    expect(colours(0)).toEqual(colours());
+  });
+
+  it('fixedcolormap 1 (light amplification): every wall, floor and ceiling pixel through map 1, nothing else', () => {
+    expect([...colours(1)]).toEqual([101]);
+  });
+
+  it('INVERSECOLORMAP (32): every pixel through map 32', () => {
+    expect([...colours(32)]).toEqual([132]);
+  });
+
+  it('VANILLA QUIRK: the sky ignores it, always colormap 0', () => {
+    expect([...colours(32, true)].sort()).toEqual([100, 132]);
   });
 });

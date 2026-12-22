@@ -17,6 +17,7 @@ import type { UseWorld } from './specials/use';
 import { ThinkerList } from './thinkers';
 import {
   calcHeight,
+  INVERSECOLORMAP,
   MAXBOB,
   movePlayer,
   placePlayer,
@@ -501,5 +502,54 @@ describe('playerThink: the power-up counters (P_PlayerThink)', () => {
     p.powers[pw_allmap] = 1;
     think(p, 10);
     expect([p.powers[pw_strength], p.powers[pw_allmap]]).toEqual([11, 1]);
+  });
+});
+
+describe('playerThink: the fixed colormap (P_PlayerThink’s "Handling colormaps")', () => {
+  const think = (p: Player) => {
+    tic(p, emptyTicCmd(), 0);
+    return p;
+  };
+
+  it('a new player sees through the light tables: fixedcolormap 0', () => {
+    expect(still().fixedcolormap).toBe(0);
+  });
+
+  it('light amplification: colormap 1, nearly full bright', () => {
+    const p = still();
+    p.powers[pw_infrared] = 1000;
+    expect(think(p).fixedcolormap).toBe(1);
+  });
+
+  it('invulnerability: the inverse colormap (32), and it wins over light amplification', () => {
+    const p = still();
+    p.powers[pw_invulnerability] = 1000;
+    p.powers[pw_infrared] = 1000;
+    expect(INVERSECOLORMAP).toBe(32);
+    expect(think(p).fixedcolormap).toBe(INVERSECOLORMAP);
+  });
+
+  it('in the last 128 tics it flickers: on while bit 3 of the count is set, so 8 tics off, 8 on', () => {
+    const p = still();
+    p.powers[pw_infrared] = 4 * 32 + 1 + 16; // after this tic's countdown: 144
+    const seen: number[] = [];
+    for (let i = 0; i < 32; i++) seen.push(think(p).fixedcolormap);
+    // Counts 144..129: over 128, on. Then 128 (0b1000_0000): off; 127..120 (0b111_1xxx): on; 119..113: off.
+    expect(seen.slice(0, 16)).toEqual(Array<number>(16).fill(1));
+    expect(seen.slice(16)).toEqual([0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it('when the power runs out the view goes back to normal', () => {
+    const p = still();
+    p.powers[pw_invulnerability] = 2;
+    expect(think(p).fixedcolormap).toBe(0); // 1 left: bit 3 clear, under 128
+    expect(think(p).fixedcolormap).toBe(0);
+    expect(p.powers[pw_invulnerability]).toBe(0);
+  });
+
+  it('is in the stats snapshot', () => {
+    const p = still();
+    p.powers[pw_infrared] = 1000;
+    expect(playerStats(think(p)).fixedcolormap).toBe(1);
   });
 });

@@ -57,3 +57,63 @@ export function drawColumn(fb: Framebuffer, dc: ColumnDraw): void {
     frac = (frac + iscale) | 0;
   } while (count--);
 }
+
+// --- The fuzz effect: R_DrawFuzzColumn (r_draw.c) ---
+
+/** The fuzz pattern's length (r_draw.c). */
+export const FUZZTABLE = 50;
+
+/** One screen row: vanilla's `FUZZOFF`, `SCREENWIDTH`. */
+const FUZZOFF = 320;
+
+/**
+ * Which neighbour each fuzzed pixel copies: the pixel one row below (+) or
+ * above (−). Data ported verbatim from linuxdoom-1.10 r_draw.c
+ * (`fuzzoffset`, id Software, GPL-2.0).
+ */
+export const fuzzoffset: readonly number[] = [
+  FUZZOFF, -FUZZOFF, FUZZOFF, -FUZZOFF, FUZZOFF, FUZZOFF, -FUZZOFF,
+  FUZZOFF, FUZZOFF, -FUZZOFF, FUZZOFF, FUZZOFF, FUZZOFF, -FUZZOFF,
+  FUZZOFF, FUZZOFF, FUZZOFF, -FUZZOFF, -FUZZOFF, -FUZZOFF, -FUZZOFF,
+  FUZZOFF, -FUZZOFF, -FUZZOFF, FUZZOFF, FUZZOFF, FUZZOFF, FUZZOFF, -FUZZOFF,
+  FUZZOFF, -FUZZOFF, FUZZOFF, FUZZOFF, -FUZZOFF, -FUZZOFF, FUZZOFF,
+  FUZZOFF, -FUZZOFF, -FUZZOFF, -FUZZOFF, -FUZZOFF, FUZZOFF, FUZZOFF,
+  FUZZOFF, FUZZOFF, -FUZZOFF, FUZZOFF, FUZZOFF, -FUZZOFF, FUZZOFF,
+];
+
+/** The colormap fuzz darkens its neighbours with: vanilla's `colormaps + 6*256`. */
+export const FUZZCOLORMAP = 6;
+
+/** Where in `fuzzoffset` the next fuzzed pixel is. Vanilla's `fuzzpos` global, never reset. */
+export interface FuzzState {
+  pos: number;
+}
+
+/**
+ * Draws rows `yl..yh` of column `x` as fuzz: no picture, just each pixel
+ * replaced by its neighbour above or below (`fuzzoffset`) through
+ * `dc.colormap` (the caller passes colormap 6, a little darker). Only the
+ * rows matter: the sprite's posts give the shape, not the colours. Our
+ * `R_DrawFuzzColumn` (r_draw.c).
+ *
+ * `fuzz.pos` moves on a step a pixel and carries on into the next column
+ * and the next frame, so the shimmer crawls even when nothing moves.
+ */
+export function drawFuzzColumn(fb: Framebuffer, dc: ColumnDraw, viewheight: number, fuzz: FuzzState): void {
+  // Keep the neighbours inside the view: not the top row, not the bottom one.
+  let { yl, yh } = dc;
+  if (!yl) yl = 1;
+  if (yh === viewheight - 1) yh = viewheight - 2;
+  let count = yh - yl;
+  if (count < 0) return;
+  const { pixels, width } = fb;
+  const { colormap } = dc;
+  let dest = yl * width + dc.x;
+  do {
+    // Rows go top to bottom, so a "−" reads a pixel this column has just
+    // fuzzed: the darkening piles up in places.
+    pixels[dest] = colormap[pixels[dest + fuzzoffset[fuzz.pos]!]!]!;
+    if (++fuzz.pos === FUZZTABLE) fuzz.pos = 0;
+    dest += width;
+  } while (count--);
+}

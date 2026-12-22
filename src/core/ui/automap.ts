@@ -35,6 +35,8 @@ export const WALLCOLORS = REDS;
 export const WALLRANGE = REDRANGE;
 /** Two-sided lines with no height change: only shown when revealing everything. */
 export const TSWALLCOLORS = GRAYS;
+/** Lines not seen yet, with the computer map (`pw_allmap`): a light grey. Vanilla's `GRAYS+3`. */
+export const ALLMAPCOLOR = GRAYS + 3;
 /** Two-sided lines with a floor height change: steps, ledges, lifts. */
 export const FDWALLCOLORS = BROWNS;
 /** Two-sided lines with a ceiling height change (same floor): doors, low ceilings. */
@@ -357,17 +359,18 @@ function drawLineCharacter(
  *
  * `reveal` is vanilla's `cheating` (the IDDT cheat): show every line. Without
  * it, only lines the player has seen (`ML_MAPPED`, set by the renderer from
- * Lesson 19 on) are drawn, as in a normal game. Until there's a player, the
- * shell always reveals. (The computer area map power-up, which draws unseen
- * lines in grey, comes with the power-ups in Lesson 40b.)
+ * Lesson 19 on) are drawn, as in a normal game; the shell reveals unless
+ * you turn it off (R). `allmap` is the computer area map power-up
+ * (`pw_allmap`): with it, lines not seen yet are drawn too, all in grey
+ * (ALLMAPCOLOR), except `ML_DONTDRAW` ones.
  *
  * The order matters: a secret door is a two-sided line with a ceiling
  * change, but the `ML_SECRET` test comes first, so it's drawn as a plain
  * wall and doesn't give itself away.
  */
-export function wallColor(line: Line, reveal: boolean): number | null {
+export function wallColor(line: Line, reveal: boolean, allmap = false): number | null {
   if (!reveal) {
-    if (!(line.flags & ML_MAPPED)) return null;
+    if (!(line.flags & ML_MAPPED)) return allmap && !(line.flags & ML_DONTDRAW) ? ALLMAPCOLOR : null;
     if (line.flags & ML_DONTDRAW) return null;
   }
   const back = line.backsector;
@@ -392,6 +395,7 @@ export function drawAutomap(
   view: AutomapView,
   player: MapPlayer | null = null,
   reveal = true,
+  allmap = false,
 ): void {
   fb.fillRect(0, 0, view.fw, view.fh, BACKGROUND); // AM_clearFB
   if (view.showVisitOrder && player) drawVisitOrder(fb, level, view, player);
@@ -399,14 +403,14 @@ export function drawAutomap(
 
   for (const line of level.lines) {
     // AM_drawWalls
-    const color = wallColor(line, reveal);
+    const color = wallColor(line, reveal, allmap);
     if (color === null) continue;
     const fl = clipMline(view, line.v1, line.v2);
     if (fl) drawFline(fb, fl, color); // AM_drawMline
   }
 
   // AM_drawPlayers, single player. (Vanilla draws a different arrow, with
-  // "IDDT" fletching, while cheating; we always reveal, so we keep the plain one.)
+  // "IDDT" fletching, while cheating; we keep the plain one either way.)
   if (player) drawLineCharacter(fb, view, PLAYER_ARROW, player.angle, WHITE, player.x, player.y);
 
   // AM_drawCrosshair: one pixel, at vanilla's (slightly odd) centre index.

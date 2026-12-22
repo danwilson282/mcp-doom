@@ -178,6 +178,9 @@ export class PlaneMapper {
   /** The WAD's COLORMAP, to light spans with; null draws them full bright. */
   colormaps: Colormaps | null = null;
 
+  /** The colormap every span is drawn through this frame (light amplification, invulnerability), or null to light by distance. Vanilla's `fixedcolormap`. */
+  fixedcolormap: Uint8Array | null = null;
+
   /** Per row: the column its current span started at. Vanilla's `spanstart`, for makeSpans. */
   readonly spanstart: Int32Array;
 
@@ -282,7 +285,8 @@ export class PlaneMapper {
     ds.yfrac = (-view.viewy - FixedMul(finesine[angle]!, length)) | 0;
 
     // Nearer is brighter: 16-unit distance steps of the plane's light row.
-    ds.colormap = this.colormaps ? this.colormaps[spanColormap(this.planezlight, distance)]! : IDENTITY_COLORMAP;
+    if (this.fixedcolormap) ds.colormap = this.fixedcolormap;
+    else ds.colormap = this.colormaps ? this.colormaps[spanColormap(this.planezlight, distance)]! : IDENTITY_COLORMAP;
     ds.y = y;
     ds.x1 = x1;
     ds.x2 = x2;
@@ -421,7 +425,7 @@ export function drawPlanes(
     if (pl.minx > pl.maxx) continue;
     if (pl.picnum === SKYFLATNAME) {
       // VANILLA QUIRK: always colormaps[0], so the sky ignores the light,
-      // the distance, and (later) the invulnerability colormap.
+      // the distance, and the fixed colormap (invulnerability's negative).
       if (sky) drawSky(fb, pl, sky, mapper.tables, view, mapper.colormaps?.[0] ?? IDENTITY_COLORMAP);
       continue;
     }

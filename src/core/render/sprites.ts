@@ -11,6 +11,7 @@ import { ANG45 } from '../math/angle';
 import { FixedDiv, FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
 import type { Sector } from '../map/types';
+import { MF_SHADOW } from '../sim/mobjFlags';
 import type { Wad } from '../wad/Wad';
 import { LIGHTLEVELS, LIGHTSCALESHIFT, LIGHTSEGSHIFT, type LightTables, MAXLIGHTSCALE } from './lighting';
 import { type ColumnDraw, drawColumn, IDENTITY_COLORMAP } from './drawColumn';
@@ -272,6 +273,8 @@ export interface SpriteThing {
   readonly angle: number;
   readonly sprite: number;
   readonly frame: number;
+  /** MF_* flags: only MF_SHADOW matters here (drawn as fuzz). */
+  readonly flags: number;
 }
 
 /**
@@ -298,14 +301,18 @@ export interface VisSprite {
   texturemid: number;
   /** The sprite lump to draw, counted from `firstspritelump`. */
   patch: number;
-  /** The COLORMAP to draw it through: 0 is full bright. Vanilla stores a pointer. */
-  colormap: number;
+  /**
+   * The COLORMAP to draw it through: 0 is full bright. Null for an
+   * MF_SHADOW thing, drawn as fuzz. Vanilla stores a pointer, NULL for fuzz.
+   */
+  colormap: number | null;
 }
 
 /**
  * Where on screen `thing` lands and how big, or null if it doesn't: our
  * `R_ProjectSprite` (r_things.c). `spritelights` is its sector's row of
- * `scalelight` (picked once per sector by `addSprites`).
+ * `scalelight` (picked once per sector by `addSprites`); `fixedcolormap`,
+ * if not 0, is the one colormap the whole view is drawn through.
  */
 export function projectSprite(
   tables: Pick<ViewTables, 'viewwidth' | 'centerxfrac' | 'projection'>,
@@ -313,6 +320,7 @@ export function projectSprite(
   sprites: Sprites,
   thing: SpriteThing,
   spritelights: Uint8Array,
+  fixedcolormap = 0,
 ): VisSprite | null {
   // The thing relative to the eye, turned so the view looks along +z:
   // tz is how far ahead it is, tx how far to the right.
@@ -372,8 +380,11 @@ export function projectSprite(
   // Columns clipped off the left: skip them in the picture too.
   if (vis.x1 > x1) vis.startfrac = (vis.startfrac + Math.imul(vis.xiscale, vis.x1 - x1)) | 0;
 
-  // Light: full bright, or by size as for walls (nearer is brighter).
-  if (!(thing.frame & FF_FULLBRIGHT)) {
+  // Light: fuzz for a shadow, then the fixed colormap (power-ups), then
+  // full bright, or by size as for walls (nearer is brighter).
+  if (thing.flags & MF_SHADOW) vis.colormap = null;
+  else if (fixedcolormap) vis.colormap = fixedcolormap;
+  else if (!(thing.frame & FF_FULLBRIGHT)) {
     let index = xscale >> LIGHTSCALESHIFT;
     if (index >= MAXLIGHTSCALE) index = MAXLIGHTSCALE - 1;
     vis.colormap = spritelights[index]!;
@@ -427,6 +438,8 @@ export interface SpriteFrameContext {
   lights: LightTables;
   /** Light bands added for the muzzle flash, as for walls. */
   extralight: number;
+  /** The colormap the whole view is drawn through (power-ups), or 0 for none. */
+  fixedcolormap?: number;
 }
 
 /**
@@ -447,7 +460,7 @@ export function addSprites(
   else if (lightnum >= LIGHTLEVELS) lightnum = LIGHTLEVELS - 1;
   const spritelights = ctx.lights.scalelight[lightnum]!;
   for (const thing of things) {
-    const vis = projectSprite(ctx.tables, ctx.view, ctx.sprites, thing, spritelights);
+    const vis = projectSprite(ctx.tables, ctx.view, ctx.sprites, thing, spritelights, ctx.fixedcolormap);
     if (vis) vissprites.add(vis);
   }
 }
@@ -479,6 +492,7 @@ export function drawMaskedColumn(
   spryscale: number,
   floorclip: number,
   ceilingclip: number,
+  colfunc: (fb: Framebuffer, dc: ColumnDraw) => void = drawColumn,
 ): void {
   const basetexturemid = dc.texturemid;
   for (const post of posts) {
@@ -497,7 +511,7 @@ export function drawMaskedColumn(
       // reads the lump's pad byte there; `source` includes it.
       dc.source = post.source ?? post.pixels;
       dc.texturemid = (basetexturemid - (post.topdelta << FRACBITS)) | 0;
-      drawColumn(fb, dc);
+      colfunc(fb, dc);
     }
   }
   dc.texturemid = basetexturemid;
@@ -508,7 +522,8 @@ export function drawMaskedColumn(
  * `colormap`. Our `R_DrawVisSprite` (r_things.c). Each column x draws only
  * strictly between `mceilingclip[x]` and `mfloorclip[x]` (vanilla's
  * globals of those names): the rows the walls in front leave open, from
- * `drawSprite`. Without them, the whole view.
+ * `drawSprite`. Without them, the whole view. `colfunc` draws each post:
+ * `drawColumn`, or fuzz for a shadow (vanilla's `colfunc` pointer).
  */
 export function drawVisSprite(
   fb: Framebuffer,
@@ -518,6 +533,7 @@ export function drawVisSprite(
   colormap: Uint8Array,
   mfloorclip?: Int16Array,
   mceilingclip?: Int16Array,
+  colfunc: (fb: Framebuffer, dc: ColumnDraw) => void = drawColumn,
 ): void {
   const patch = sprites.patch(vis.patch);
   const dc: ColumnDraw = {
@@ -540,7 +556,7 @@ export function drawVisSprite(
     const posts = patch.columns[texturecolumn];
     if (!posts) throw new Error(`R_DrawSpriteRange: bad texturecolumn ${texturecolumn}`);
     // Unclipped: vanilla's screenheightarray and negonearray, the view's bottom and top.
-    drawMaskedColumn(fb, dc, posts, sprtopscreen, spryscale, mfloorclip?.[dc.x] ?? tables.viewheight, mceilingclip?.[dc.x] ?? -1);
+    drawMaskedColumn(fb, dc, posts, sprtopscreen, spryscale, mfloorclip?.[dc.x] ?? tables.viewheight, mceilingclip?.[dc.x] ?? -1, colfunc);
   }
 }
 

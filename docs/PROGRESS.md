@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 40d
+**Current lesson:** 41
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -59,7 +59,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 40a | Touching things: solid things & health pickups | done | lesson/40a-solid-things-health-pickups | 2026-12-22 | skipped |
 | 40b | Ammo, weapons & power-ups | done | lesson/40b-ammo-weapons-power-ups | 2026-12-22 | skipped |
 | 40c | Keys & locked doors | done | lesson/40c-keys-locked-doors | 2026-12-22 | skipped |
-| 40d | Power-ups you can see | todo | | | |
+| 40d | Power-ups you can see | done | lesson/40d-power-ups-you-can-see | 2026-12-22 | skipped |
 | 41 | Path traversal & intercepts | todo | | | |
 | 42 | Player weapons I: psprites & hitscan | todo | | | |
 | 43 | Player weapons II: projectiles, splash & melee | todo | | | |
@@ -183,3 +183,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 40d added (power-ups you can see): invisibility's fuzz, `fixedcolormap` for light amplification and invulnerability, and the computer map on the automap were in no lesson; found while building 40b.
 - 2026-12-22 · Lesson 40c: keys & locked doors. `sim/items.ts`: `it_*` cards (cards then skulls), `NUMCARDS`. `Player` gains `cards` and `message` (sim writes it; HUD shows/clears it in Lesson 49); `playerStats` copies both. `interaction.ts`: `giveCard` (sets bonuscount = 6, then the pickup adds 6: VANILLA QUIRK, a new key flashes 12); key rows of `touchSpecialThing` stay on the floor in any net game; `NOT_BUILT` gone. `doors.ts`: `Lock`s in `DOOR_LOCKS` (26/32 blue, 27/34 yellow, 28/33 red) checked first in `evVerticalDoor` (so no key = can't turn a moving door round); `evDoLockedDoor` (`SWITCH_LOCKS`: 99/133 blue, 134/135 red, 136/137 yellow) wraps `evDoDoor`; messages `You need a … key to open this door` / `…to activate this object`. `use.ts`: 133/135/137 S1, 99/134/136 SR, all blazeOpen. Monsters may try 32–34, lock refuses. Not built: deathmatch's all-cards at spawn (no deathmatch spawning yet), oof sound (53). Overlay: `keys` line, `message` line. Real WAD: MAP04 blue door lines 417/418 (x = −32..−16), used from (−70, 640) east; blue keycard (−524, 948) reached from (−440, 948) west in 13 tics; door opens 92 in 46 tics. New e2e `keys.spec.ts`, screenshots `40c-blue-door-shut.png`/`-open.png` from (−200, 640).
 - 2026-12-22 · Lesson 40c: quiz skipped; take it later with /quiz 40c.
+- 2026-12-22 · Lesson 40d: power-ups you can see. `player.fixedcolormap` (`INVERSECOLORMAP` 32), set in `playerThink`; `FrameOptions.fixedcolormap` through walls, planes, masked segs and sprites (the sky keeps colormap 0); `drawFuzzColumn` + `fuzzoffset` for `MF_SHADOW` sprites, with `fuzzpos` on the `MaskedPass` (never reset, as in vanilla); `SpriteThing` gains `flags` (render's first import from sim: the leaf `mobjFlags.ts`). Nothing had set `ML_MAPPED`: `storeWallRange` now does, as `R_StoreWallRange` does. The automap's reveal (IDDT) stays on by default; R on the automap or `?reveal=0` turns it off; `pw_allmap` draws unseen lines in `GRAYS+3`. The debug hook gains `givePower` (our IDBEHOLD) and `setAutomapReveal`; `items.ts` gains `isPowerType`.
+- 2026-12-22 · Lesson 40d: quiz skipped; take it later with `/quiz 40d`.

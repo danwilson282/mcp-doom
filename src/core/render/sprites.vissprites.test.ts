@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { MF_SHADOW } from '../sim/mobjFlags';
 import { patchLump } from '../../../test/helpers/patchBuilder';
 import { buildWad } from '../../../test/helpers/wadBuilder';
 import { ANG45, ANG180 } from '../math/angle';
@@ -57,6 +58,7 @@ const thing = (x: number, y: number, more: Partial<SpriteThing> = {}): SpriteThi
   angle: 0,
   sprite: 0,
   frame: 0,
+  flags: 0,
   ...more,
 });
 const project = (t: SpriteThing, view = east) => projectSprite(tables, view, sprites, t, steps);
@@ -141,6 +143,16 @@ describe('projectSprite: a thing to screen columns and a scale (R_ProjectSprite)
     expect(project(thing(128, 0, { frame: FF_FULLBRIGHT }))!.colormap).toBe(0);
     const rows = initLightTables().scalelight;
     expect(projectSprite(tables, east, sprites, thing(128, 0), rows[0]!)!.colormap).toBe(rows[0]![20]);
+  });
+
+  it('a fixed colormap (light amplification, invulnerability) wins over the light row and full bright', () => {
+    expect(projectSprite(tables, east, sprites, thing(128, 0), steps, 1)!.colormap).toBe(1);
+    expect(projectSprite(tables, east, sprites, thing(128, 0, { frame: FF_FULLBRIGHT }), steps, 32)!.colormap).toBe(32);
+  });
+
+  it('MF_SHADOW wins over everything: colormap null, drawn as fuzz', () => {
+    expect(project(thing(128, 0, { flags: MF_SHADOW }))!.colormap).toBeNull();
+    expect(projectSprite(tables, east, sprites, thing(128, 0, { flags: MF_SHADOW, frame: FF_FULLBRIGHT }), steps, 32)!.colormap).toBeNull();
   });
 });
 

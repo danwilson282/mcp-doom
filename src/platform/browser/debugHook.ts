@@ -103,6 +103,10 @@ export interface McpDoomDebugHook {
   sprite(): SpriteShown | null;
   /** Show frame `frame` of sprite n in the browser (both wrapping, like ← → and ↑ ↓), and redraw. */
   setSprite(n: number, frame: number): void;
+  /** Turn the automap's reveal-everything (vanilla's IDDT cheat) on or off, and redraw (like R on the automap). */
+  setAutomapReveal(on: boolean): void;
+  /** Give player 1 power-up `power` (`pw_*`), as picking it up would, and redraw: our IDBEHOLD cheat. Ignored for an unknown number or with no level. */
+  givePower(power: number): void;
 }
 
 /** What `Game.loadLevel` spawned (Lesson 35a). */

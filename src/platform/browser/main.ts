@@ -23,7 +23,7 @@ import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { countMapThings, type MapThingCounts, placePlayer, type Player, playerState, playerStats, sprnames, thingLinks } from '../../core/sim';
+import { countMapThings, givePower, isPowerType, type MapThingCounts, placePlayer, type Player, playerState, playerStats, pw_allmap, sprnames, thingLinks } from '../../core/sim';
 import { initPicAnimation } from '../../core/sim/specials/animations';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
@@ -109,6 +109,15 @@ let frameStats: FrameStats | null = null;
 // --- The 3D view's visplane debugging (Lesson 26): L fills each floor and ceiling in its own colour ---
 let planesOn = params.get('planes') === '1';
 
+// --- The automap's reveal (vanilla's IDDT `cheating`): on unless R turns it off (Lesson 40d) ---
+let revealMap = params.get('reveal') !== '0';
+
+/** Show every line (on), or only those seen and, with the computer map, the rest in grey (off), and redraw. */
+function setAutomapReveal(on: boolean): void {
+  revealMap = on;
+  render();
+}
+
 // --- The 3D view's map-things overlay (Lesson 35a): N shows the counts per skill, K changes skill ---
 let mobjOverlay = params.get('mobjs') === '1';
 
@@ -184,7 +193,10 @@ function viewFrom(player: Player): ViewSetup {
 
 /** Draws the current view into the framebuffer (core's job), then shows it. */
 function render(): void {
-  if (view === 'automap' && level && automap) drawAutomap(fb, level, automap, game.player?.mo ?? null);
+  if (view === 'automap' && level && automap) {
+    const allmap = (game.player?.powers[pw_allmap] ?? 0) !== 0;
+    drawAutomap(fb, level, automap, game.player?.mo ?? null, revealMap, allmap);
+  }
   else if (view === 'projection' && level && game.player) {
     const room = game.player.mo.subsector.sector;
     drawProjection(fb, viewTables, viewFrom(game.player), level, room);
@@ -192,7 +204,11 @@ function render(): void {
   else if (view === 'projection') fb.clear(0); // no map loaded
   else if (view === '3d' && level && game.player) {
     fb.clear(STATUS_BAR_COLOR); // the renderer draws only the view window above it
-    const options = { ...(walkLimit === null ? {} : { maxSubsectors: walkLimit }), visplanes: planesOn };
+    const options = {
+      ...(walkLimit === null ? {} : { maxSubsectors: walkLimit }),
+      visplanes: planesOn,
+      fixedcolormap: game.player.fixedcolormap, // R_SetupFrame: light amplification, invulnerability
+    };
     frameStats = renderer.renderFrame(level, viewFrom(game.player), fb, options);
     // One overlay at a time in the status-bar rows: occlusion wins, then visplanes.
     if (clipOverlay) {
@@ -549,13 +565,15 @@ function togglePause(): void {
 /**
  * The automap's key handling, as in vanilla's AM_Responder. Zoom (= -) and,
  * with follow off, pan (arrows) are held keys, applied once per tic by
- * automapTicker. 0 (whole map), F (follow), and our debug views B
+ * automapTicker. 0 (whole map), F (follow), R (reveal: vanilla's IDDT cheat), and our debug views B
  * (sector/subsector highlight) and O (BSP visit order) act at once. Returns true if the automap took the key, so the
  * game doesn't see it.
  */
 function automapKeyDown(code: string): boolean {
   if (view !== 'automap' || !automap) return false;
-  if (code === 'Digit0') {
+  if (code === 'KeyR') {
+    setAutomapReveal(!revealMap);
+  } else if (code === 'Digit0') {
     zoomOutFull(automap);
     render();
   } else if (code === 'KeyF') {
@@ -680,4 +698,10 @@ installDebugHook({
     return { index: spriteNum, name: def.name, frame: spriteFrame, numframes: def.frames.length, count: sprites.defs.length };
   },
   setSprite,
+  setAutomapReveal,
+  givePower: (power) => {
+    if (!game.player || !isPowerType(power)) return;
+    givePower(game.player, power);
+    render();
+  },
 });

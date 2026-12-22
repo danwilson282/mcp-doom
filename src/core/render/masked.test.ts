@@ -44,7 +44,7 @@ function withOffsets(lump: Uint8Array<ArrayBuffer>, left: number, top: number): 
 
 /** The POST thing 128 ahead, feet at `z`: columns 140–179, scale 1.25, rows 73–135 when z = 0. */
 function postAhead(z = 0): VisSprite {
-  return projectSprite(tables, view, sprites, { x: 128 * F, y: 0, z: z * F, angle: 0, sprite: 0, frame: 0 }, new Uint8Array(48))!;
+  return projectSprite(tables, view, sprites, { x: 128 * F, y: 0, z: z * F, angle: 0, sprite: 0, frame: 0, flags: 0 }, new Uint8Array(48))!;
 }
 
 /** A seg running south along x = `x` (map units), as a drawseg's curline. Its front faces west, towards the viewer. */
@@ -348,6 +348,17 @@ describe('renderMaskedSegRange: a see-through middle texture (R_RenderMaskedSegR
     expect(fb.getPixel(x, 50)).toBe(100 + expected);
   });
 
+  it('with a fixed colormap (light amplification, invulnerability) every column uses it instead', () => {
+    const colormaps: Colormaps = Array.from({ length: 34 }, (_, n) => new Uint8Array(256).fill(100 + n));
+    const { fb, frame, drawsegs } = barsFrame([barsAhead(128)], undefined, colormaps);
+    frame.fixedcolormap = colormaps[32]!;
+    const ds = drawsegs.list[0]!;
+    new MaskedPass(320).renderMaskedSegRange(frame, ds, ds.x1, ds.x2);
+    const drawn = new Set<number>();
+    for (let x = ds.x1; x <= ds.x2; x++) for (let y = 0; y < 168; y++) if (fb.getPixel(x, y) !== BG) drawn.add(fb.getPixel(x, y));
+    expect([...drawn]).toEqual([132]);
+  });
+
   it('with no textures (a WAD without TEXTURE1) draws nothing', () => {
     const { fb, frame, drawsegs } = barsFrame([barsAhead(128)]);
     new MaskedPass(320).renderMaskedSegRange({ ...frame, textures: null }, drawsegs.list[0]!, 0, 319);
@@ -404,7 +415,7 @@ describe('drawMasked: the masked pass, after the walls and planes (R_DrawMasked)
     const { fb, frame } = barsFrame([]);
     // The far one 256 ahead and 40 to the right (scale 0.625): columns
     // about 165–185, half behind the near one (140–179). Colormap 1 paints it 7.
-    const far = projectSprite(tables, view, sprites, { x: 256 * F, y: -40 * F, z: 0, angle: 0, sprite: 0, frame: 0 }, new Uint8Array(48))!;
+    const far = projectSprite(tables, view, sprites, { x: 256 * F, y: -40 * F, z: 0, angle: 0, sprite: 0, frame: 0, flags: 0 }, new Uint8Array(48))!;
     far.colormap = 1;
     frame.colormaps = Array.from({ length: 34 }, (_, n) => (n === 1 ? new Uint8Array(256).fill(7) : Uint8Array.from({ length: 256 }, (_, i) => i)));
     // Listed near first: the pass sorts them.
