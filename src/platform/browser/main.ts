@@ -23,7 +23,7 @@ import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { countMapThings, givePower, isPowerType, type MapThingCounts, placePlayer, type Player, playerSpritesView, playerState, playerStats, pw_allmap, S_NULL, sprnames, states, thingLinks } from '../../core/sim';
+import { countMapThings, givePower, giveWeapon, isPowerType, isWeaponType, type MapThingCounts, placePlayer, type Player, playerSpritesView, playerState, playerStats, pw_allmap, S_NULL, sprnames, states, thingLinks } from '../../core/sim';
 import { initPicAnimation } from '../../core/sim/specials/animations';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
@@ -726,6 +726,11 @@ installDebugHook({
   givePower: (power) => {
     if (!game.player || !isPowerType(power)) return;
     givePower(game.player, power);
+    render();
+  },
+  giveWeapon: (weapon) => {
+    if (!game.player || !game.world || !isWeaponType(weapon)) return;
+    giveWeapon(game.world, game.player, weapon, false);
     render();
   },
   psprites: () =>

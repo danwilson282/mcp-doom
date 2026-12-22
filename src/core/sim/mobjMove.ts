@@ -4,10 +4,12 @@
 // `mo.player`.
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { S_PLAY, S_PLAY_RUN1, states } from './info';
-import { type Moving, slideMove, tryMove } from './map';
+import { SKYFLATNAME } from '../render/sky';
+import { attemptMove, type Moving, slideMove } from './map';
+import { explodeMissile } from './missiles';
 import type { Mobj } from './Mobj';
-import { MF_NOGRAVITY } from './mobjFlags';
-import { setMobjState } from './mobjState';
+import { MF_MISSILE, MF_NOCLIP, MF_NOGRAVITY } from './mobjFlags';
+import { removeMobj, setMobjState } from './mobjState';
 import { VIEWHEIGHT } from './player';
 
 /** Momentum cap on each axis (p_local.h): 30 map units per tic. */
@@ -23,15 +25,21 @@ export const GRAVITY = FRACUNIT;
  * One tic for any mobj: our `P_MobjThinker` (p_mobj.c), what its `think()`
  * runs. Moves it sideways if it has momentum, then up or down if it's off
  * its floor or has vertical momentum, then counts down its state's tics,
- * moving to the next state when they run out (which may remove it).
+ * moving to the next state when they run out (which may remove it). A
+ * move that removed the thing (a missile into the sky) ends its tic there.
  *
- * Not built yet: lost souls' charge (MF_SKULLFLY), stopping when a move
- * removed the thing (a missile exploding, Lesson 43), and nightmare
+ * Not built yet: lost souls' charge (MF_SKULLFLY) and nightmare
  * respawning of things in a state that lasts forever (Lesson 48).
  */
 export function mobjThinker(mo: Mobj): void {
-  if (mo.momx || mo.momy) xyMovement(mo.level, mo);
-  if (mo.z !== mo.floorz || mo.momz) zMovement(mo);
+  if (mo.momx || mo.momy) {
+    xyMovement(mo.level, mo);
+    if (mo.removed) return; // mobj was removed
+  }
+  if (mo.z !== mo.floorz || mo.momz) {
+    zMovement(mo);
+    if (mo.removed) return;
+  }
 
   // Cycle through states: -1 means this one lasts forever.
   if (mo.tics !== -1) {
@@ -46,11 +54,12 @@ export function mobjThinker(mo: Mobj): void {
  *
  * Each step goes through `tryMove`, which refiles the thing in its new
  * sector's and block's lists. When a step is blocked, a player slides along
- * the wall (`slideMove`); anything else stops dead.
+ * the wall (`slideMove`); a missile explodes (`explodeMissile`), unless
+ * it hit the wall under a sky, where it vanishes (the sky hack); anything
+ * else stops dead. Missiles never feel friction.
  *
- * Not built yet: missiles exploding on walls (Lesson 43), lost souls
- * (MF_SKULLFLY), corpses sliding off ledges (MF_CORPSE) and the
- * no-momentum cheat.
+ * Not built yet: lost souls (MF_SKULLFLY), corpses sliding off ledges
+ * (MF_CORPSE) and the no-momentum cheat.
  *
  * When friction stops a player, their body goes from running back to
  * standing (`S_PLAY`).
@@ -82,13 +91,27 @@ export function xyMovement(level: Moving, mo: Mobj): void {
       xmove = ymove = 0;
     }
 
-    if (!tryMove(level, mo, ptryx, ptryy)) {
+    const move = attemptMove(level, mo, ptryx, ptryy);
+    if (!move.moved) {
       if (mo.player) {
         // VANILLA QUIRK: the slide works from the full momentum, even when
         // it was only the second half that was blocked. And the loop then
         // carries on with any half still to go, in the old direction, from
         // wherever the slide left the player.
         slideMove(level, mo);
+      } else if (mo.flags & MF_MISSILE) {
+        // Explode a missile.
+        const { ceilingline } = move;
+        if (ceilingline?.backsector?.ceilingpic === SKYFLATNAME) {
+          // Hack to prevent missiles exploding against the sky. Does not
+          // handle sky floors. VANILLA QUIRK: only the line's back sector
+          // is asked, so a low sky on its front side still gets a burst.
+          removeMobj(mo);
+          return;
+        }
+        // VANILLA QUIRK: the loop still tries any half to go, now as a
+        // plain thing: an explosion can drift on past what it hit.
+        explodeMissile(mo);
       } else {
         // Not a player: stop. (The loop still tries any half to go, from here.)
         mo.momx = mo.momy = 0;
@@ -96,6 +119,8 @@ export function xyMovement(level: Moving, mo: Mobj): void {
     }
   } while (xmove || ymove);
 
+  // No friction for missiles ever (vanilla: or charging lost souls).
+  if (mo.flags & MF_MISSILE) return;
   // Friction, on the ground only: in the air you keep your speed.
   if (mo.z > mo.floorz) return;
   const cmd = mo.player?.cmd;
@@ -133,8 +158,9 @@ const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -m
  *    and one more each tic after, unless MF_NOGRAVITY.
  * 4. Head through the ceiling: put it back under, and stop rising.
  *
- * Not built yet: floating monsters (MF_FLOAT), lost souls
- * (MF_SKULLFLY) and missiles exploding on floors and ceilings (Lessons 36 on);
+ * A missile that reaches the floor or the ceiling explodes there.
+ *
+ * Not built yet: floating monsters (MF_FLOAT), lost souls (MF_SKULLFLY),
  * the hard landing's "oof" sound (Lesson 53).
  */
 export function zMovement(mo: Mobj): void {
@@ -155,6 +181,10 @@ export function zMovement(mo: Mobj): void {
       mo.momz = 0;
     }
     mo.z = mo.floorz;
+    if (mo.flags & MF_MISSILE && !(mo.flags & MF_NOCLIP)) {
+      explodeMissile(mo);
+      return;
+    }
   } else if (!(mo.flags & MF_NOGRAVITY)) {
     // Things that hang or float (lamps from the ceiling, bullet puffs) keep their own momz.
     if (mo.momz === 0) mo.momz = -GRAVITY * 2;
@@ -165,5 +195,6 @@ export function zMovement(mo: Mobj): void {
     // Hit the ceiling.
     if (mo.momz > 0) mo.momz = 0;
     mo.z = (mo.ceilingz - mo.height) | 0;
+    if (mo.flags & MF_MISSILE && !(mo.flags & MF_NOCLIP)) explodeMissile(mo);
   }
 }

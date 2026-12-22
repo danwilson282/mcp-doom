@@ -17,11 +17,11 @@ import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { blockLinesIterator, blockThingsIterator } from './blockIter';
-import { mobjinfo, mobjType, stateNum } from './info';
+import { MT_PLAYER, mobjinfo, mobjType, stateNum } from './info';
 import { damageMobj } from './interaction';
 import { type Intercept, pathTraverse, PT_ADDLINES } from './pathTraverse';
 import type { Mobj } from './Mobj';
-import { MF_DROPOFF, MF_DROPPED, MF_NOBLOCKMAP, MF_NOSECTOR, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
+import { MF_DROPOFF, MF_DROPPED, MF_MISSILE, MF_NOBLOCKMAP, MF_NOSECTOR, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
 import { removeMobj, setMobjState } from './mobjState';
 import { spawnMobj, type World } from './spawn';
 
@@ -263,6 +263,12 @@ export interface PositionCheck {
    * on. Ours just grows.
    */
   spechit: Line[];
+  /**
+   * The two-sided line whose opening last lowered `ceilingz` (vanilla's
+   * `ceilingline`), or null. A missile blocked under a sky asks it whether
+   * to vanish (the sky hack, `xyMovement`).
+   */
+  ceilingline: Line | null;
 }
 
 /** What a position check reads: the lines and the things filed in the blocks. */
@@ -299,6 +305,7 @@ function checkPositionHeights(level: Checking, thing: Mobj, x: number, y: number
     ceilingz: sector.ceilingheight,
     dropoffz: sector.floorheight,
     spechit: [],
+    ceilingline: null,
   };
 
   level.validcount++;
@@ -325,7 +332,7 @@ function checkPositionHeights(level: Checking, thing: Mobj, x: number, y: number
   yl = ((tmbbox[BOXBOTTOM] - bmaporgy) | 0) >> MAPBLOCKSHIFT;
   yh = ((tmbbox[BOXTOP] - bmaporgy) | 0) >> MAPBLOCKSHIFT;
 
-  const checkLine = (line: Line): boolean => checkLineAgainstBox(line, tmbbox, found);
+  const checkLine = (line: Line): boolean => checkLineAgainstBox(line, thing, tmbbox, found);
   for (let bx = xl; bx <= xh; bx++) {
     for (let by = yl; by <= yh; by++) {
       if (!blockLinesIterator(level, bx, by, checkLine)) return [false, found];
@@ -351,8 +358,11 @@ function checkPositionHeights(level: Checking, thing: Mobj, x: number, y: number
  * touch happens during the check, so it counts even if the move then fails
  * on a step or a low ceiling: bumping an item is enough.
  *
- * Not built yet: a charging lost soul slamming into what it hits (Lesson
- * 46) and missiles exploding on things (Lesson 43).
+ * A missile (`MF_MISSILE`) is blocked by, and so explodes on, any solid or
+ * shootable thing whose height it overlaps (`missileHits`), hurting the
+ * shootable ones.
+ *
+ * Not built yet: a charging lost soul slamming into what it hits (Lesson 46).
  */
 function checkThing(level: Pick<Level, 'touchSpecialThing'>, thing: Mobj, x: number, y: number, other: Mobj): boolean {
   if (!(other.flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE))) return true;
@@ -365,6 +375,9 @@ function checkThing(level: Pick<Level, 'touchSpecialThing'>, thing: Mobj, x: num
   // Don't clip against self.
   if (other === thing) return true;
 
+  // Missiles can hit other things.
+  if (thing.flags & MF_MISSILE) return missileHits(thing, other);
+
   // Check for special pickup.
   if (other.flags & MF_SPECIAL) {
     const solid = other.flags & MF_SOLID;
@@ -376,13 +389,65 @@ function checkThing(level: Pick<Level, 'touchSpecialThing'>, thing: Mobj, x: num
   return !(other.flags & MF_SOLID);
 }
 
+/** Hell knights and barons of hell: different types, but one species to their missiles. */
+const MT_KNIGHT = mobjType('MT_KNIGHT');
+const MT_BRUISER = mobjType('MT_BRUISER');
+
 /**
- * One line against the box: false if it blocks, true if it doesn't (after
- * narrowing `found` to the line's opening if the box straddles it). Our
- * `PIT_CheckLine` (p_map.c), for a player: vanilla also lets missiles
- * through `ML_BLOCKING` lines and stops monsters at `ML_BLOCKMONSTERS`.
+ * `missile`'s box overlaps `other` (solid, special or shootable) on the
+ * map: does it carry on (true) or is it stopped (false)? The `MF_MISSILE`
+ * block of `PIT_CheckThing` (p_map.c), in order:
+ *
+ * - over the top of `other`, or under its feet: carry on;
+ * - `other` is the shooter (`target`): carry on, or a rocket would burst
+ *   on the launcher's own body;
+ * - `other` is the shooter's own kind (a hell knight and a baron count as
+ *   one): stopped, but no harm done, so imps don't kill each other with
+ *   stray fireballs. Players are the exception: their rockets hurt each
+ *   other;
+ * - `other` can't be hurt: stopped by solid scenery, through anything else;
+ * - otherwise: `(P_Random % 8 + 1) × damage` of the missile's type to
+ *   `other`, from the missile, blamed on its shooter; stopped.
+ *
+ * Damage happens during the check, so any move that touches a monster
+ * hurts it, even the half step out of the barrel (`checkMissileSpawn`).
  */
-function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): boolean {
+function missileHits(missile: Mobj, other: Mobj): boolean {
+  // See if it went over / under.
+  if (missile.z > other.z + other.height) return true; // overhead
+  if (missile.z + missile.height < other.z) return true; // underneath
+
+  const { target } = missile;
+  if (
+    target &&
+    (target.type === other.type ||
+      (target.type === MT_KNIGHT && other.type === MT_BRUISER) ||
+      (target.type === MT_BRUISER && other.type === MT_KNIGHT))
+  ) {
+    // Don't hit same species as originator.
+    if (other === target) return true;
+    // Explode, but do no damage. Let players missile other players.
+    if (other.type !== MT_PLAYER) return false;
+  }
+
+  if (!(other.flags & MF_SHOOTABLE)) return !(other.flags & MF_SOLID); // didn't do any damage
+
+  // Damage / explode.
+  const damage = ((missile.world.rng.pRandom() % 8) + 1) * missile.info.damage;
+  damageMobj(missile.world, other, damage, missile, target);
+  return false; // don't traverse any more
+}
+
+/**
+ * One line against `thing`'s box: false if it blocks, true if it doesn't
+ * (after narrowing `found` to the line's opening if the box straddles
+ * it). Our `PIT_CheckLine` (p_map.c). An `ML_BLOCKING` line (a railing, a
+ * window) stops walkers but not missiles: you can shoot through what you
+ * can't climb through.
+ *
+ * Not built yet: `ML_BLOCKMONSTERS`, which stops monsters only (Lesson 45).
+ */
+function checkLineAgainstBox(line: Line, thing: Mobj, tmbbox: BBox, found: PositionCheck): boolean {
   // Cheap reject first: the boxes don't overlap. Touching edges don't count.
   if (
     tmbbox[BOXRIGHT] <= line.bbox[BOXLEFT] ||
@@ -398,11 +463,14 @@ function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): bo
   // The line crosses the box. A one-sided line is a solid wall.
   const opening = lineOpening(line);
   if (!opening) return false;
-  // A two-sided line can still be marked impassable (railings, windows).
-  if (line.flags & ML_BLOCKING) return false;
+  // A two-sided line can still be marked impassable (railings, windows), to all but missiles.
+  if (!(thing.flags & MF_MISSILE) && line.flags & ML_BLOCKING) return false;
 
   // Open: the thing straddles it, so it's boxed in by both sides' heights.
-  if (opening.opentop < found.ceilingz) found.ceilingz = opening.opentop;
+  if (opening.opentop < found.ceilingz) {
+    found.ceilingz = opening.opentop;
+    found.ceilingline = line;
+  }
   if (opening.openbottom > found.floorz) found.floorz = opening.openbottom;
   if (opening.lowfloor < found.dropoffz) found.dropoffz = opening.lowfloor;
 
@@ -437,13 +505,26 @@ function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): bo
  * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on).
  */
 export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boolean {
-  const tm = checkPosition(level, thing, x, y);
-  if (!tm) return false;
+  return attemptMove(level, thing, x, y).moved;
+}
 
-  if (tm.ceilingz - tm.floorz < thing.height) return false; // doesn't fit
-  if (tm.ceilingz - thing.z < thing.height) return false; // must lower itself to fit
-  if (tm.floorz - thing.z > MAXSTEP) return false; // too big a step up
-  if (!(thing.flags & MF_DROPOFF) && tm.floorz - tm.dropoffz > MAXSTEP) return false; // don't stand over a dropoff
+/** What `attemptMove` found: whether the thing moved, and the line that last lowered its ceiling (moved or not). */
+export interface MoveAttempt {
+  moved: boolean;
+  /** `PositionCheck.ceilingline`: what vanilla leaves in its `ceilingline` global for `P_XYMovement`. */
+  ceilingline: Line | null;
+}
+
+/** `tryMove`, also handing back the `ceilingline` the check found, which a blocked missile needs. */
+export function attemptMove(level: Moving, thing: Mobj, x: number, y: number): MoveAttempt {
+  const [ok, tm] = checkPositionHeights(level, thing, x, y);
+  const blocked = { moved: false, ceilingline: tm.ceilingline };
+  if (!ok) return blocked;
+
+  if (tm.ceilingz - tm.floorz < thing.height) return blocked; // doesn't fit
+  if (tm.ceilingz - thing.z < thing.height) return blocked; // must lower itself to fit
+  if (tm.floorz - thing.z > MAXSTEP) return blocked; // too big a step up
+  if (!(thing.flags & MF_DROPOFF) && tm.floorz - tm.dropoffz > MAXSTEP) return blocked; // don't stand over a dropoff
 
   // The move is OK: refile the thing under its new spot.
   unsetThingPosition(level, thing);
@@ -465,7 +546,7 @@ export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boole
     // `ld.special` again, as vanilla does: it may have changed since it was listed.
     if (side !== oldside && ld.special) level.crossSpecialLine?.(ld, oldside, thing);
   }
-  return true;
+  return { moved: true, ceilingline: tm.ceilingline };
 }
 
 /** What a teleport's landing needs: somewhere to stomp, dice for the damage, and the map number (monsters stomp only on MAP30). */

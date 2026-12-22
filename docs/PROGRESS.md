@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 43
+**Current lesson:** 43b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -63,7 +63,9 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 41 | Path traversal & intercepts | done | lesson/41-path-traversal-intercepts | 2026-12-22 | skipped |
 | 42a | Weapon sprites: raise, lower, switch & fire | done | lesson/42a-weapon-sprites | 2026-12-22 | skipped |
 | 42b | Hitscan: aim, bullets, puffs & blood | done | lesson/42b-hitscan | 2026-12-22 | skipped |
-| 43 | Player weapons II: projectiles, splash & melee | todo | | | |
+| 43a | Missiles: rockets & plasma that fly and explode | done | lesson/43a-missiles | 2026-12-22 | skipped |
+| 43b | Splash damage & barrels | todo | | | |
+| 43c | The chainsaw & gun-activated lines | todo | | | |
 | 44 | Line of sight | todo | | | |
 | 45 | Monster AI I: look, wake & chase | todo | | | |
 | 46 | Monster AI II: attacks, pain, death & infighting | todo | | | |
@@ -193,3 +195,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 42a: quiz skipped; take it later with `/quiz 42a`.
 - 2026-12-22 · Lesson 42b: hitscan. `sim/attack.ts`: `MISSILERANGE` 2048, `MELEERANGE` 64; `aimLineAttack` (= `P_AimLineAttack`/`PTR_AimTraverse`, returns `{slope, linetarget}`; window ±100/160 narrowed at two-sided lines); `lineAttack` (= `P_LineAttack`/`PTR_ShootTraverse`: wall puff 4 short, no puff above a sky ceiling or between two skies; thing between its slopes → blood (puff if MF_NOBLOOD) 10 short, `damageMobj(…, t1, t1)` if damage); `spawnPuff` (S_PUFF3 at MELEERANGE), `spawnBlood` (S_BLOOD2 9–12, S_BLOOD3 < 9); `jitter`/`spread` roll left first (VANILLA QUIRK). `weapons.ts`: `bulletSlope` (straight, +1<<26, −1<<26), `gunShot` (5×(r%3+1), <<18 unless accurate), bullets in pistol/chaingun (`!refire`), shotgun (7), SSG (own loop: <<19, slope <<5, 9 rolls a pellet), `A_Punch` real. `WeaponWorld` = leveltime + level, rng, thinkers. `damageMobj(world, target, damage, inflictor?, source?)`: kickback (`damage×8192×100/mass`, none from a player's chainsaw), fall-forwards roll, `reactiontime = 0`. `zMovement` honours MF_NOGRAVITY (hanging things had been falling since 36). Not built: `P_ShootSpecialLine` (moved to Lesson 43), target/threshold (46), kill tally (52), telefrag kickback. New e2e `hitscan.spec.ts` (MAP01 start facing south, `?weapon=0`; barrel room (780, 60) aimed at the barrel (872, 40)); screenshots `42b-puff.png`, `42b-barrel.png`; `42a-pistol-flash.png` regenerated (its shot now puffs the wall).
 - 2026-12-22 · Lesson 42b: quiz skipped; take it later with `/quiz 42b`.
+- 2026-12-22 · Lesson 43 split into 43a (missiles: rockets & plasma that fly and explode), 43b (splash damage & barrels) and 43c (the chainsaw & gun-activated lines): flying projectiles, area damage and melee/shot-triggered lines are three ideas. Lesson count 68.
+- 2026-12-22 · Lesson 43a: missiles. `sim/missiles.ts`: `explodeMissile` (= `P_ExplodeMissile`: stop, deathstate, tics − P_Random & 3 (min 1), clear MF_MISSILE), `checkMissileSpawn` (tics roll, half step written into x/y/z before the move is tried: VANILLA QUIRK), `spawnPlayerMissile` (autoaim 1024 straight/±1<<26, flies along the found angle, none → straight & slope 0; z + 32, `target` = shooter). `Mobj.target`, `Mobj.world` (`MobjWorld` = level/rng/thinkers, set by `spawnMobj`). `mobjMove.ts`: missile branch of `xyMovement` (sky hack via `ceilingline.backsector` only: quirk; explode; the second half still runs: quirk), no friction for missiles, `zMovement` bursts on floor/ceiling (not MF_NOCLIP), `mobjThinker` stops when removed. `map.ts`: `missileHits` (over/under, skip shooter, species incl. knight/baron, players hurt players, non-shootable blocks if solid, `(P_Random % 8 + 1) × damage` via `damageMobj(…, missile, target)`), `ML_BLOCKING` lets missiles through (`checkLineAgainstBox` takes the mover), `PositionCheck.ceilingline`, `attemptMove` (tryMove + ceilingline). `weapons.ts`: `A_FireMissile`, `A_FirePlasma` (flash + P_Random & 1 before the spawn), `A_FireBFG` (40 cells), `A_BFGsound` sound-only; only `A_Saw` stubbed. `items.ts` `isWeaponType`; hook `giveWeapon(wp)` (core `giveWeapon`, as a pickup). Trig note: finesine[0] = 25, finecosine[0] = 65535 (rocket east: momx 1310700, momy 500). `P_SpawnMissile` (monsters) waits for 46. New e2e `missiles.spec.ts` (MAP01 start facing north, weapon given before tic 0, ready and fired on tic 45: rocket out on 53, bursts on 63 at 210; plasma bursts by 52); screenshots `43a-rocket-flying.png`, `43a-rocket-explodes.png`.
+- 2026-12-22 · Lesson 43a: quiz skipped; take it later with `/quiz 43a`.

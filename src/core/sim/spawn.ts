@@ -146,6 +146,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
 export function spawnMobj(world: Pick<World, 'level' | 'rng' | 'thinkers'>, x: number, y: number, z: number, info: MobjInfo): Mobj {
   const mobj = new Mobj(info);
   mobj.level = world.level;
+  mobj.world = world;
   mobj.x = x;
   mobj.y = y;
   // VANILLA QUIRK: every spawn, even a lamp's or a bullet puff's, rolls

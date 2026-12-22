@@ -12,8 +12,9 @@ import { pointToAngle2 } from '../math/pointToAngle';
 import { Random } from '../math/random';
 import { Wad } from '../wad/Wad';
 import { mobjinfo, mobjType, S_NULL, S_PLAY, S_PLAY_ATK1, S_PLAY_ATK2, stateNum, states } from './info';
-import type { Mobj } from './Mobj';
+import { Mobj } from './Mobj';
 import {
+  am_cell,
   am_clip,
   am_misl,
   am_shell,
@@ -34,7 +35,7 @@ import type { Player } from './player';
 import { movePsprites, ps_flash, ps_weapon, setupPsprites } from './pspr';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
 import { Thinker } from './thinkers';
-import { A_FireCGun, A_FirePistol, A_FireShotgun, A_FireShotgun2, A_Punch, BFGCELLS, bulletSlope, checkAmmo, gunShot } from './weapons';
+import { A_BFGsound, A_FireBFG, A_FireCGun, A_FireMissile, A_FirePistol, A_FirePlasma, A_FireShotgun, A_FireShotgun2, A_Punch, BFGCELLS, bulletSlope, checkAmmo, gunShot, STUBBED_WEAPON_ACTIONS } from './weapons';
 
 /** The world of the latest `ready` player: the two-room map, a fresh RNG, leveltime 0. */
 let world: World;
@@ -370,5 +371,63 @@ describe('A_Punch: the fist', () => {
     p.mo.angle = ANG180; // the west wall, 40 units away
     A_Punch(world, p);
     expect(all('MT_PUFF').map((t) => t.state)).toEqual([stateNum('S_PUFF3')]);
+  });
+});
+
+describe('the projectile weapons: A_FireMissile, A_FirePlasma, A_FireBFG', () => {
+  /** Every live missile of type `type` in the world. */
+  const missiles = (type: string): Mobj[] =>
+    [...world.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === type && !t.removed);
+
+  it('A_FireMissile: a rocket spent, and a rocket in the world, fired by the player', () => {
+    const p = ready(wp_missile, [0, 0, 0, 10]);
+    A_FireMissile(world, p);
+    expect(p.ammo[am_misl]).toBe(9);
+    const [rocket, ...others] = missiles('MT_ROCKET');
+    expect(others).toEqual([]);
+    expect(rocket!.target).toBe(p.mo);
+    expect(rocket!.z).toBe((p.mo.z + toFixed(32)) | 0);
+  });
+
+  it('holding fire with the launcher: the flash comes first (A_GunFlash), the rocket 8 tics later', () => {
+    const p = ready(wp_missile, [0, 0, 0, 10]);
+    const windup = hold(p, 8);
+    expect(windup[0]).toBe('S_MISSILE1 S_MISSILEFLASH1 1');
+    expect(missiles('MT_ROCKET')).toHaveLength(0);
+    expect(hold(p, 1)[0]!.startsWith('S_MISSILE2 ')).toBe(true);
+    expect(missiles('MT_ROCKET')).toHaveLength(1);
+  });
+
+  it('A_FirePlasma: a cell spent, one of the two flash frames by P_Random & 1, then the ball', () => {
+    for (const start of [0, 1, 2, 3]) {
+      const p = ready(wp_plasma, [0, 0, 20, 0]);
+      for (let i = 0; i < start; i++) world.rng.pRandom();
+      const twin = new Random();
+      twin.state = world.rng.state;
+      const flash = stateNum('S_PLASMAFLASH1') + (twin.pRandom() & 1);
+      A_FirePlasma(world, p);
+      expect(p.ammo[am_cell]).toBe(19);
+      expect(p.psprites[ps_flash]!.state).toBe(flash);
+      expect(missiles('MT_PLASMA')).toHaveLength(1);
+    }
+  });
+
+  it('A_FireBFG: BFGCELLS spent, and the big green ball', () => {
+    const p = ready(wp_bfg, [0, 0, 100, 0]);
+    A_FireBFG(world, p);
+    expect(p.ammo[am_cell]).toBe(100 - BFGCELLS);
+    expect(missiles('MT_BFG')).toHaveLength(1);
+  });
+
+  it('A_BFGsound is only a sound (Lesson 53): no ammo, no missile, no roll', () => {
+    const p = ready(wp_bfg, [0, 0, 100, 0]);
+    const before = world.rng.state;
+    A_BFGsound();
+    expect(p.ammo[am_cell]).toBe(100);
+    expect(world.rng.state).toEqual(before);
+  });
+
+  it('only the chainsaw is still a stub (Lesson 43c)', () => {
+    expect(STUBBED_WEAPON_ACTIONS).toEqual(['A_Saw']);
   });
 });
