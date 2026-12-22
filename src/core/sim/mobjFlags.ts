@@ -15,6 +15,12 @@ export const MF_NOSECTOR = 0x8;
 export const MF_NOBLOCKMAP = 0x10;
 /** A deaf monster: it waits until it sees you, ignoring noise. Set from the map thing's MTF_AMBUSH. */
 export const MF_AMBUSH = 0x20;
+/**
+ * Just attacked: a monster that attacked last tic doesn't attack again at
+ * once (`A_Chase`, Lesson 45). The chainsaw sets it on the player too, where
+ * nothing reads it.
+ */
+export const MF_JUSTATTACKED = 0x40;
 /** Just hurt: a monster hit this tic fights back at once (Lesson 46). Set by `damageMobj` when it flinches. */
 export const MF_JUSTHIT = 0x80;
 /** Spawns hanging from the ceiling instead of standing on the floor. */

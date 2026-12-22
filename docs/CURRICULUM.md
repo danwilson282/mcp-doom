@@ -654,10 +654,10 @@ Every lesson below uses these fields:
 
 ### Lesson 43c: The chainsaw & gun-activated lines
 - **Goal:** The chainsaw pulls you onto what it cuts, and shooting a switch line works it.
-- **Concepts:** `A_Saw` (melee at `MELEERANGE + 1`, turning towards the target by at most a step, `MF_JUSTATTACKED`); `P_ShootSpecialLine` (gun-activated lines 24, 46, 47, which `lineAttack` passes by since 42b; only 46 for monsters).
+- **Concepts:** `A_Saw` (melee at `MELEERANGE + 1`; the pull: snapped to just short of a target well off to one side, nudged a step past one nearly ahead, so the view wobbles; `MF_JUSTATTACKED`); `P_ShootSpecialLine` (gun-activated lines 24, 46, 47, worked by every special line the trace reaches, from either side; only 46 for monsters).
 - **You'll build:** `A_Saw`, `shootSpecialLine` and its call from `lineAttack`.
 - **Tests:** The saw's damage and turn with a fixed RNG; no kickback from the saw; shooting each gun line; monsters only open 46.
-- **Observable outcome:** 📸 Shooting a gun switch on a Freedoom map opens its door; screenshot of it opening.
+- **Observable outcome:** 📸 One pistol shot at freedoom2 MAP08's gun-activated door (line 707) opens it; screenshots of it shut and opening.
 - **Done when:** All player weapons work, and gun-activated lines respond to shots.
 - **Original refs:** `p_pspr.c` (`A_Saw`), `p_spec.c` (`P_ShootSpecialLine`).
 - **Size:** S

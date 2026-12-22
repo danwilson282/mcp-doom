@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { DOOR_LINE, DOOR_SECTOR, doorMap } from '../../../test/helpers/doorMap';
 import { mapLumps, type MapSpec } from '../../../test/helpers/mapBuilder';
 import { thingAt } from '../../../test/helpers/thingAt';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
@@ -16,7 +17,9 @@ import { mobjinfo, mobjType, stateNum, states } from './info';
 import { explodeMissile } from './missiles';
 import { Mobj } from './Mobj';
 import { MF_SHOOTABLE } from './mobjFlags';
-import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
+import { newWorld, ONFLOORZ, spawnMapThings, spawnMobj, type World } from './spawn';
+import { VerticalDoor } from './specials/doors';
+import { FloorMove } from './specials/floors';
 import { Thinker } from './thinkers';
 
 /** The two-room map (west floor 0, east floor 24, ceilings 128) in a fresh world. */
@@ -224,6 +227,51 @@ describe('lineAttack against things (PTR_ShootTraverse)', () => {
     lineAttack(world, shooter, 0, MISSILERANGE, 0, 0);
     expect(all(world, 'MT_BLOOD')).toHaveLength(1);
     expect([zombie.health, zombie.momx]).toEqual([20, 0]);
+  });
+});
+
+describe('lineAttack works gun lines (PTR_ShootTraverse → P_ShootSpecialLine)', () => {
+  /** The door map (player 1 at (96, 64) facing east, the shut door's faces at x 128 and 144), lines overridden. */
+  function doorWorld(lines: Parameters<typeof doorMap>[0] = {}): World {
+    const world = newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap(lines)))), 'MAP01'), sk_medium, new Random());
+    spawnMapThings(world);
+    return world;
+  }
+  const doorSector = (world: World) => world.level.sectors[DOOR_SECTOR.door]!;
+  const movers = (world: World) => [...world.thinkers].filter((t) => t instanceof VerticalDoor || t instanceof FloorMove);
+
+  it('a shot into a GR wall switch opens the tagged door', () => {
+    const world = doorWorld({ [DOOR_LINE.westWall]: { special: 46, tag: 5 } });
+    lineAttack(world, world.players[0]!.mo, ANG180, MISSILERANGE, 0, 0); // west, at the wall
+    expect(movers(world)).toEqual([expect.objectContaining({ sector: doorSector(world), type: 'open' })]);
+    expect(all(world, 'MT_PUFF')).toHaveLength(1); // and it still puffs the wall
+  });
+
+  it('every special line the shot passes through is worked, from either side, and the shot goes on', () => {
+    // The doorway open; its west face a G1 floor (crossed from the front),
+    // its east face a GR door (crossed from the back).
+    const world = doorWorld({ [DOOR_LINE.westFace]: { special: 24, tag: 5 }, [DOOR_LINE.eastFace]: { special: 46, tag: 5 } });
+    doorSector(world).ceilingheight = toFixed(108);
+    lineAttack(world, world.players[0]!.mo, 0, MISSILERANGE, 0, 0);
+    // The floor claims the sector first, so the door finds it busy.
+    expect(movers(world)).toEqual([expect.objectContaining({ sector: doorSector(world), type: 'raiseFloor' })]);
+    expect(world.level.lines[DOOR_LINE.westFace]!.special).toBe(0);
+    expect(all(world, 'MT_PUFF')[0]!.x >> 16).toBe(272 - 4 - 1); // the far wall
+  });
+
+  it('a line beyond where the shot stops isn’t reached: the shut door’s east face', () => {
+    const world = doorWorld({ [DOOR_LINE.eastFace]: { special: 46, tag: 5 } });
+    lineAttack(world, world.players[0]!.mo, 0, MISSILERANGE, 0, 0); // stopped by the west face (special 1: not a gun line)
+    expect(movers(world)).toEqual([]);
+  });
+
+  it('a monster’s shot opens a 46 door but not a 24 floor', () => {
+    for (const [special, moved] of [[46, 1], [24, 0]] as const) {
+      const world = doorWorld({ [DOOR_LINE.westWall]: { special, tag: 5 } });
+      const zombie = monster(world, 64, 32);
+      lineAttack(world, zombie, ANG180, MISSILERANGE, 0, 0);
+      expect(movers(world)).toHaveLength(moved);
+    }
   });
 });
 
