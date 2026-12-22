@@ -15,7 +15,7 @@ export const FLATSIZE = FLATWIDTH * FLATWIDTH;
 /**
  * The flats of a WAD, numbered from 0 in directory order. A flat's lump is
  * `firstflat + number`, as in vanilla, so the numbers are what animated
- * flats (Lesson 39) will cycle through.
+ * flats (Lesson 39a, `flattranslation`) cycle through.
  */
 export class Flats {
   /** Each flat's name, by number. */

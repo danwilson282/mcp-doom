@@ -17,6 +17,7 @@ import { columnColormap, type LightTables, wallLights } from './lighting';
 import type { Colormaps } from './palette';
 import { drawMaskedColumn, drawVisSprite, sortVisSprites, type Sprites, type VisSprite } from './sprites';
 import type { Textures } from './textures';
+import { type PicTranslation, translateTexture } from './translation';
 import type { ViewSetup, ViewTables } from './view';
 
 /** Everything the masked pass reads about this frame. */
@@ -33,6 +34,8 @@ export interface MaskedFrame {
   lights: LightTables;
   /** Light bands added for the muzzle flash, as for walls. */
   extralight: number;
+  /** Which texture each draws as now (animated walls); none draws each as itself. */
+  translation?: PicTranslation | null;
 }
 
 /**
@@ -142,8 +145,10 @@ export class MaskedPass {
     const front = seg.frontsector;
     const back = seg.backsector!;
     // Vanilla resolves the name at load time; an unknown one quits there.
-    const texnum = textures.checkNumForName(seg.sidedef.midtexture);
-    if (texnum <= 0) return;
+    const sidemid = textures.checkNumForName(seg.sidedef.midtexture);
+    if (sidemid <= 0) return;
+    // The texture it draws as now (animated walls), and that one's height.
+    const texnum = translateTexture(frame.translation ?? null, sidemid);
 
     // Lit like a wall: the sector's band, fake contrast, the muzzle flash.
     const walllights = wallLights(frame.lights, front.lightlevel, seg, frame.extralight);

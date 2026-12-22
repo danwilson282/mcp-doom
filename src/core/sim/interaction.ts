@@ -15,7 +15,7 @@ import { ONFLOORZ, spawnMobj, type World } from './spawn';
 export type DamageWorld = Pick<World, 'level' | 'rng' | 'thinkers'>;
 
 /**
- * `target` takes `damage` with nobody to blame (a crusher, Lesson 39's
+ * `target` takes `damage` with nobody to blame (a crusher, Lesson 39c's
  * slime). Our `P_DamageMobj(target, NULL, NULL, damage)` (p_inter.c), the
  * parts that don't need an attacker or a player:
  *

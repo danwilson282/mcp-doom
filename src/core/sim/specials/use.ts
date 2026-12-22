@@ -97,7 +97,7 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * A switch that worked flips its texture (`changeSwitchTexture`); one that
  * started nothing (its sectors were all busy) stays as it is, special and all.
  *
- * Every other special does nothing yet: lights (Lesson 39),
+ * Every other special does nothing yet: lights (Lesson 39b),
  * key-locked switches (Lesson 40), exits (Lesson 48).
  */
 export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: LineSide): boolean {

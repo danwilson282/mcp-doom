@@ -24,6 +24,7 @@ import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
 import { countMapThings, type MapThingCounts, placePlayer, type Player, playerState, sprnames, thingLinks } from '../../core/sim';
+import { initPicAnimation } from '../../core/sim/specials/animations';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
   type AutomapControls,
@@ -393,6 +394,23 @@ function loadFloorFlats(parsed: Wad): string {
   }
 }
 
+/**
+ * The WAD's animated walls and floors (our P_InitPicAnims): the game
+ * rewrites the translation tables each tic, and the renderer draws through
+ * the same tables. Needs the textures and flats loaded first.
+ */
+function loadPicAnims(): string {
+  try {
+    game.pics = initPicAnimation(textures, renderer.flats);
+    renderer.translation = game.pics.translation;
+    return '';
+  } catch (err) {
+    game.pics = null; // nothing animates
+    renderer.translation = null;
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 /** Hands the bytes to core. A bad file is reported, never thrown. */
 function loadWad(name: string, buffer: ArrayBuffer): void {
   try {
@@ -400,7 +418,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadSprites(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed);
     level = null;
     automap = null;
     mapName = null;

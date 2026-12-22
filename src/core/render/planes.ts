@@ -24,6 +24,7 @@ import { type LightTables, planeLights, spanColormap } from './lighting';
 import type { Colormaps } from './palette';
 import { SKYFLATNAME, skyColumn, SKYTEXTUREMID } from './sky';
 import type { Textures } from './textures';
+import { type PicTranslation, translateFlat } from './translation';
 import type { ViewSetup, ViewTables } from './view';
 
 /**
@@ -402,7 +403,8 @@ export function drawSky(
  *
  * With no sky (or no flats) those planes are left as they are. A flat that
  * isn't in the WAD draws nothing; vanilla quits at load time
- * ("R_FlatNumForName: %s not found").
+ * ("R_FlatNumForName: %s not found"). Each plane draws the flat
+ * `translation` (animated floors) says its own is now.
  */
 export function drawPlanes(
   fb: Framebuffer,
@@ -412,6 +414,7 @@ export function drawPlanes(
   view: ViewSetup,
   extralight = 0,
   sky: Sky | null = null,
+  translation: PicTranslation | null = null,
 ): void {
   const draw: MapSpan = (y, x1, x2) => drawSpan(fb, mapper.mapPlane(y, x1, x2));
   for (const pl of visplanes.planes()) {
@@ -423,8 +426,10 @@ export function drawPlanes(
       continue;
     }
     if (!flats) continue;
-    const num = flats.checkNumForName(pl.picnum);
-    if (num < 0) continue;
+    const picnum = flats.checkNumForName(pl.picnum);
+    if (picnum < 0) continue;
+    // The flat it draws as now: `flattranslation[pl->picnum]`.
+    const num = translateFlat(translation, picnum);
     // Floors below the eye and ceilings above it are the same sum: only how
     // far the plane is from the eye matters.
     const planeheight = Math.abs((pl.height - view.viewz) | 0) | 0;
