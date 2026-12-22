@@ -1,9 +1,9 @@
 // What a sector does to a player standing in it: the damaging floors and
 // the secrets. Our P_PlayerInSpecialSector (p_spec.c).
 //
-// Not built yet: the radiation suit (`pw_ironfeet`, Lesson 40b) that keeps
-// the slime off, god mode (Lesson 47), and special 11's exit (Lesson 48).
+// Not built yet: god mode (Lesson 47), and special 11's exit (Lesson 48).
 import { damageMobj, type DamageWorld } from '../interaction';
+import { pw_ironfeet } from '../items';
 import type { Player } from '../player';
 import type { World } from '../spawn';
 
@@ -24,7 +24,8 @@ export type SectorSpecialWorld = DamageWorld & Pick<World, 'leveltime'>;
  * | 9 | a secret: one more in `secretcount`, and the special is cleared |
  *
  * The damage lands only on the tics when `leveltime & 0x1f` is 0, one in
- * 32: 5 to 20 health a little under once a second. The lights (1, 2, 3, 8,
+ * 32: 5 to 20 health a little under once a second. The radiation suit
+ * (`pw_ironfeet`) keeps it off, all of 7 and 5 and nearly all of 16 and 4. The lights (1, 2, 3, 8,
  * 12, 13, 17) and timed doors (10, 14) cleared their specials at level
  * start, so they never get here.
  *
@@ -41,19 +42,22 @@ export function playerInSpecialSector(world: SectorSpecialWorld, player: Player)
 
   // Has hit ground.
   const bite = !(world.leveltime & 0x1f);
+  // The radiation suit keeps the slime off (but not special 11's).
+  const suit = player.powers[pw_ironfeet] !== 0;
   switch (sector.special) {
     case 5: // HELLSLIME DAMAGE
-      if (bite) damageMobj(world, player.mo, 10);
+      if (!suit && bite) damageMobj(world, player.mo, 10);
       break;
     case 7: // NUKAGE DAMAGE
-      if (bite) damageMobj(world, player.mo, 5);
+      if (!suit && bite) damageMobj(world, player.mo, 5);
       break;
     case 16: // SUPER HELLSLIME DAMAGE
     case 4: // STROBE HURT
-      // VANILLA QUIRK: here even the suit leaks: vanilla rolls `P_Random() < 5`
-      // (2%) to hurt a player wearing one, every tic, so with the suit (Lesson
-      // 40b) this floor rolls the dice on every tic you stand on it.
-      if (bite) damageMobj(world, player.mo, 20);
+      // VANILLA QUIRK: here even the suit leaks, 2% of the time. The dice
+      // (`P_Random() < 5`) are rolled before the clock is checked, so a
+      // player in a suit rolls P_Random on *every* tic they stand here, not
+      // only the bite tics: a demo that skipped those rolls would drift.
+      if ((!suit || world.rng.pRandom() < 5) && bite) damageMobj(world, player.mo, 20);
       break;
     case 9: // SECRET SECTOR
       player.secretcount++;

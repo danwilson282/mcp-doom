@@ -1,18 +1,39 @@
 // Things touching, getting hurt and dying. Our slice of p_inter.c:
-// picking up health and armour (P_TouchSpecialThing, P_GiveBody,
-// P_GiveArmor), and what a crusher or slime needs of P_DamageMobj and
+// picking up health, armour, ammo, weapons and power-ups
+// (P_TouchSpecialThing, P_GiveBody, P_GiveArmor, P_GiveAmmo, P_GiveWeapon,
+// P_GivePower), and what a crusher or slime needs of P_DamageMobj and
 // P_KillMobj, a hit with no attacker.
 //
-// Not built yet: ammo, weapons and power-ups (Lesson 40b), keys (Lesson
-// 40c); the attacker and what it hit with (the push away from a blast, a
+// Not built yet: keys (Lesson 40c); the attacker and what it hit with (the push away from a blast, a
 // monster turning on whoever hurt it: Lesson 46), the player's armour
 // soaking up damage, god mode, half damage on the easiest skill and dying
 // (Lesson 47), the kill tally (Lesson 52).
+import { sk_baby, sk_nightmare } from '../game/skill';
 import { FRACUNIT } from '../math/fixed';
 import { mobjinfo, mobjType, S_NULL, sprnames } from './info';
+import {
+  am_cell,
+  am_clip,
+  am_misl,
+  am_noammo,
+  am_shell,
+  type AmmoType,
+  clipammo,
+  INFRATICS,
+  INVISTICS,
+  INVULNTICS,
+  IRONTICS,
+  NUMAMMO,
+  type PowerType,
+  pw_allmap,
+  pw_infrared,
+  pw_invisibility,
+  pw_invulnerability,
+  pw_ironfeet,
+  pw_strength, weaponinfo, type WeaponType, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun } from './items';
 import type { Mobj } from './Mobj';
 import { removeMobj, setMobjState } from './mobjState';
-import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHOOTABLE, MF_SKULLFLY } from './mobjFlags';
+import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY } from './mobjFlags';
 import { MAXHEALTH, type Player } from './player';
 import { ONFLOORZ, spawnMobj, type World } from './spawn';
 
@@ -48,20 +69,168 @@ export function giveArmor(player: Player, armortype: number): boolean {
   return true;
 }
 
-/** The pickups lessons 40b and 40c will handle, by sprite: until then, touching them does nothing. */
-const NOT_BUILT = new Set([
-  // Keys (Lesson 40c).
-  ...['BKEY', 'YKEY', 'RKEY', 'BSKU', 'YSKU', 'RSKU'],
-  // Power-ups, ammo and weapons (Lesson 40b).
-  ...['PINV', 'PSTR', 'PINS', 'SUIT', 'PMAP', 'PVIS'],
-  ...['CLIP', 'AMMO', 'ROCK', 'BROK', 'CELL', 'CELP', 'SHEL', 'SBOX', 'BPAK'],
-  ...['BFUG', 'MGUN', 'CSAW', 'LAUN', 'PLAS', 'SHOT', 'SGN2'],
-]);
+/** What picking things up needs from the world: the skill (double ammo) and, for weapons, the kind of game. */
+export type PickupWorld = Pick<World, 'skill' | 'netgame' | 'deathmatch'>;
+
+/**
+ * Gives `player` `num` clips of ammo `ammo` (`clipammo` each), or half a
+ * clip if `num` is 0 (an item a monster dropped). Doubled on the easiest
+ * and the hardest skill; never past the player's `maxammo`. False, and no
+ * change, if they're already full (or it's `am_noammo`). Our `P_GiveAmmo`
+ * (p_inter.c).
+ *
+ * If they had none of it before, a better gun that fires it may be lined
+ * up (`pendingweapon`), but only from the fist (or the pistol, for shells
+ * and cells): someone who still had ammo was on their gun on purpose.
+ */
+export function giveAmmo(world: Pick<World, 'skill'>, player: Player, ammo: AmmoType | typeof am_noammo, num: number): boolean {
+  if (ammo === am_noammo) return false;
+  if (player.ammo[ammo] === player.maxammo[ammo]) return false;
+
+  if (num) num *= clipammo[ammo]!;
+  else num = clipammo[ammo]! >> 1;
+  // Give double ammo in trainer mode; you'll need it in nightmare.
+  if (world.skill === sk_baby || world.skill === sk_nightmare) num <<= 1;
+
+  const oldammo = player.ammo[ammo]!;
+  player.ammo[ammo] = Math.min(oldammo + num, player.maxammo[ammo]!);
+
+  // If non-zero ammo, don't change up weapons: the player was lower on purpose.
+  if (oldammo) return true;
+
+  // We were down to zero, so select a new weapon.
+  const { readyweapon, weaponowned } = player;
+  switch (ammo) {
+    case am_clip:
+      if (readyweapon === wp_fist) player.pendingweapon = weaponowned[wp_chaingun] ? wp_chaingun : wp_pistol;
+      break;
+    case am_shell:
+      if ((readyweapon === wp_fist || readyweapon === wp_pistol) && weaponowned[wp_shotgun]) player.pendingweapon = wp_shotgun;
+      break;
+    case am_cell:
+      if ((readyweapon === wp_fist || readyweapon === wp_pistol) && weaponowned[wp_plasma]) player.pendingweapon = wp_plasma;
+      break;
+    case am_misl:
+      if (readyweapon === wp_fist && weaponowned[wp_missile]) player.pendingweapon = wp_missile;
+      break;
+  }
+  return true;
+}
+
+/**
+ * Gives `player` weapon `weapon` and some of its ammo: two clips, or one if
+ * `dropped` (a monster's gun), switching to it (`pendingweapon`) if it's
+ * new. True if it gave the weapon or any ammo; false leaves the item on the
+ * floor. Our `P_GiveWeapon` (p_inter.c).
+ *
+ * In a co-op net game a placed (not dropped) weapon stays on the floor
+ * forever, for everyone: the first touch gives the weapon, two clips (five
+ * in deathmatch, `deathmatch` 1), the switch and the flash, and still
+ * returns false so the item isn't removed; later touches give nothing.
+ */
+export function giveWeapon(world: PickupWorld, player: Player, weapon: WeaponType, dropped: boolean): boolean {
+  const { ammo } = weaponinfo[weapon]!;
+  if (world.netgame && !dropped) {
+    // Leave placed weapons forever on net games. (Vanilla also skips this
+    // for `deathmatch == 2`, altdeath, where weapons are picked up as usual;
+    // our `deathmatch` is only on or off.)
+    if (player.weaponowned[weapon]) return false;
+    player.bonuscount += BONUSADD;
+    player.weaponowned[weapon] = true;
+    giveAmmo(world, player, ammo, world.deathmatch ? 5 : 2);
+    player.pendingweapon = weapon;
+    return false;
+  }
+
+  // Give one clip with a dropped weapon, two clips with a found weapon.
+  const gaveammo = ammo !== am_noammo && giveAmmo(world, player, ammo, dropped ? 1 : 2);
+  let gaveweapon = false;
+  if (!player.weaponowned[weapon]) {
+    gaveweapon = true;
+    player.weaponowned[weapon] = true;
+    player.pendingweapon = weapon;
+  }
+  return gaveweapon || gaveammo;
+}
+
+/**
+ * Turns on power-up `power` for `player`. Our `P_GivePower` (p_inter.c).
+ *
+ * - The timers (invulnerability, invisibility, the radiation suit, light
+ *   amplification) start from the top, even if already running:
+ *   `INVULNTICS` and the rest. Invisibility also makes the body MF_SHADOW.
+ * - Berserk heals as a medikit would, up to 100 (`giveBody`), and starts
+ *   its counter at 1: it counts up from there, to fade its red tint.
+ * - The computer map turns on, and is refused if already on.
+ */
+export function givePower(player: Player, power: PowerType): boolean {
+  switch (power) {
+    case pw_invulnerability:
+      player.powers[power] = INVULNTICS;
+      return true;
+    case pw_invisibility:
+      player.powers[power] = INVISTICS;
+      player.mo.flags |= MF_SHADOW;
+      return true;
+    case pw_infrared:
+      player.powers[power] = INFRATICS;
+      return true;
+    case pw_ironfeet:
+      player.powers[power] = IRONTICS;
+      return true;
+    case pw_strength:
+      giveBody(player, 100);
+      player.powers[power] = 1;
+      return true;
+  }
+  if (player.powers[power]) return false; // already got it
+  player.powers[power] = 1;
+  return true;
+}
+
+/** The keys, by sprite: Lesson 40c's. Until then, touching them does nothing. */
+const NOT_BUILT = new Set(['BKEY', 'YKEY', 'RKEY', 'BSKU', 'YSKU', 'RSKU']);
+
+/** The power-up items, by sprite. */
+const POWER_ITEMS: Readonly<Record<string, PowerType>> = {
+  PINV: pw_invulnerability,
+  PSTR: pw_strength,
+  PINS: pw_invisibility,
+  SUIT: pw_ironfeet,
+  PMAP: pw_allmap,
+  PVIS: pw_infrared,
+};
+
+/** The weapon items, by sprite. */
+const WEAPON_ITEMS: Readonly<Record<string, WeaponType>> = {
+  BFUG: wp_bfg,
+  MGUN: wp_chaingun,
+  CSAW: wp_chainsaw,
+  LAUN: wp_missile,
+  PLAS: wp_plasma,
+  SHOT: wp_shotgun,
+  SGN2: wp_supershotgun,
+};
+
+/** The weapons a monster can drop: only these look at MF_DROPPED (the chaingunner's, the sergeant's; the super shotgun too, in vanilla's code). */
+const DROPPABLE = new Set(['MGUN', 'SHOT', 'SGN2']);
+
+/** The ammo items: the kind of ammo, and how many clips' worth. */
+const AMMO_ITEMS: Readonly<Record<string, readonly [AmmoType, number]>> = {
+  CLIP: [am_clip, 1], // a clip (half if dropped)
+  AMMO: [am_clip, 5], // a box of bullets
+  SHEL: [am_shell, 1], // 4 shells
+  SBOX: [am_shell, 5], // a box of shells
+  ROCK: [am_misl, 1], // a rocket
+  BROK: [am_misl, 5], // a box of rockets
+  CELL: [am_cell, 1], // an energy cell
+  CELP: [am_cell, 5], // a cell pack
+};
 
 /**
  * `toucher`, a player's body, has bumped into `special`, an item
  * (`checkThing` calls this through the level's hook). Our
- * `P_TouchSpecialThing` (p_inter.c), the health and armour rows.
+ * `P_TouchSpecialThing` (p_inter.c), all but the keys.
  *
  * Nothing happens if the item is out of reach (higher than the toucher's
  * head, or more than 8 units below its feet) or the toucher is dead. What
@@ -77,16 +246,21 @@ const NOT_BUILT = new Set([
  * | MEGA | megasphere | health 200, and blue armour |
  * | STIM | stimpack | `giveBody(10)` |
  * | MEDI | medikit | `giveBody(25)` |
+ * | PINV, PSTR, PINS, SUIT, PMAP, PVIS | invulnerability, berserk (and the fist), invisibility, the radiation suit, the computer map, light amplification | `givePower` |
+ * | CLIP, AMMO | a clip (half if dropped), a box of bullets | `giveAmmo(am_clip, 1 or 5)` |
+ * | SHEL, SBOX, ROCK, BROK, CELL, CELP | shells, rockets, cells: one or a box | `giveAmmo(…, 1 or 5)` |
+ * | BPAK | backpack | the first doubles `maxammo`; a clip of each ammo |
+ * | SHOT, SGN2, MGUN, LAUN, PLAS, BFUG, CSAW | the weapons | `giveWeapon` |
  *
- * An item that gives nothing (armour or healing you don't need) stays on
- * the floor. One that's taken counts towards the item tally if it has
+ * An item that gives nothing (armour, healing, ammo or a power-up you
+ * don't need) stays on the floor; so does a weapon in a co-op game. One that's taken counts towards the item tally if it has
  * MF_COUNTITEM, leaves the world, and adds BONUSADD to the gold flash.
  *
  * Not built yet: the pickup messages (Lesson 49), the pickup sounds (Lesson
  * 53), and vanilla leaves a megasphere alone outside Doom II (`gamemode !=
  * commercial`), which we don't track.
  */
-export function touchSpecialThing(special: Mobj, toucher: Mobj): void {
+export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mobj): void {
   const delta = (special.z - toucher.z) | 0;
   if (delta > toucher.height || delta < -8 * FRACUNIT) return; // out of reach
 
@@ -139,6 +313,54 @@ export function touchSpecialThing(special: Mobj, toucher: Mobj): void {
       // 0 health that's 25, so it never shows.
       if (!giveBody(player, 25)) return;
       break;
+
+    // Power-ups.
+    case 'PINV':
+    case 'PSTR':
+    case 'PINS':
+    case 'SUIT':
+    case 'PMAP':
+    case 'PVIS':
+      if (!givePower(player, POWER_ITEMS[sprite]!)) return;
+      // Berserk puts the fist in your hand: it's what berserk makes strong.
+      if (sprite === 'PSTR' && player.readyweapon !== wp_fist) player.pendingweapon = wp_fist;
+      break;
+
+    // Ammo.
+    case 'CLIP':
+    case 'AMMO':
+    case 'SHEL':
+    case 'SBOX':
+    case 'ROCK':
+    case 'BROK':
+    case 'CELL':
+    case 'CELP': {
+      const [ammo, clips] = AMMO_ITEMS[sprite]!;
+      // Only a clip has a half-size dropped version: what a zombie leaves.
+      const num = sprite === 'CLIP' && special.flags & MF_DROPPED ? 0 : clips;
+      if (!giveAmmo(world, player, ammo, num)) return;
+      break;
+    }
+    case 'BPAK':
+      if (!player.backpack) {
+        for (let i = 0; i < NUMAMMO; i++) player.maxammo[i]! *= 2;
+        player.backpack = true;
+      }
+      for (let i = 0; i < NUMAMMO; i++) giveAmmo(world, player, i as AmmoType, 1);
+      break;
+
+    // Weapons.
+    case 'BFUG':
+    case 'MGUN':
+    case 'CSAW':
+    case 'LAUN':
+    case 'PLAS':
+    case 'SHOT':
+    case 'SGN2': {
+      const dropped = DROPPABLE.has(sprite) && (special.flags & MF_DROPPED) !== 0;
+      if (!giveWeapon(world, player, WEAPON_ITEMS[sprite]!, dropped)) return;
+      break;
+    }
 
     default:
       if (NOT_BUILT.has(sprite)) return;

@@ -1,27 +1,51 @@
 // Which palette the screen is shown through: the status bar's screen
-// flashes. Our slice of ST_doPaletteStuff (st_stuff.c): the gold pickup
-// flash. The core only picks a palette number; the platform swaps the
-// colours (vanilla's I_SetPalette), so the framebuffer itself never changes.
+// flashes. Our slice of ST_doPaletteStuff (st_stuff.c): berserk's red fade,
+// the gold pickup flash and the radiation suit's green. The core only picks
+// a palette number; the platform swaps the colours (vanilla's I_SetPalette),
+// so the framebuffer itself never changes.
 //
-// Not built yet: the red flash when hurt and the berserk tint (`damagecount`,
-// Lesson 47; berserk, Lesson 40b) and the radiation suit's green (Lesson 40b).
-import { NUMBONUSPALS, STARTBONUSPALS } from '../render/palette';
+// Not built yet: the red flash when hurt (`damagecount`, Lesson 47).
+import { NUMBONUSPALS, NUMREDPALS, RADIATIONPAL, STARTBONUSPALS, STARTREDPALS } from '../render/palette';
+import { pw_ironfeet, pw_strength } from '../sim/items';
 import type { Player } from '../sim/player';
 
 /**
- * The PLAYPAL palette (0–13) to show `player`'s view through. While the
- * pickup flash lasts (`bonuscount` above 0), one of the gold palettes, the
- * brighter the more tics are left: every 8 tics of flash is one step up,
- * rounding up, as far as the last one. Otherwise palette 0.
+ * The PLAYPAL palette (0–13) to show `player`'s view through, the first
+ * that applies:
+ *
+ * 1. Red, while berserk fades: as if `12 - (counter >> 6)` tics of damage
+ *    were left, so it starts 2 steps into the red palettes and is gone
+ *    after 768 tics (about 22 seconds).
+ * 2. Gold, while the pickup flash lasts (`bonuscount` above 0), the
+ *    brighter the more tics are left: every 8 tics of flash is one step up,
+ *    rounding up, as far as the last one.
+ * 3. Green (RADIATIONPAL) while the suit lasts, flickering in its last 128
+ *    tics: then only while bit 3 of the counter is set, 8 tics on, 8 off.
+ * 4. Otherwise palette 0.
  *
  * VANILLA QUIRK: rounding up means any flash is at least one step in, so the
  * faintest gold palette (9) is never shown: one pickup (6 tics) shows 10.
  */
-export function playerPalette(player: Pick<Player, 'bonuscount'>): number {
+export function playerPalette(player: Pick<Player, 'bonuscount' | 'powers'>): number {
+  let cnt = 0; // damagecount, Lesson 47
+  const strength = player.powers[pw_strength]!;
+  if (strength) {
+    // Slowly fade the berserk out.
+    const bzc = 12 - (strength >> 6);
+    if (bzc > cnt) cnt = bzc;
+  }
+
+  if (cnt) {
+    let palette = (cnt + 7) >> 3;
+    if (palette >= NUMREDPALS) palette = NUMREDPALS - 1;
+    return palette + STARTREDPALS;
+  }
   if (player.bonuscount) {
     let palette = (player.bonuscount + 7) >> 3;
     if (palette >= NUMBONUSPALS) palette = NUMBONUSPALS - 1;
     return palette + STARTBONUSPALS;
   }
+  const ironfeet = player.powers[pw_ironfeet]!;
+  if (ironfeet > 4 * 32 || ironfeet & 8) return RADIATIONPAL;
   return 0;
 }

@@ -528,6 +528,7 @@ function draw(ticsRun: number): void {
         ? { health: game.player.health, armor: game.player.armorpoints, items: game.player.itemcount, totalitems: game.world.totalitems }
         : null,
     secrets: game.world && game.player ? { found: game.player.secretcount, total: game.world.totalsecret } : null,
+    kit: game.player,
   });
 }
 

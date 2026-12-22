@@ -13,6 +13,7 @@ import { Random, rndtable } from '../math/random';
 import { Wad } from '../wad/Wad';
 import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, mobjType, sprnames, stateNum } from './info';
 import { Mobj } from './Mobj';
+import { maxammo, wp_pistol } from './items';
 import { setThingPosition, unsetThingPosition } from './map';
 import { MF_AMBUSH, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
 import { PLAYERRADIUS, VIEWHEIGHT } from './player';
@@ -291,6 +292,19 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
     expect([p.health, p.mo.health]).toEqual([100, 100]);
     expect([p.armorpoints, p.armortype]).toEqual([0, 0]);
     expect([p.itemcount, p.secretcount, p.bonuscount]).toEqual([0, 0, 0]);
+  });
+
+  it('starts the player with a fist, a pistol and 50 bullets, no backpack and no power-ups (G_PlayerReborn)', () => {
+    const { p } = player1([{ x: 64, y: -32, angle: 90, type: 1 }]);
+    // Fist and pistol owned, of the nine.
+    expect(p.weaponowned).toEqual([true, true, false, false, false, false, false, false, false]);
+    expect([p.readyweapon, p.pendingweapon]).toEqual([wp_pistol, wp_pistol]);
+    // Bullets, shells, cells, rockets.
+    expect(p.ammo).toEqual([50, 0, 0, 0]);
+    expect(p.maxammo).toEqual([200, 50, 300, 50]);
+    expect(p.maxammo).not.toBe(maxammo); // a copy: the backpack doubles the player's own
+    expect(p.backpack).toBe(false);
+    expect(p.powers).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('uses the type-1 thing, not other players’ starts or monsters', () => {

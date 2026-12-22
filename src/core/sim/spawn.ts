@@ -130,7 +130,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     linespeciallist: [],
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
-  level.touchSpecialThing = touchSpecialThing;
+  level.touchSpecialThing = (special, toucher) => touchSpecialThing(world, special, toucher);
   return world;
 }
 

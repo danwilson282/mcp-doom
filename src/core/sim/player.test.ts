@@ -10,6 +10,8 @@ import { ANG45, ANG90, ANG180, ANG270 } from '../math/angle';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { states } from './info';
+import { pw_allmap, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength } from './items';
+import { MF_SHADOW } from './mobjFlags';
 import { FRICTION } from './mobjMove';
 import type { UseWorld } from './specials/use';
 import { ThinkerList } from './thinkers';
@@ -412,7 +414,26 @@ describe('playerStats: the player’s stats as plain numbers', () => {
     const p = still();
     Object.assign(p, { health: 120, armorpoints: 50, armortype: 1, itemcount: 2, secretcount: 1, bonuscount: 6 });
     p.mo.health = 120;
-    expect(playerStats(p)).toEqual({ health: 120, bodyhealth: 120, armorpoints: 50, armortype: 1, itemcount: 2, secretcount: 1, bonuscount: 6 });
+    expect(playerStats(p)).toMatchObject({ health: 120, bodyhealth: 120, armorpoints: 50, armortype: 1, itemcount: 2, secretcount: 1, bonuscount: 6 });
+  });
+
+  it('copies the kit: ammo, maximums, backpack, weapons, power-ups; changing the copy leaves the player alone', () => {
+    const p = still();
+    p.ammo[1] = 8;
+    p.weaponowned[2] = true;
+    p.powers[3] = 2100;
+    const stats = playerStats(p);
+    expect(stats).toMatchObject({
+      ammo: [50, 8, 0, 0],
+      maxammo: [200, 50, 300, 50],
+      backpack: false,
+      weaponowned: [true, true, true, false, false, false, false, false, false],
+      readyweapon: 1,
+      pendingweapon: 1,
+      powers: [0, 0, 0, 2100, 0, 0],
+    });
+    stats.ammo[1] = 0;
+    expect(p.ammo[1]).toBe(8);
   });
 });
 
@@ -439,5 +460,42 @@ describe('placePlayer (the shell’s debug teleport)', () => {
       bob: 0,
     });
     expect([west!.thinglist, east!.thinglist, level.blocklinks[1]]).toEqual([null, p.mo, p.mo]);
+  });
+});
+
+describe('playerThink: the power-up counters (P_PlayerThink)', () => {
+  /** `p` after `n` tics of standing still. */
+  const think = (p: Player, n: number) => {
+    for (let i = 0; i < n; i++) tic(p, emptyTicCmd(), 0);
+    return p;
+  };
+
+  it('the timers count down a tic at a time, and stop at 0', () => {
+    const p = still();
+    p.powers[pw_invulnerability] = 3;
+    p.powers[pw_ironfeet] = 2;
+    p.powers[pw_infrared] = 1;
+    think(p, 1);
+    expect([p.powers[pw_invulnerability], p.powers[pw_ironfeet], p.powers[pw_infrared]]).toEqual([2, 1, 0]);
+    think(p, 5);
+    expect([p.powers[pw_invulnerability], p.powers[pw_ironfeet], p.powers[pw_infrared]]).toEqual([0, 0, 0]);
+  });
+
+  it('invisibility wears off: the body loses MF_SHADOW the tic it reaches 0', () => {
+    const p = still();
+    p.powers[pw_invisibility] = 2;
+    p.mo.flags |= MF_SHADOW;
+    think(p, 1);
+    expect(p.mo.flags & MF_SHADOW).toBe(MF_SHADOW);
+    think(p, 1);
+    expect([p.powers[pw_invisibility], p.mo.flags & MF_SHADOW]).toEqual([0, 0]);
+  });
+
+  it('berserk counts up, for ever, once started; the computer map just stays on', () => {
+    const p = still();
+    p.powers[pw_strength] = 1;
+    p.powers[pw_allmap] = 1;
+    think(p, 10);
+    expect([p.powers[pw_strength], p.powers[pw_allmap]]).toEqual([11, 1]);
   });
 });

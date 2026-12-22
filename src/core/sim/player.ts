@@ -14,6 +14,8 @@ import { FixedMul, FRACUNIT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { S_PLAY, S_PLAY_RUN1 } from './info';
+import { maxammo, NUMPOWERS, NUMWEAPONS, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, type WeaponType, wp_fist, wp_pistol } from './items';
+import { MF_SHADOW } from './mobjFlags';
 import { setThingPosition, unsetThingPosition } from './map';
 import type { Mobj } from './Mobj';
 import { setMobjState } from './mobjState';
@@ -63,14 +65,32 @@ export interface Player {
   itemcount: number;
   /** Secret sectors found this level (`secretcount`): the end-of-level tally's secrets (Lesson 52). */
   secretcount: number;
+  /** How much of each ammo (`am_*`) is carried. */
+  ammo: number[];
+  /** The most of each ammo that can be carried: `maxammo`, doubled by the first backpack. */
+  maxammo: number[];
+  /** Whether a backpack has been picked up (only the first one doubles `maxammo`). */
+  backpack: boolean;
+  /** Which of the nine weapons (`wp_*`) are owned. */
+  weaponowned: boolean[];
+  /** The weapon in hand. Switching and firing are Lesson 42's. */
+  readyweapon: WeaponType;
+  /** The weapon to switch to: set by pickups, acted on in Lesson 42 (which adds "no change"). */
+  pendingweapon: WeaponType;
+  /**
+   * Each power-up's counter (`pw_*`), 0 when off. The timers count down a
+   * tic at a time in `playerThink`; berserk counts up; the computer map
+   * stays at 1.
+   */
+  powers: number[];
 }
 
 /** Full health (p_local.h): a stimpack or medikit won't take you past it. */
 export const MAXHEALTH = 100;
 
 /**
- * A fresh player in body `mo`: full health, no armour, nothing found, an
- * empty cmd, eyes at rest VIEWHEIGHT above the feet. The body's health is
+ * A fresh player in body `mo`: full health, no armour, nothing found, a
+ * fist, a pistol and 50 bullets, no power-ups, an empty cmd, eyes at rest VIEWHEIGHT above the feet. The body's health is
  * set from the player's and points back at it. The resets of
  * `G_PlayerReborn` (g_game.c) and the linking half of `P_SpawnPlayer`
  * (p_mobj.c).
@@ -90,6 +110,14 @@ export function newPlayer(mo: Mobj): Player {
     bonuscount: 0,
     itemcount: 0,
     secretcount: 0,
+    // A fist, a pistol and 50 bullets.
+    ammo: [50, 0, 0, 0],
+    maxammo: [...maxammo],
+    backpack: false,
+    weaponowned: Array.from({ length: NUMWEAPONS }, (_, w) => w === wp_fist || w === wp_pistol),
+    readyweapon: wp_pistol,
+    pendingweapon: wp_pistol,
+    powers: Array<number>(NUMPOWERS).fill(0),
   };
   mo.player = player;
   mo.health = player.health;
@@ -158,12 +186,37 @@ export interface PlayerStats {
   itemcount: number;
   secretcount: number;
   bonuscount: number;
+  /** Ammo carried, and the most that can be, by `am_*`. */
+  ammo: number[];
+  maxammo: number[];
+  backpack: boolean;
+  /** Weapons owned, by `wp_*`. */
+  weaponowned: boolean[];
+  readyweapon: WeaponType;
+  pendingweapon: WeaponType;
+  /** Power-up counters, by `pw_*`. */
+  powers: number[];
 }
 
-/** A snapshot of `player`'s stats. */
+/** A snapshot of `player`'s stats: the arrays are copies. */
 export function playerStats(player: Player): PlayerStats {
-  const { health, armorpoints, armortype, itemcount, secretcount, bonuscount } = player;
-  return { health, bodyhealth: player.mo.health, armorpoints, armortype, itemcount, secretcount, bonuscount };
+  const { health, armorpoints, armortype, itemcount, secretcount, bonuscount, backpack, readyweapon, pendingweapon } = player;
+  return {
+    health,
+    bodyhealth: player.mo.health,
+    armorpoints,
+    armortype,
+    itemcount,
+    secretcount,
+    bonuscount,
+    ammo: [...player.ammo],
+    maxammo: [...player.maxammo],
+    backpack,
+    weaponowned: [...player.weaponowned],
+    readyweapon,
+    pendingweapon,
+    powers: [...player.powers],
+  };
 }
 
 /**
@@ -270,7 +323,8 @@ export function calcHeight(player: Player, leveltime: number): void {
  * counts down a tic instead), place the eyes, let the sector underfoot act
  * (slime, a secret: `playerInSpecialSector`), then, if use has just been
  * pressed, use the line in front (which may start a door in `world`), and
- * last count the pickup flash down a tic. Our `P_PlayerThink` (p_user.c),
+ * last count the power-ups and the pickup flash down a tic (berserk counts
+ * up; invisibility, as it runs out, takes the body's MF_SHADOW away). Our `P_PlayerThink` (p_user.c),
  * the parts built so far. The body moves later in the same tic, when the thinker list
  * reaches it (`P_Ticker`'s order: players, then thinkers).
  *
@@ -296,6 +350,13 @@ export function playerThink(world: UseWorld, player: Player, leveltime: number):
     player.usedown = false;
   }
 
-  // Counters.
+  // Counters, time-dependent power-ups.
+  const { powers } = player;
+  // Strength counts up to diminish the fade.
+  if (powers[pw_strength]) powers[pw_strength]++;
+  if (powers[pw_invulnerability]) powers[pw_invulnerability]--;
+  if (powers[pw_invisibility] && !--powers[pw_invisibility]!) player.mo.flags &= ~MF_SHADOW;
+  if (powers[pw_infrared]) powers[pw_infrared]--;
+  if (powers[pw_ironfeet]) powers[pw_ironfeet]--;
   if (player.bonuscount) player.bonuscount--;
 }

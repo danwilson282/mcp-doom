@@ -142,5 +142,6 @@ export {
 } from './specials/plats';
 export { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
 export { USERANGE, useLines, useSpecialLine } from './specials/use';
-export { BONUSADD, type DamageWorld, damageMobj, giveArmor, giveBody, killMobj, touchSpecialThing } from './interaction';
+export { BONUSADD, type DamageWorld, damageMobj, giveAmmo, giveArmor, giveBody, givePower, giveWeapon, killMobj, type PickupWorld, touchSpecialThing } from './interaction';
+export * from './items';
 export { Thinker, ThinkerList } from './thinkers';
