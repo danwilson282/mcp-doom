@@ -1,7 +1,8 @@
 // Questions about a sector's neighbours, for the things that move floors
 // and ceilings. Our slice of p_spec.c (getNextSector, P_FindLowestFloor-
 // Surrounding, P_FindHighestFloorSurrounding, P_FindNextHighestFloor,
-// P_FindLowestCeilingSurrounding, P_FindSectorFromLineTag).
+// P_FindLowestCeilingSurrounding, P_FindMinSurroundingLight,
+// P_FindSectorFromLineTag).
 import { type Line, ML_TWOSIDED, type Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 
@@ -104,6 +105,21 @@ export function findHighestCeilingSurrounding(sec: Sector): number {
     if (other && other.ceilingheight > height) height = other.ceilingheight;
   }
   return height;
+}
+
+/**
+ * The darkest light among the sectors next to `sec`, starting from `max`:
+ * never brighter than that. Our `P_FindMinSurroundingLight` (p_spec.c).
+ * A flickering or glowing light dims to this, so the mapper sets the range
+ * by lighting the room next door.
+ */
+export function findMinSurroundingLight(sec: Sector, max: number): number {
+  let min = max;
+  for (const line of sec.lines) {
+    const check = getNextSector(line, sec);
+    if (check && check.lightlevel < min) min = check.lightlevel;
+  }
+  return min;
 }
 
 /**

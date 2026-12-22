@@ -16,6 +16,7 @@ import { Ceiling } from './ceilings';
 import { crossSpecialLine } from './crossing';
 import { VerticalDoor } from './doors';
 import { FloorMove } from './floors';
+import { SLOWDARK, Strobe } from './lights';
 import { Plat } from './plats';
 
 /** The door map, things spawned: the player in the west room. */
@@ -108,6 +109,44 @@ describe('crossSpecialLine (P_CrossSpecialLine): what each line does', () => {
     crossSpecialLine(w, line, 0, w.players[0]!.mo);
     expect(mover(w)).toBe(what);
     expect(line.special).toBe(after);
+  });
+
+  it.each([
+    // W1: once.
+    [12, 200, 0], // the brightest neighbour's light
+    [13, 255, 0],
+    [35, 35, 0],
+    [104, 96, 0], // off: the darkest neighbour's
+    // WR: every time.
+    [79, 35, 79],
+    [80, 200, 80],
+    [81, 255, 81],
+  ] as const)('light line %i sets the tagged sector’s light to %i; afterwards the special is %i', (special, light, after) => {
+    const w = world();
+    const [west, door, east] = [DOOR_SECTOR.west, DOOR_SECTOR.door, DOOR_SECTOR.east].map((i) => w.level.sectors[i]!);
+    [west!.lightlevel, door!.lightlevel, east!.lightlevel] = [96, 128, 200];
+    const line = trigger(w, special);
+    crossSpecialLine(w, line, 0, w.players[0]!.mo);
+    expect(door!.lightlevel).toBe(light);
+    expect(line.special).toBe(after);
+  });
+
+  it('light line 17 (W1) starts the tagged sector strobing, slow and out of step', () => {
+    const w = world();
+    const line = trigger(w, 17);
+    crossSpecialLine(w, line, 0, w.players[0]!.mo);
+    const strobes = [...w.thinkers].filter((t): t is Strobe => t instanceof Strobe);
+    expect(strobes.map((s) => [s.sector, s.darktime])).toEqual([[w.level.sectors[DOOR_SECTOR.door], SLOWDARK]]);
+    expect(line.special).toBe(0);
+  });
+
+  it('monsters don’t work light lines', () => {
+    const w = world();
+    const imp = spawn(w, 'MT_TROOP');
+    const line = trigger(w, 13);
+    crossSpecialLine(w, line, 0, imp);
+    expect(w.level.sectors[DOOR_SECTOR.door]!.lightlevel).not.toBe(255);
+    expect(line.special).toBe(13);
   });
 
   it('works crossed from either side', () => {

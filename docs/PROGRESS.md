@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 39b
+**Current lesson:** 39c
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -54,7 +54,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 38d | The rest of the lifts & floors | done | lesson/38d-rest-of-lifts-floors | 2026-12-22 | skipped |
 | 38e | Teleports | done | lesson/38e-teleports | 2026-12-22 | skipped |
 | 39a | Animated textures & scrolling walls | done | lesson/39a-animated-textures-scrolling-walls | 2026-12-22 | skipped |
-| 39b | Light effects | todo | | | |
+| 39b | Light effects | done | lesson/39b-light-effects | 2026-12-22 | skipped |
 | 39c | Damaging floors, secrets & timed doors | todo | | | |
 | 40 | Items, pickups & player stats | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
@@ -168,3 +168,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Curriculum: Lesson 39 split three ways: 39a (animated textures & scrolling walls), 39b (light effects) and 39c (damaging floors, secrets & timed doors). Lesson count corrected to 66.
 - 2026-12-22 · Lesson 39a: animated textures & scrolling walls. `render/translation.ts` (`PicTranslation`, `newPicTranslation`, `translateTexture`/`translateFlat`) read by `storeWallRange` (pegging still by the side's own texture height), `renderMaskedSegRange` and `drawPlanes` (visplanes keyed by name, translated at draw); `Renderer.translation`. `sim/specials/animations.ts` (`ANIMDEFS` = animdefs, `initPicAnims` = P_InitPicAnims (flat check in flats only), `animatePics` (start-phase quirk: `basepic % numpics`), `PicAnimation`, `initPicAnimation(textures, flats)`). `sim/specials/specials.ts` (`spawnSpecials`: `World.linespeciallist`, special 48, no 64 limit; `updateSpecials`: anims, scroll +FRACUNIT on the front side, buttons). `Game.pics` (game-wide), `spawnSpecials` in `loadLevel`'s finally, `updateSpecials` in `tick`. Shell `loadPicAnims()`. Freedoom2: FWATER 141–144 (starts frame 1), WFALL 668–671; MAP01 scrollers 103–105. New `e2e/animations.spec.ts` (`39a-{waterfall,water}-tic{1,9}.png`); perspective/playerMobj/states/walls specs give core the shell's animation; `35b-stairs-midway.png` and `36-animated-tic12.png` re-saved.
 - 2026-12-22 · Lesson 39a: quiz skipped; take it later with /quiz 39a.
+- 2026-12-22 · Lesson 39b: light effects. `sim/specials/lights.ts` (p_lights.c: `Strobe`/`spawnStrobeFlash` (in sync: count 1; else (P_Random & 7) + 1; min = max → 0), `LightFlash`/`spawnLightFlash` (maxtime 64 → 1-or-65-tic bright quirk), `Glow`/`spawnGlowingLight` (never shows its ends), `FireFlicker`/`spawnFireFlicker` (current-light clamp quirk); `evLightTurnOn` (bright-reuse quirk), `evTurnTagLightsOff`, `evStartLightStrobing` (strobes don't claim `specialdata`); `GLOWSPEED`/`STROBEBRIGHT`/`FASTDARK`/`SLOWDARK`; `LightWorld`). `findMinSurroundingLight` in `sectorUtils.ts`. `spawnSpecials` sector loop: 1, 2, 3, 4 (keeps special), 8, 12, 13, 17, in sector order (RNG). Rows: cross W1 12/13/17/35/104, WR 79/80/81; use SR 138/139 (always flip). MAP01: blinks 1/80/99/194, glows 39/40/62/127/133/139/140/151/153/167, strobe 13, flickers 144/149 (17 thinkers). e2e `lights.spec.ts` (`39b-{strobe-tic15,strobe-tic16,glow-tic1,glow-tic5}.png`); `mobjs.spec` calls `spawnSpecials` (+17 thinkers), `switches.spec` drops the tic-40 hash equality; re-saved `35b-stairs-{midway,top}`, `36-animated-tic12`, `38b-switch-after`, `39a-waterfall-tic{1,9}`.
+- 2026-12-22 · Lesson 39b: quiz skipped; take it later with /quiz 39b.

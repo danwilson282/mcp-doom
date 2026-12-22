@@ -211,6 +211,20 @@ describe('useSpecialLine (P_UseSpecialLine): ceiling and crusher switches', () =
   });
 });
 
+describe('useSpecialLine (P_UseSpecialLine): light switches', () => {
+  it.each([
+    [138, 255],
+    [139, 35],
+  ] as const)('special %i (SR) sets the tagged sector’s light to %i, and can be used again', (special, light) => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special, tag: 5 } }));
+    const wall = world.level.lines[DOOR_LINE.westWall]!;
+    doorSector(world).lightlevel = 128;
+    expect(useSpecialLine(world, player.mo, wall, 0)).toBe(true);
+    expect(doorSector(world).lightlevel).toBe(light);
+    expect(wall.special).toBe(special);
+  });
+});
+
 describe('useSpecialLine (P_UseSpecialLine): who can use what', () => {
   /** An imp in the west room. */
   function monster(world: World) {
