@@ -136,7 +136,7 @@ export class MaskedPass {
    * The masked pass: every sprite, far to near, each clipped to the walls
    * in front of it and drawing the fences behind it first; then whatever
    * fences no sprite needed, whole. Our `R_DrawMasked` (r_things.c), less
-   * the player's weapon (Lesson 42). `sprites` null draws no things.
+   * the player's weapon, which `renderFrame` draws after it (playerSprites.ts). `sprites` null draws no things.
    */
   drawMasked(frame: MaskedFrame, sprites: Sprites | null, vissprites: readonly VisSprite[]): void {
     if (sprites) for (const spr of sortVisSprites(vissprites)) this.drawSprite(frame, sprites, spr);

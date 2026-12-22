@@ -57,3 +57,7 @@ export const S_NULL = 0;
 export const S_PLAY = stateNum('S_PLAY');
 /** The first of the player's four running frames. */
 export const S_PLAY_RUN1 = stateNum('S_PLAY_RUN1');
+/** The player raising their gun to fire (12 tics), then back to standing. */
+export const S_PLAY_ATK1 = stateNum('S_PLAY_ATK1');
+/** The player's firing frame, lit by the muzzle flash (6 tics), then S_PLAY_ATK1. */
+export const S_PLAY_ATK2 = stateNum('S_PLAY_ATK2');

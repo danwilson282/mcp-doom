@@ -7,18 +7,19 @@
 // momentum, size, floor and ceiling). The body is moved by the mobj
 // thinker, in its turn in the thinker list (mobjMove.ts); it points back
 // with `mo.player`. Spawning it is `spawnPlayer` (spawn.ts).
-import { BT_USE, emptyTicCmd, type TicCmd } from '../game/ticcmd';
+import { BT_CHANGE, BT_USE, BT_WEAPONMASK, BT_WEAPONSHIFT, emptyTicCmd, type TicCmd } from '../game/ticcmd';
 import type { Level } from '../map/Level';
 import { ANG90, angleAdd, FINEANGLES, FINEMASK, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { S_PLAY, S_PLAY_RUN1 } from './info';
-import { maxammo, NUMCARDS, NUMPOWERS, NUMWEAPONS, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, type WeaponType, wp_fist, wp_pistol } from './items';
+import { maxammo, NUMCARDS, NUMPOWERS, NUMWEAPONS, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, type WeaponType, wp_chainsaw, wp_fist, wp_nochange, wp_pistol, wp_shotgun, wp_supershotgun } from './items';
 import { MF_SHADOW } from './mobjFlags';
 import { setThingPosition, unsetThingPosition } from './map';
 import type { Mobj } from './Mobj';
 import { setMobjState } from './mobjState';
+import { emptyPsprite, movePsprites, NUMPSPRITES, type PspDef } from './pspr';
 import { playerInSpecialSector } from './specials/sectorSpecials';
 import type { UseWorld } from './specials/use';
 import { useLines } from './specials/use';
@@ -79,10 +80,28 @@ export interface Player {
   backpack: boolean;
   /** Which of the nine weapons (`wp_*`) are owned. */
   weaponowned: boolean[];
-  /** The weapon in hand. Switching and firing are Lesson 42's. */
+  /** The weapon in hand. */
   readyweapon: WeaponType;
-  /** The weapon to switch to: set by pickups, acted on in Lesson 42 (which adds "no change"). */
-  pendingweapon: WeaponType;
+  /**
+   * The weapon to switch to once the one in hand is down, or `wp_nochange`.
+   * Set by pickups, the weapon keys and running out of ammo; the ready
+   * weapon sees it and lowers (`A_WeaponReady`).
+   */
+  pendingweapon: WeaponType | typeof wp_nochange;
+  /** The pictures over the view: the weapon (`ps_weapon`) and its flash (`ps_flash`), each running its own states. */
+  psprites: PspDef[];
+  /**
+   * Fire was held when the weapon was last ready: the rocket launcher and
+   * BFG won't fire again until it's let go (`A_WeaponReady`).
+   */
+  attackdown: boolean;
+  /** Shots fired in a row with fire held (`A_ReFire`): 0 for the first. In 42b only the first pistol or chaingun shot is dead accurate. */
+  refire: number;
+  /**
+   * Light bands the muzzle flash adds to the whole view: 0, 1 or 2, set by
+   * the flash states' `A_Light*`. The renderer reads it (`R_SetupFrame`).
+   */
+  extralight: number;
   /**
    * Each power-up's counter (`pw_*`), 0 when off. The timers count down a
    * tic at a time in `playerThink`; berserk counts up; the computer map
@@ -137,6 +156,10 @@ export function newPlayer(mo: Mobj): Player {
     weaponowned: Array.from({ length: NUMWEAPONS }, (_, w) => w === wp_fist || w === wp_pistol),
     readyweapon: wp_pistol,
     pendingweapon: wp_pistol,
+    psprites: Array.from({ length: NUMPSPRITES }, emptyPsprite),
+    attackdown: false,
+    refire: 0,
+    extralight: 0,
     powers: Array<number>(NUMPOWERS).fill(0),
     cards: Array<boolean>(NUMCARDS).fill(false),
     message: null,
@@ -216,7 +239,7 @@ export interface PlayerStats {
   /** Weapons owned, by `wp_*`. */
   weaponowned: boolean[];
   readyweapon: WeaponType;
-  pendingweapon: WeaponType;
+  pendingweapon: WeaponType | typeof wp_nochange;
   /** Power-up counters, by `pw_*`. */
   powers: number[];
   /** Keys held, by `it_*`. */
@@ -350,12 +373,39 @@ export function calcHeight(player: Player, leveltime: number): void {
 }
 
 /**
+ * A weapon key asked for weapon `newweapon` (0–7): set it pending, if it's
+ * owned and not already in hand, and the weapon in hand will lower and
+ * hand over (`A_WeaponReady`). The weapon-change block of `P_PlayerThink`
+ * (p_user.c). Two keys do double duty:
+ *
+ * - the fist's key gives the chainsaw if it's owned, unless the chainsaw is
+ *   in hand and the player is berserk (then the fist punches harder);
+ * - the shotgun's key gives the super shotgun if it's owned and not in
+ *   hand: pressed again, it goes back to the shotgun. (BT_WEAPONMASK's 3
+ *   bits can't say 8, so this is the only way to reach it.)
+ *
+ * Not built: vanilla checks the super shotgun only in Doom II and refuses
+ * the plasma gun and BFG in the shareware game (`gamemode`): they can only
+ * be owned there by cheating.
+ */
+export function changeWeapon(player: Player, weapon: WeaponType): void {
+  let newweapon = weapon;
+  if (newweapon === wp_fist && player.weaponowned[wp_chainsaw] && !(player.readyweapon === wp_chainsaw && player.powers[pw_strength])) {
+    newweapon = wp_chainsaw;
+  }
+  if (newweapon === wp_shotgun && player.weaponowned[wp_supershotgun] && player.readyweapon !== wp_supershotgun) {
+    newweapon = wp_supershotgun;
+  }
+  if (player.weaponowned[newweapon] && newweapon !== player.readyweapon) player.pendingweapon = newweapon;
+}
+
+/**
  * One tic for the player, before the thinkers run: turn and thrust by this
  * tic's cmd (unless the body is frozen after a teleport: then the freeze
  * counts down a tic instead), place the eyes, let the sector underfoot act
  * (slime, a secret: `playerInSpecialSector`), then, if use has just been
- * pressed, use the line in front (which may start a door in `world`), and
- * last count the power-ups and the pickup flash down a tic (berserk counts
+ * pressed, act on a weapon key (`changeWeapon`), use the line in front (which may start a door in `world`), run
+ * the weapon's and flash's states a tic (`movePsprites`), and last count the power-ups and the pickup flash down a tic (berserk counts
  * up; invisibility, as it runs out, takes the body's MF_SHADOW away), and
  * pick the colormap the view is seen through (`fixedcolormap`). Our `P_PlayerThink` (p_user.c),
  * the parts built so far. The body moves later in the same tic, when the thinker list
@@ -373,6 +423,9 @@ export function playerThink(world: UseWorld, player: Player, leveltime: number):
 
   if (player.mo.subsector.sector.special) playerInSpecialSector(world, player);
 
+  // Check for weapon change.
+  if (player.cmd.buttons & BT_CHANGE) changeWeapon(player, ((player.cmd.buttons & BT_WEAPONMASK) >> BT_WEAPONSHIFT) as WeaponType);
+
   // Check for use: once per press.
   if (player.cmd.buttons & BT_USE) {
     if (!player.usedown) {
@@ -382,6 +435,9 @@ export function playerThink(world: UseWorld, player: Player, leveltime: number):
   } else {
     player.usedown = false;
   }
+
+  // Cycle psprites.
+  movePsprites(world, player);
 
   // Counters, time-dependent power-ups.
   const { powers } = player;

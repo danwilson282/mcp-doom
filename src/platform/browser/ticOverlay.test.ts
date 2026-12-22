@@ -111,6 +111,22 @@ describe('overlayText', () => {
     ]);
   });
 
+  it('names the weapon in hand, and the one it’s switching to while a switch is under way', () => {
+    const kit = {
+      ammo: [50, 8, 0, 0],
+      maxammo: [200, 50, 300, 50],
+      weaponowned: [true, true, true, false, false, false, false, false, false],
+      powers: [0, 0, 0, 0, 0, 0],
+      cards: [false, false, false, false, false, false],
+      message: null,
+      readyweapon: 1,
+      pendingweapon: 9, // wp_nochange
+    };
+    const base = { gametic: 0, ticRate: 35, frameRate: 60, paused: false, cmd: { forwardmove: 0, sidemove: 0, angleturn: 0, buttons: 0 } };
+    expect(overlayText({ ...base, kit }).split('\n')).toContain('in hand   pistol');
+    expect(overlayText({ ...base, kit: { ...kit, pendingweapon: 2 } }).split('\n')).toContain('in hand   pistol → shotgun');
+  });
+
   it('lists the power-ups running, with their counters, only when there are any', () => {
     const text = overlayText({
       gametic: 70,

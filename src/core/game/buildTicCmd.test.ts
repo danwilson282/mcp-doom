@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { ANGLETURN, FORWARDMOVE, type GameKeys, MAXPLMOVE, noKeys, SIDEMOVE, SLOWTURNTICS, TicCmdBuilder } from './buildTicCmd';
-import { BT_ATTACK, BT_USE } from './ticcmd';
+import { BT_ATTACK, BT_CHANGE, BT_USE, BT_WEAPONSHIFT } from './ticcmd';
 
 const held = (keys: Partial<GameKeys>): GameKeys => ({ ...noKeys(), ...keys });
 
@@ -69,5 +69,14 @@ describe('TicCmdBuilder', () => {
   it('sets button bits for fire and use', () => {
     expect(new TicCmdBuilder().build(held({ fire: true })).buttons).toBe(BT_ATTACK);
     expect(new TicCmdBuilder().build(held({ fire: true, use: true })).buttons).toBe(BT_ATTACK | BT_USE);
+  });
+
+  it('a weapon key sets BT_CHANGE and its weapon number, 0 for key 1 up to 7 for key 8; the lowest key held wins', () => {
+    const change = (n: number) => BT_CHANGE | (n << BT_WEAPONSHIFT);
+    expect(new TicCmdBuilder().build(held({ weapon1: true })).buttons).toBe(change(0));
+    expect(new TicCmdBuilder().build(held({ weapon3: true })).buttons).toBe(change(2));
+    // VANILLA QUIRK: the loop runs to NUMWEAPONS − 1, so there is an 8 key, and it asks for the chainsaw (7).
+    expect(new TicCmdBuilder().build(held({ weapon8: true })).buttons).toBe(change(7));
+    expect(new TicCmdBuilder().build(held({ weapon2: true, weapon5: true, fire: true })).buttons).toBe(BT_ATTACK | change(1));
   });
 });

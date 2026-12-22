@@ -26,6 +26,16 @@ export interface TicCmd {
 export const BT_ATTACK = 1;
 /** Use a line: open a door, press a switch. */
 export const BT_USE = 2;
+/**
+ * Change weapon: the weapon wanted is the number in the `BT_WEAPONMASK`
+ * bits. Three bits hold 0–7, so the super shotgun (8) has no number of its
+ * own: the shotgun's key reaches it (`playerThink`).
+ */
+export const BT_CHANGE = 4;
+/** The three bits of `buttons` that hold the weapon `BT_CHANGE` asks for. */
+export const BT_WEAPONMASK = 8 + 16 + 32;
+/** How far up `buttons` the weapon number sits. */
+export const BT_WEAPONSHIFT = 3;
 
 /** A cmd that does nothing: what a tic gets when no key is held. */
 export function emptyTicCmd(): TicCmd {

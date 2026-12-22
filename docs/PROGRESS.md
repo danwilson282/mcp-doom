@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 42
+**Current lesson:** 42b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -61,7 +61,8 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 40c | Keys & locked doors | done | lesson/40c-keys-locked-doors | 2026-12-22 | skipped |
 | 40d | Power-ups you can see | done | lesson/40d-power-ups-you-can-see | 2026-12-22 | skipped |
 | 41 | Path traversal & intercepts | done | lesson/41-path-traversal-intercepts | 2026-12-22 | skipped |
-| 42 | Player weapons I: psprites & hitscan | todo | | | |
+| 42a | Weapon sprites: raise, lower, switch & fire | done | lesson/42a-weapon-sprites | 2026-12-22 | skipped |
+| 42b | Hitscan: aim, bullets, puffs & blood | todo | | | |
 | 43 | Player weapons II: projectiles, splash & melee | todo | | | |
 | 44 | Line of sight | todo | | | |
 | 45 | Monster AI I: look, wake & chase | todo | | | |
@@ -187,3 +188,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 40d: quiz skipped; take it later with `/quiz 40d`.
 - 2026-12-22 · Lesson 41: path traversal & intercepts. `sim/pathTraverse.ts` replaces Lesson 33's `lineTrace.ts`: `pathTraverse(level, x1, y1, x2, y2, flags, func)` = `P_PathTraverse` (callback gets `(intercept, trace)`; `trace` is vanilla's global), `Intercept` = `{frac, line} | {frac, thing}`, `PT_ADDLINES`/`PT_ADDTHINGS`/`PT_EARLYOUT`, `addThingIntercepts` (box diagonal by `tracepositive`), `traverseIntercepts` (stable sort, `> maxfrac`), exported `Divline`/`pointOnDivlineSide`/`interceptVector`. Quirks pinned: dx === dy traces miss things; a trace through a block corner exactly stalls (lines beyond missed, things in the block collected 64×); PT_EARLYOUT hands out nothing; ties = lines before things. Intercept overflow (MAXINTERCEPTS 128) not reproduced. `useLines` and `slideMove` moved onto it (PT_ADDLINES); all earlier hashes unchanged. Automap trace overlay (T): `traceAhead`, `TRACE_RANGE` 2048, `TRACE_LINE_COLOR`/`TRACE_THING_COLOR`, `showTrace`/`toggleTraceOverlay`; hook `setTraceOverlay`, `trace()` (`TraceHit`). MAP01 scene (−123, −955) at 0xB0000000: line 708, bonuses (−192, −1056/−1088/−1120), line 233. New e2e `traces.spec.ts`, screenshot `41-trace-overlay.png`.
 - 2026-12-22 · Lesson 41: quiz skipped; take it later with `/quiz 41`.
+- 2026-12-22 · Lesson 42 split into 42a (weapon sprites: raise, lower, switch & fire) and 42b (hitscan: aim, bullets, puffs & blood): psprite state machines, weapon switching and drawing the weapon are one idea; autoaim, the bullet trace and puffs/blood another.
+- 2026-12-22 · Lesson 42a: weapon sprites. `sim/pspr.ts`: `PspDef` (state, tics, sx, sy, plus the picture copied like a mobj's), `ps_weapon`/`ps_flash`, `setPsprite`, `movePsprites` (weapon then flash: VANILLA QUIRK, a new flash shows a tic less), `bringUpWeapon`, `setupPsprites` (called by `spawnPlayer`), `playerSpritesView`; WEAPONTOP 32, WEAPONBOTTOM 128, ±6 a tic (switch = 31 tics). `sim/weapons.ts`: its own registry (`PspActionFn` = (world, player, psp); `WeaponWorld` = leveltime so far); `A_WeaponReady` (body out of ATK, lower on pending/no health, fire with `attackdown` no-autofire for rockets/BFG, bob 128 fine angles a tic), `A_Lower`/`A_Raise`, `checkAmmo` (fallback order; SSG >2 shells, BFG >40 quirks), `fireWeapon`, `A_ReFire` (`refire`), `A_CheckReload`, `A_GunFlash`, `A_Light0–2` (`extralight`), pistol/shotgun/SSG/chaingun fire = ammo + flash only (bullets 42b). `A_Punch` stub (42b); missile/plasma/BFG/saw stubs (43). `items.ts` weaponinfo states, `wp_nochange`; ticcmd `BT_CHANGE`/mask/shift; keys 1–8 (8 = chainsaw, quirk); `changeWeapon` (fist→chainsaw unless berserk with saw, shotgun↔SSG; no gamemode checks). `render/playerSprites.ts` `drawPlayerSprites` (BASEYCENTER 100, nearest light step, fuzz/fixed/fullbright), `FrameOptions.player`. Shell passes extralight + weapon; `?weapon=0` added to the 25 hash specs and pickups.spec; overlay `in hand`; hook `psprites()`. New e2e `weapons.spec.ts` (animate textures like the shell; fresh tables per test), screenshots `42a-pistol.png`, `42a-pistol-flash.png`.
+- 2026-12-22 · Lesson 42a: quiz skipped; take it later with `/quiz 42a`.

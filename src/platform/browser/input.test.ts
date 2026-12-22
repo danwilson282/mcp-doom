@@ -17,6 +17,10 @@ describe('DEFAULT_BINDINGS', () => {
       Space: 'use',
     });
   });
+
+  it('binds the number keys 1–8 to the weapon keys', () => {
+    expect(DEFAULT_BINDINGS).toMatchObject({ Digit1: 'weapon1', Digit3: 'weapon3', Digit8: 'weapon8' });
+  });
 });
 
 describe('KeyboardInput', () => {

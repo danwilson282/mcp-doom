@@ -15,7 +15,7 @@
 // see-through middle textures of two-sided lines drawn in among them
 // (Lesson 31). Every wall texture and flat is drawn as whatever the
 // translation tables say it is this tic: animated walls and floors (Lesson
-// 39a).
+// 39a). Last, the player's weapon and its flash (Lesson 42a).
 import type { Level } from '../map/Level';
 import type { Sector } from '../map/types';
 import { renderBspNode } from './bsp';
@@ -28,6 +28,7 @@ import type { Framebuffer } from './Framebuffer';
 import { columnColormap, initLightTables, type LightTables, wallLights } from './lighting';
 import { MaskedPass } from './masked';
 import type { Colormaps } from './palette';
+import { drawPlayerSprites, type PlayerSpritesView } from './playerSprites';
 import { drawPlanes, PlaneMapper, type SegPlanes, type Sky, Visplanes } from './planes';
 import { SKYFLATNAME } from './sky';
 import { addSprites, sectorThings, type SpriteFrameContext, type Sprites, VisSprites } from './sprites';
@@ -97,6 +98,13 @@ export interface FrameOptions {
    * `player->fixedcolormap` in `R_SetupFrame`.
    */
   fixedcolormap?: number;
+  /**
+   * The player whose eyes the view is from, to draw their weapon and its
+   * flash over everything (`R_DrawPlayerSprites`, at the end of
+   * `R_DrawMasked`). Left out, no weapon is drawn: a debug view, or a test
+   * of the world alone.
+   */
+  player?: PlayerSpritesView;
   /**
    * Fill each visplane with its own flat colour after the walls (our debug
    * view, Lesson 26) instead of their flats.
@@ -213,7 +221,7 @@ export class Renderer {
     options: FrameOptions = {},
   ): FrameStats {
     const { viewwidth, viewheight } = this.tables;
-    const { maxSubsectors = Infinity, extralight = 0, visplanes = false, fixedcolormap = 0 } = options;
+    const { maxSubsectors = Infinity, extralight = 0, visplanes = false, fixedcolormap = 0, player } = options;
     const stats: FrameStats = {
       subsectors: 0,
       segs: 0,
@@ -346,6 +354,11 @@ export class Renderer {
       sprites,
       this.vissprites.list,
     );
+    // R_DrawPlayerSprites: the weapon, over all of it.
+    if (sprites && player) {
+      const { lights, masked } = this;
+      drawPlayerSprites({ fb, tables: this.tables, sprites, lights, colormaps, extralight, fixedcolormap: fixed, fuzz: masked.fuzz }, player);
+    }
     return stats;
   }
 }

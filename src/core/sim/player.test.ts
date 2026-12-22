@@ -4,15 +4,16 @@ import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { playerAt, type ThingSpec } from '../../../test/helpers/thingAt';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
-import { emptyTicCmd, type TicCmd } from '../game/ticcmd';
+import { BT_CHANGE, BT_WEAPONSHIFT, emptyTicCmd, type TicCmd } from '../game/ticcmd';
 import { type Level, loadLevel } from '../map/Level';
 import { ANG45, ANG90, ANG180, ANG270 } from '../math/angle';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { states } from './info';
-import { pw_allmap, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength } from './items';
+import { pw_allmap, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, wp_chainsaw, wp_fist, wp_nochange, wp_pistol, wp_shotgun, wp_supershotgun, type WeaponType } from './items';
 import { MF_SHADOW } from './mobjFlags';
 import { FRICTION } from './mobjMove';
+import { ps_weapon, setupPsprites } from './pspr';
 import type { UseWorld } from './specials/use';
 import { ThinkerList } from './thinkers';
 import {
@@ -216,6 +217,53 @@ describe('a whole tic: playerThink (P_PlayerThink), then the body’s thinker (P
     // The north wall is at y = 128, so the centre can never pass 112.
     expect(Math.max(...ys)).toBeLessThanOrEqual(toFixed(112));
     expect(ys.at(-1)! / FRACUNIT).toBeGreaterThan(100); // but it got close
+  });
+});
+
+describe('playerThink cycles the psprites (P_MovePsprites)', () => {
+  it('runs the weapon’s states a tic at a time: a pistol coming up is ready 15 tics later', () => {
+    const p = still();
+    setupPsprites(noSpecials(p), p);
+    for (let t = 0; t < 15; t++) playerThink(noSpecials(p), p, t);
+    expect(states[p.psprites[ps_weapon]!.state]!.name).toBe('S_PISTOL');
+  });
+});
+
+describe('playerThink: changing weapon (BT_CHANGE)', () => {
+  /** A still player, owning `owned` as well as the fist and pistol, with the pistol in hand. */
+  function holding(owned: number[] = [], ready: WeaponType = wp_pistol): Player {
+    const p = still();
+    for (const w of owned) p.weaponowned[w] = true;
+    p.readyweapon = ready;
+    p.pendingweapon = wp_nochange;
+    return p;
+  }
+  /** The pendingweapon after one tic with the cmd asking for weapon number `n`. */
+  function ask(p: Player, n: number): number {
+    p.cmd = cmd({ buttons: BT_CHANGE | (n << BT_WEAPONSHIFT) });
+    playerThink(noSpecials(p), p, 0);
+    return p.pendingweapon;
+  }
+
+  it('asks for an owned weapon that isn’t in hand; an unowned one, or the one in hand, changes nothing', () => {
+    expect(ask(holding(), wp_fist)).toBe(wp_fist);
+    expect(ask(holding(), wp_shotgun)).toBe(wp_nochange); // not owned
+    expect(ask(holding(), wp_pistol)).toBe(wp_nochange); // already in hand
+    expect(ask(holding([wp_shotgun]), wp_shotgun)).toBe(wp_shotgun);
+  });
+
+  it('the fist’s key picks the chainsaw if you have one, unless it’s in hand and you’re berserk: then the fist', () => {
+    expect(ask(holding([wp_chainsaw]), wp_fist)).toBe(wp_chainsaw);
+    expect(ask(holding([wp_chainsaw], wp_chainsaw), wp_fist)).toBe(wp_nochange); // chainsaw again: in hand
+    const berserk = holding([wp_chainsaw], wp_chainsaw);
+    berserk.powers[pw_strength] = 1;
+    expect(ask(berserk, wp_fist)).toBe(wp_fist);
+  });
+
+  it('the shotgun’s key picks the super shotgun if you have one and it isn’t in hand; pressed again, the shotgun', () => {
+    expect(ask(holding([wp_shotgun, wp_supershotgun]), wp_shotgun)).toBe(wp_supershotgun);
+    expect(ask(holding([wp_shotgun, wp_supershotgun], wp_supershotgun), wp_shotgun)).toBe(wp_shotgun);
+    expect(ask(holding([wp_supershotgun]), wp_shotgun)).toBe(wp_supershotgun); // no plain shotgun needed
   });
 });
 

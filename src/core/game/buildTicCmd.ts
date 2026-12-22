@@ -4,7 +4,7 @@
 // *game* keys instead, so the rule stays pure: the browser decides which
 // physical key means "forward" (platform/browser/input.ts), this decides what
 // "forward" means in map units.
-import { BT_ATTACK, BT_USE, emptyTicCmd, type TicCmd } from './ticcmd';
+import { BT_ATTACK, BT_CHANGE, BT_USE, BT_WEAPONSHIFT, emptyTicCmd, type TicCmd } from './ticcmd';
 
 /** The actions a key can be bound to (vanilla's `key_up`, `key_strafe`, …). */
 export interface GameKeys {
@@ -20,7 +20,23 @@ export interface GameKeys {
   speed: boolean;
   fire: boolean;
   use: boolean;
+  /** The weapon keys, 1–8 (vanilla's `gamekeydown['1' + i]`). */
+  weapon1: boolean;
+  weapon2: boolean;
+  weapon3: boolean;
+  weapon4: boolean;
+  weapon5: boolean;
+  weapon6: boolean;
+  weapon7: boolean;
+  weapon8: boolean;
 }
+
+/**
+ * The weapon keys in order: the i-th asks for weapon number i. VANILLA
+ * QUIRK: G_BuildTiccmd loops to NUMWEAPONS − 1, so there are eight, and the
+ * 8 key asks for the chainsaw (7) directly. The super shotgun (8) has no key.
+ */
+export const WEAPON_KEYS = ['weapon1', 'weapon2', 'weapon3', 'weapon4', 'weapon5', 'weapon6', 'weapon7', 'weapon8'] as const;
 
 export function noKeys(): GameKeys {
   return {
@@ -34,6 +50,14 @@ export function noKeys(): GameKeys {
     speed: false,
     fire: false,
     use: false,
+    weapon1: false,
+    weapon2: false,
+    weapon3: false,
+    weapon4: false,
+    weapon5: false,
+    weapon6: false,
+    weapon7: false,
+    weapon8: false,
   };
 }
 
@@ -83,6 +107,12 @@ export class TicCmdBuilder {
 
     if (keys.fire) cmd.buttons |= BT_ATTACK;
     if (keys.use) cmd.buttons |= BT_USE;
+
+    // A weapon key: ask for that weapon. Only the lowest held counts.
+    // Whether it's owned, and the chainsaw and super shotgun swaps, are the
+    // sim's business (playerThink).
+    const weapon = WEAPON_KEYS.findIndex((key) => keys[key]);
+    if (weapon >= 0) cmd.buttons |= BT_CHANGE | (weapon << BT_WEAPONSHIFT);
 
     // VANILLA QUIRK: the strafe modifier and a strafe key both add SIDEMOVE,
     // so holding both could reach 80. Clamping to MAXPLMOVE caps it at

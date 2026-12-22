@@ -788,6 +788,21 @@ describe('sprites: things in the frame, after the walls and floors (R_AddSprites
     expect(new Set(Array.from({ length: 40 }, (_, i) => fb.getPixel(160, 113 + i)))).toEqual(new Set([106]));
     expect([fb.getPixel(160, 112), fb.getPixel(160, 153)]).not.toContain(106); // just above and below: not fuzzed
   });
+
+  it('the player’s weapon is drawn last, over everything, when the frame is given the player (R_DrawPlayerSprites)', () => {
+    // The near thing's picture as the weapon: at sx = 1.0 its hot spot lands 159 units left of the centre.
+    const weapon = { psprites: [{ state: 1, sprite: NEAR, frame: 0, sx: 159 * F, sy: 32 * F }], lightlevel: 255, invisibility: 0 };
+    const things = [at(104, 64, FARR)];
+    const plain = frame(things).fb;
+    const armed = frame(things, { player: weapon }).fb;
+    // Columns 158–161, rows from 84 − (100.5 − 32 + 24) = −8.5: the top 16 rows of the view.
+    expect(armed.getPixel(160, 10)).toBe(200);
+    expect(plain.getPixel(160, 10)).not.toBe(200);
+    // Everywhere else, the frame is the same.
+    expect(armed.getPixel(100, 100)).toBe(plain.getPixel(100, 100));
+    // A layer that's off draws nothing.
+    expect(frame(things, { player: { ...weapon, psprites: [{ ...weapon.psprites[0]!, state: 0 }] } }).fb.hash()).toBe(plain.hash());
+  });
 });
 
 describe('fixedcolormap: the whole view through one colormap (R_SetupFrame)', () => {

@@ -13,6 +13,7 @@ import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo } from './info';
 import { Mobj } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
 import { newPlayer, type Player } from './player';
+import { setupPsprites } from './pspr';
 import { type Ceiling, MAXCEILINGS } from './specials/ceilings';
 import { touchSpecialThing } from './interaction';
 import { crossSpecialLine } from './specials/crossing';
@@ -167,8 +168,8 @@ export function spawnMobj(world: Pick<World, 'level' | 'rng' | 'thinkers'>, x: n
 /**
  * Spawns a player at their start (THINGS type 1–4): an `MT_PLAYER` mobj on
  * the floor there, joined to a fresh `Player` (`newPlayer`: full health,
- * eyes VIEWHEIGHT up).
- * Our `P_SpawnPlayer` (p_mobj.c). Players not in the game get nothing.
+ * eyes VIEWHEIGHT up), with its pistol coming up from the bottom of the
+ * screen (`setupPsprites`). Our `P_SpawnPlayer` (p_mobj.c). Players not in the game get nothing.
  * Returns the player, or null.
  *
  * Like any spawn it rolls P_Random and joins the thinker list, in THINGS
@@ -178,8 +179,7 @@ export function spawnMobj(world: Pick<World, 'level' | 'rng' | 'thinkers'>, x: n
  * vanilla leaves it to the first `P_CalcHeight`.
  *
  * Not built: carrying a player over from the last level (`G_PlayerReborn`,
- * Lesson 48), ammo and weapons and their sprites (Lessons 40b–42), the
- * colour translations of players 2–4, the status bar's start (Lesson 50).
+ * Lesson 48), the colour translations of players 2–4, the status bar's start (Lesson 50).
  */
 export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   const n = mthing.type - 1;
@@ -189,6 +189,8 @@ export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`, as for every map thing.
   mo.angle = Math.imul(ANG45, Math.trunc(mthing.angle / 45)) >>> 0;
   const player = newPlayer(mo);
+  // Setup gun psprite.
+  setupPsprites(world, player);
   world.players[n] = player;
   return player;
 }

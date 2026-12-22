@@ -23,7 +23,7 @@ import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { countMapThings, givePower, isPowerType, type MapThingCounts, placePlayer, type Player, playerState, playerStats, pw_allmap, sprnames, thingLinks } from '../../core/sim';
+import { countMapThings, givePower, isPowerType, type MapThingCounts, placePlayer, type Player, playerSpritesView, playerState, playerStats, pw_allmap, S_NULL, sprnames, states, thingLinks } from '../../core/sim';
 import { initPicAnimation } from '../../core/sim/specials/animations';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
@@ -120,6 +120,9 @@ function setAutomapReveal(on: boolean): void {
   render();
 }
 
+// --- The weapon over the 3D view (Lesson 42a): on unless ?weapon=0, which the earlier specs use to compare frames with core's renders of the world alone ---
+const weaponShown = params.get('weapon') !== '0';
+
 // --- The 3D view's map-things overlay (Lesson 35a): N shows the counts per skill, K changes skill ---
 let mobjOverlay = params.get('mobjs') === '1';
 
@@ -210,6 +213,8 @@ function render(): void {
       ...(walkLimit === null ? {} : { maxSubsectors: walkLimit }),
       visplanes: planesOn,
       fixedcolormap: game.player.fixedcolormap, // R_SetupFrame: light amplification, invulnerability
+      extralight: game.player.extralight, // R_SetupFrame: the muzzle flash
+      ...(weaponShown ? { player: playerSpritesView(game.player) } : {}),
     };
     frameStats = renderer.renderFrame(level, viewFrom(game.player), fb, options);
     // One overlay at a time in the status-bar rows: occlusion wins, then visplanes.
@@ -723,4 +728,8 @@ installDebugHook({
     givePower(game.player, power);
     render();
   },
+  psprites: () =>
+    game.player
+      ? game.player.psprites.map(({ state, tics, sx, sy }) => ({ state: state === S_NULL ? null : states[state]!.name, tics, sx, sy }))
+      : null,
 });
