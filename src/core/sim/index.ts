@@ -18,12 +18,20 @@
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
-export { type Aim, aimLineAttack, type AttackWorld, type HitscanWorld, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
+export { type Aim, aimLineAttack, type AttackWorld, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
 export { blockLinesIterator, blockThingsIterator } from './blockIter';
 export {
   A_Chase,
+  A_CPosAttack,
+  A_CPosRefire,
   A_FaceTarget,
   A_Look,
+  A_PosAttack,
+  A_SargAttack,
+  A_SpidRefire,
+  A_SPosAttack,
+  checkMeleeRange,
+  checkMissileRange,
   DI_EAST,
   DI_NODIR,
   type LookWorld,

@@ -6,14 +6,15 @@ import { sk_nightmare } from '../game/skill';
 import type { Level } from '../map/Level';
 import { ML_SOUNDBLOCK, ML_TWOSIDED, type Sector } from '../map/types';
 import { ANG270, ANG90 } from '../math/angle';
-import { FRACUNIT } from '../math/fixed';
-import { states } from './info';
+import { FRACBITS, FRACUNIT } from '../math/fixed';
+import { mobjType, S_NULL, states } from './info';
 import { pointToAngle2 } from '../math/pointToAngle';
-import { MELEERANGE } from './attack';
+import { aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE } from './attack';
+import { damageMobj } from './interaction';
 import { approxDistance, attemptMove, lineOpening } from './map';
 import { FLOATSPEED } from './mobjMove';
 import { Mobj, type MobjWorld } from './Mobj';
-import { MF_AMBUSH, MF_COUNTKILL, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
+import { MF_AMBUSH, MF_COUNTKILL, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
 import { setMobjState } from './mobjState';
 import { checkSight } from './sight';
 import type { Thinker } from './thinkers';
@@ -58,6 +59,71 @@ function recursiveSound(level: Pick<Level, 'validcount'>, sec: Sector, soundbloc
       recursiveSound(level, other, soundblocks, soundtarget);
     }
   }
+}
+
+// The monsters whose missile range is special (`P_CheckMissileRange`).
+const MT_VILE = mobjType('MT_VILE');
+const MT_UNDEAD = mobjType('MT_UNDEAD');
+const MT_CYBORG = mobjType('MT_CYBORG');
+const MT_SPIDER = mobjType('MT_SPIDER');
+const MT_SKULL = mobjType('MT_SKULL');
+
+/**
+ * Is `actor`'s target close enough to bite? Our `P_CheckMeleeRange`
+ * (p_enemy.c): nearer than MELEERANGE − 20 plus the target's radius (60
+ * units for a player, by `approxDistance`), and in sight.
+ *
+ * VANILLA QUIRK: the radius is the target type's (`info.radius`), not the
+ * thing's own: a corpse, cut to a quarter height, keeps its full radius.
+ */
+export function checkMeleeRange(actor: Mobj): boolean {
+  const pl = actor.target;
+  if (!pl) return false;
+  const dist = approxDistance((pl.x - actor.x) | 0, (pl.y - actor.y) | 0);
+  if (dist >= MELEERANGE - 20 * FRACUNIT + pl.info.radius) return false;
+  return checkSight(actor.level, actor, pl);
+}
+
+/**
+ * Shall `actor` fire at its target from here? Our `P_CheckMissileRange`
+ * (p_enemy.c). In order:
+ *
+ * - it must see the target;
+ * - just hurt (MF_JUSTHIT, cleared): yes, fight back at once;
+ * - still in `reactiontime`: no;
+ * - otherwise a P_Random roll against the distance in whole units, less
+ *   64, less 128 more if it has no melee attack (so it fires more), with
+ *   per-type tweaks (an arch-vile never beyond 896; a revenant never under
+ *   196, then halved; lost souls, the cyberdemon and the mastermind
+ *   halved), capped at 200 (160 for the cyberdemon): a roll under it is
+ *   "not this time". At point-blank range it always fires; from far off,
+ *   about one call in five.
+ */
+export function checkMissileRange(actor: Mobj): boolean {
+  const target = actor.target!;
+  if (!checkSight(actor.level, actor, target)) return false;
+
+  if (actor.flags & MF_JUSTHIT) {
+    // The target just hit the enemy, so fight back!
+    actor.flags &= ~MF_JUSTHIT;
+    return true;
+  }
+  if (actor.reactiontime) return false; // do not attack yet
+
+  let dist = (approxDistance((actor.x - target.x) | 0, (actor.y - target.y) | 0) - 64 * FRACUNIT) | 0;
+  if (actor.info.meleestate === S_NULL) dist = (dist - 128 * FRACUNIT) | 0; // no melee attack, so fire more
+  dist >>= FRACBITS;
+
+  if (actor.type === MT_VILE && dist > 14 * 64) return false; // too far away
+  if (actor.type === MT_UNDEAD) {
+    if (dist < 196) return false; // close for fist attack
+    dist >>= 1;
+  }
+  if (actor.type === MT_CYBORG || actor.type === MT_SPIDER || actor.type === MT_SKULL) dist >>= 1;
+  if (dist > 200) dist = 200;
+  if (actor.type === MT_CYBORG && dist > 160) dist = 160;
+
+  return actor.world.rng.pRandom() >= dist;
 }
 
 /** What looking for players needs: the players, and the level to look through. */
@@ -335,26 +401,30 @@ export function newChaseDir(actor: Mobj): void {
 
 /**
  * An awake monster's walk: the action in every monster's see (walking)
- * states. Our `A_Chase` (p_enemy.c), without its attacks. In order:
+ * states. Our `A_Chase` (p_enemy.c). In order:
  *
- * 1. count `reactiontime` down (the first attack waits for 0);
+ * 1. count `reactiontime` down (it may not fire until it's 0);
  * 2. turn 45° towards `movedir`, having first snapped its facing down to a
  *    multiple of 45°: a walking monster always faces one of the eight ways;
  * 3. no target, or one that can't be shot any more (dead): look all round
  *    for a player (`lookForPlayers`, allaround); none, and it goes back to
  *    its spawn state to stand and look;
- * 4. attacked last time (MF_JUSTATTACKED): clear it, and instead of walking
- *    pick a new direction (except on nightmare);
- * 5. one step on: if `movecount` has run out (counted down every call) or
+ * 4. attacked last time (MF_JUSTATTACKED): clear it, and instead of
+ *    attacking again pick a new direction (except on nightmare);
+ * 5. a melee attack, if it has one and the target is in reach
+ *    (`checkMeleeRange`);
+ * 6. a ranged ("missile") attack, if it has one, has no steps left to walk
+ *    (`movecount`; nightmare doesn't wait) and `checkMissileRange` says
+ *    so; then MF_JUSTATTACKED, so it walks before the next;
+ * 7. one step on: if `movecount` has run out (counted down every call) or
  *    the step is blocked (`move`), choose again (`newChaseDir`), which steps
  *    too;
- * 6. P_Random < 3: its active sound (the mutter, Lesson 53). The roll is
+ * 8. P_Random < 3: its active sound (the mutter, Lesson 53). The roll is
  *    made every call, sound or no sound.
  *
- * Not built yet (Lesson 46): the melee and missile checks between 4 and 5,
- * which is where `reactiontime` and MF_JUSTATTACKED come from; `threshold`
- * (how long it sticks with a monster that hurt it) and, in a netgame,
- * looking for a better target.
+ * Not built yet (Lesson 46c): `threshold` (how long it sticks with a
+ * monster that hurt it) and, in a netgame, looking for a better target.
+ * Not built: `-fast` (`fastparm`), which acts like nightmare here.
  */
 export function A_Chase(actor: Mobj): void {
   const world = actor.world;
@@ -379,6 +449,21 @@ export function A_Chase(actor: Mobj): void {
   if (actor.flags & MF_JUSTATTACKED) {
     actor.flags &= ~MF_JUSTATTACKED;
     if (world.skill !== sk_nightmare) newChaseDir(actor);
+    return;
+  }
+
+  // Check for melee attack.
+  if (actor.info.meleestate !== S_NULL && checkMeleeRange(actor)) {
+    // The attack sound (`attacksound`): Lesson 53.
+    setMobjState(actor, actor.info.meleestate);
+    return;
+  }
+
+  // Check for missile attack: not while it still has steps to walk (except
+  // on nightmare), and only if the roll says so.
+  if (actor.info.missilestate !== S_NULL && (world.skill >= sk_nightmare || !actor.movecount) && checkMissileRange(actor)) {
+    setMobjState(actor, actor.info.missilestate);
+    actor.flags |= MF_JUSTATTACKED;
     return;
   }
 
@@ -409,6 +494,90 @@ export function A_FaceTarget(actor: Mobj): void {
     const rng = actor.world.rng;
     const left = rng.pRandom();
     actor.angle = (actor.angle + ((left - rng.pRandom()) << 21)) >>> 0;
+  }
+}
+
+/**
+ * The spray on a monster's bullet: `(P_Random − P_Random) << 20`, up to
+ * about ±22° (twice a player's unaimed pistol). VANILLA QUIRK: the left
+ * roll first, as in `jitter` (attack.ts).
+ */
+function bulletSpread(actor: Mobj): number {
+  const left = actor.world.rng.pRandom();
+  return (left - actor.world.rng.pRandom()) << 20;
+}
+
+/** One monster bullet along `angle` (already sprayed) with `slope`: ((P_Random % 5) + 1) × 3 damage, 3–15. */
+function monsterBullet(actor: Mobj, angle: number, slope: number): void {
+  const damage = ((actor.world.rng.pRandom() % 5) + 1) * 3;
+  lineAttack(actor.world, actor, angle >>> 0, MISSILERANGE, slope, damage);
+}
+
+/**
+ * A zombie's shot: face the target, autoaim along that (`aimLineAttack`),
+ * then one bullet, sprayed. Our `A_PosAttack` (p_enemy.c). The chaingunner
+ * fires the same (`A_CPosAttack`). The pistol sound: Lesson 53.
+ */
+export function A_PosAttack(actor: Mobj): void {
+  if (!actor.target) return;
+  A_FaceTarget(actor);
+  const angle = actor.angle;
+  const { slope } = aimLineAttack(actor.level, actor, angle, MISSILERANGE);
+  monsterBullet(actor, angle + bulletSpread(actor), slope);
+}
+
+/** A chaingunner's shot, one of its burst: the same as a zombie's. Our `A_CPosAttack` (p_enemy.c). */
+export function A_CPosAttack(actor: Mobj): void {
+  A_PosAttack(actor);
+}
+
+/**
+ * A shotgunner's (and the spider mastermind's) shot: face, aim once, then
+ * three pellets, each with its own spray and damage. Our `A_SPosAttack`
+ * (p_enemy.c).
+ */
+export function A_SPosAttack(actor: Mobj): void {
+  if (!actor.target) return;
+  A_FaceTarget(actor);
+  const bangle = actor.angle;
+  const { slope } = aimLineAttack(actor.level, actor, bangle, MISSILERANGE);
+  for (let i = 0; i < 3; i++) monsterBullet(actor, bangle + bulletSpread(actor), slope);
+}
+
+/**
+ * Between shots of a burst: keep firing? Our `A_CPosRefire` (p_enemy.c).
+ * It faces the target again; then one roll in `keepOn` out of 256 fires on
+ * regardless; otherwise a dead or unseen target sends it back to walking.
+ */
+function refire(actor: Mobj, keepOn: number): void {
+  // Keep firing unless target got out of sight.
+  A_FaceTarget(actor);
+  if (actor.world.rng.pRandom() < keepOn) return;
+  const { target } = actor;
+  if (!target || target.health <= 0 || !checkSight(actor.level, actor, target)) setMobjState(actor, actor.info.seestate);
+}
+
+/** The chaingunner keeps its burst going: a roll under 40 fires on regardless. Our `A_CPosRefire` (p_enemy.c). */
+export function A_CPosRefire(actor: Mobj): void {
+  refire(actor, 40);
+}
+
+/** The spider mastermind keeps its burst going: only a roll under 10 fires on regardless. Our `A_SpidRefire` (p_enemy.c). */
+export function A_SpidRefire(actor: Mobj): void {
+  refire(actor, 10);
+}
+
+/**
+ * A demon's bite: face the target and, if it's still in reach when the
+ * jaws close (`checkMeleeRange` again), ((P_Random % 10) + 1) × 4 damage,
+ * 4–40. Our `A_SargAttack` (p_enemy.c). Out of reach it rolls nothing.
+ */
+export function A_SargAttack(actor: Mobj): void {
+  if (!actor.target) return;
+  A_FaceTarget(actor);
+  if (checkMeleeRange(actor)) {
+    const damage = ((actor.world.rng.pRandom() % 10) + 1) * 4;
+    damageMobj(actor.world, actor.target, damage, actor, actor);
   }
 }
 

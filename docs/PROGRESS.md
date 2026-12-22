@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 46
+**Current lesson:** 46b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -68,7 +68,10 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 43c | The chainsaw & gun-activated lines | done | lesson/43c-chainsaw-gun-lines | 2026-12-22 | skipped |
 | 44 | Line of sight | done | lesson/44-line-of-sight | 2026-12-22 | skipped |
 | 45 | Monster AI I: look, wake & chase | done | lesson/45-monster-ai-look-wake-chase | 2026-12-22 | skipped |
-| 46 | Monster AI II: attacks, pain, death & infighting | todo | | | |
+| 46a | Monsters attack: melee & bullets | done | lesson/46a-monsters-attack-melee-bullets | 2026-12-22 | skipped |
+| 46b | Monster missiles | todo | | | |
+| 46c | Pain, death & infighting | todo | | | |
+| 46d | Special monsters: lost souls, pain elementals & arch-viles | todo | | | |
 | 47 | Damage, player death & restart | todo | | | |
 | 48 | Level flow & skill | todo | | | |
 | 49 | Fonts & HUD messages | todo | | | |
@@ -206,3 +209,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 44: quiz skipped; take it later with `/quiz 44`.
 - 2026-12-22 · Lesson 45: monster AI I. `sim/enemy.ts`: `noiseAlert`/`recursiveSound` (Sector `soundtarget`, `soundtraversed`, `validcount`; shut lines stop it, two ML_SOUNDBLOCK lines do), `lookForPlayers` (lastlook round, 180° cone or within MELEERANGE behind; VANILLA QUIRK: lastlook 1 with one player misses the first look; an unspawned player is skipped), `A_Look` (sound target, ambush needs sight, see-sound set roll), `move`/`tryWalk` (xspeed/yspeed 47000, floaters rise/sink FLOATSPEED with `floatok`, blocked step uses spechit lines via the new `Level.useSpecialLine` hook = monsters open doors; `movecount = P_Random & 15`), `newChaseDir` (diagonal, axes + swap roll > 200, old dir, sweep by P_Random & 1, turnaround last), `A_Chase` without attacks (reactiontime, 45° turn, re-target all round or back to spawn state, MF_JUSTATTACKED, active-sound roll < 3), `A_FaceTarget` (shadow jitter, left roll first), `monsterStatus` (debug). `Mobj.movedir` (starts 0 = east) and `movecount`; `MF_INFLOAT`; `zMovement` float-to-target block, `FLOATSPEED` in mobjMove.ts; `tryMove`: `ML_BLOCKMONSTERS`, MF_FLOAT ignores dropoffs, `attemptMove` returns `floatok`/`floorz`/`spechit`. `MobjWorld` now has `players`/`playeringame`/`skill`; Attack/Damage/Crush/Teleport/DoorWorld build on it. `fireWeapon` makes the noise (every press and refire). Not built: attacks, `threshold`, netgame re-look, fastparm (46). Added vanilla `-nomonsters` (`World.nomonsters`, `Game.nomonsters`, shell `?nomonsters=1`): 43b's splash spec, whose rocket had hit a standing zombie at (832, 240), is re-scripted monster-free from (800, −160) at 111° (burst tic 60 on the wall, chain 74, bursts 86/89; screenshots regenerated, 43b notes updated). Regenerated because monsters now walk: `42b-barrel.png`, `40c-blue-door-open.png`, `43c-gun-door-opening.png`. `mobjState.test` now enters `S_TROO_PAIN` (a walk state's A_Chase would send a target-less imp back to standing). `corridor` moved to `test/helpers/rowMap.ts`. Hook `monsters()`. New `enemy.table.test.ts` (printed walk round a barrel) and `e2e/chase.spec.ts` (MAP01 (1680, −80): fire east tic 20, turn west tic 30; three zombies come, (1232, 192) → (1557, −82) by tic 350; screenshots `45-chase-corner.png`, `45-chase-close.png`, `45-chase-automap.png`).
 - 2026-12-22 · Lesson 45: quiz skipped; take it later with `/quiz 45`.
+- 2026-12-22 · Lesson 46 split into 46a (monsters attack: melee & bullets), 46b (monster missiles), 46c (pain, death & infighting) and 46d (lost souls, pain elementals & arch-viles): about 35 actions across four ideas. `A_BossDeath`/`A_KeenDie` stay in Lesson 48. Lesson count 71.
+- 2026-12-22 · Lesson 46a: monsters attack, melee & bullets. `enemy.ts`: `checkMeleeRange` (< MELEERANGE − 20 + target `info.radius`, sight), `checkMissileRange` (sight; MF_JUSTHIT → yes, cleared; reactiontime → no; dist − 64, − 128 with no meleestate, whole units; vile > 896 no; undead < 196 no then /2; skull/cyborg/spider /2; cap 200, cyborg 160; `P_Random >= dist`), `A_Chase` attack half (melee, then missile unless movecount left below nightmare; MF_JUSTATTACKED), `A_PosAttack`/`A_CPosAttack` (aim, spray `(P_Random − P_Random) << 20` left first, ((r % 5) + 1) × 3), `A_SPosAttack` (3 pellets), `A_CPosRefire`/`A_SpidRefire` (< 40 / < 10 fire on), `A_SargAttack` ((r % 10) + 1) × 4 if still in reach). `Level.shootSpecialLine` hook (set by `newWorld`): `lineAttack` takes `AttackWorld`; `HitscanWorld` removed; `WeaponWorld` = leveltime + `AttackWorld`. Stub list relabelled 46b/46c/46d. `enemy.table.test.ts` now the walk-and-shoot table (player health column, facing in whole degrees; first shot tic 64 → 97). `chase.spec`: checks 20/250/411, compares health (82 at 411), saves `46a-zombie-shoots.png`, no longer re-saves `45-chase-close.png`/`45-chase-automap.png`. Regenerated: `42b-barrel.png`, `40c-blue-door-open.png`.
+- 2026-12-22 · Lesson 46a: quiz skipped; take it later with `/quiz 46a`.

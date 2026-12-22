@@ -10,7 +10,7 @@ import { S_NULL, states } from './info';
 import type { PlayerSpritesView } from '../render/playerSprites';
 import { pw_invisibility, weaponinfo, wp_nochange } from './items';
 import type { Player } from './player';
-import type { HitscanWorld } from './attack';
+import type { AttackWorld } from './attack';
 import type { World } from './spawn';
 import { weaponActionFor } from './weapons';
 
@@ -64,10 +64,10 @@ export function emptyPsprite(): PspDef {
 /**
  * What the weapon actions read of the world: the level's clock, for the
  * bob, and what a shot needs (the level to trace through, dice, the
- * thinker list for puffs and blood, and what the gun lines it crosses need).
+ * thinker list for puffs and blood; gun lines go through the level's hook).
  * Vanilla reads them as globals.
  */
-export type WeaponWorld = Pick<World, 'leveltime'> & HitscanWorld;
+export type WeaponWorld = Pick<World, 'leveltime'> & AttackWorld;
 
 /**
  * Puts `player`'s psprite `position` in state `stnum`: its tics and

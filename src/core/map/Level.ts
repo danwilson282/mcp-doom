@@ -61,6 +61,14 @@ export interface Level extends MapGeometry {
    * bare level's monsters open nothing.
    */
   useSpecialLine: ((thing: Mobj, line: Line, side: 0 | 1) => boolean) | null;
+  /**
+   * A hitscan shot from `thing` reached `line`, a line with a special:
+   * vanilla's call from `PTR_ShootTraverse` (p_map.c) to
+   * `P_ShootSpecialLine` (p_spec.c), which opens doors and raises floors.
+   * Filled in by `newWorld`; null until then, so a bare level's shots work
+   * no gun lines.
+   */
+  shootSpecialLine: ((thing: Mobj, line: Line) => void) | null;
 }
 
 /**
@@ -84,5 +92,5 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
   groupLines(geometry, blockmap);
   const blocklinks = new Array<Mobj | null>(blockmap.bmapwidth * blockmap.bmapheight).fill(null);
-  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null, useSpecialLine: null };
+  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null, useSpecialLine: null, shootSpecialLine: null };
 }

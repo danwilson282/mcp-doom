@@ -8,7 +8,7 @@
 // here: the player's psprites run them, with (player, psprite), from
 // their own registry (weapons.ts).
 import { A_BFGSpray, A_Explode } from './attack';
-import { A_Chase, A_FaceTarget, A_Look } from './enemy';
+import { A_Chase, A_CPosAttack, A_CPosRefire, A_FaceTarget, A_Look, A_PosAttack, A_SargAttack, A_SpidRefire, A_SPosAttack } from './enemy';
 import type { Mobj } from './Mobj';
 
 /** What a state runs when a mobj enters it: vanilla's `actionf_p1`. */
@@ -16,13 +16,14 @@ export type ActionFn = (mo: Mobj) => void;
 
 /** Every mobj action info.c names, still a stub, with the lesson that builds it. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 46: monster attacks, pain and death.
-  'A_Pain', 'A_Fall', 'A_XScream', 'A_Scream', 'A_PosAttack', 'A_SPosAttack', 'A_CPosAttack', 'A_CPosRefire',
-  'A_TroopAttack', 'A_SargAttack', 'A_HeadAttack', 'A_BruisAttack', 'A_SkullAttack', 'A_SpidRefire',
-  'A_BspiAttack', 'A_CyberAttack', 'A_PainAttack', 'A_PainDie', 'A_VileChase', 'A_VileStart', 'A_VileTarget',
-  'A_VileAttack', 'A_StartFire', 'A_Fire', 'A_FireCrackle', 'A_Tracer', 'A_SkelWhoosh', 'A_SkelFist',
-  'A_SkelMissile', 'A_FatRaise', 'A_FatAttack1', 'A_FatAttack2', 'A_FatAttack3', 'A_Metal', 'A_BabyMetal',
-  'A_Hoof',
+  // Lesson 46b: monster missiles.
+  'A_TroopAttack', 'A_HeadAttack', 'A_BruisAttack', 'A_BspiAttack', 'A_CyberAttack', 'A_Tracer', 'A_SkelWhoosh',
+  'A_SkelFist', 'A_SkelMissile', 'A_FatRaise', 'A_FatAttack1', 'A_FatAttack2', 'A_FatAttack3',
+  // Lesson 46c: pain and death.
+  'A_Pain', 'A_Fall', 'A_XScream', 'A_Scream',
+  // Lesson 46d: lost souls, pain elementals, arch-viles, and the walk-sound actions.
+  'A_SkullAttack', 'A_PainAttack', 'A_PainDie', 'A_VileChase', 'A_VileStart', 'A_VileTarget', 'A_VileAttack',
+  'A_StartFire', 'A_Fire', 'A_FireCrackle', 'A_Metal', 'A_BabyMetal', 'A_Hoof',
   // Lesson 47: the player dies.
   'A_PlayerScream',
   // Lesson 48: bosses that end a level.
@@ -39,9 +40,15 @@ export const actions: Record<string, ActionFn> = {
   ...Object.fromEntries(STUBBED_ACTIONS.map((name) => [name, stub])),
   A_BFGSpray,
   A_Chase,
+  A_CPosAttack,
+  A_CPosRefire,
   A_Explode,
   A_FaceTarget,
   A_Look,
+  A_PosAttack,
+  A_SargAttack,
+  A_SpidRefire,
+  A_SPosAttack,
 };
 
 /** The action called `name`. Throws on one the registry doesn't have. */
