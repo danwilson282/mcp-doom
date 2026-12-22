@@ -1,13 +1,23 @@
 import { describe, expect, it } from '@jest/globals';
 import { DOOR_LINE, DOOR_SECTOR, doorMap } from '../../../../test/helpers/doorMap';
-import { mapLumps } from '../../../../test/helpers/mapBuilder';
+import { mapLumps, type MapSpec } from '../../../../test/helpers/mapBuilder';
+import { rowMap } from '../../../../test/helpers/rowMap';
 import { buildWad } from '../../../../test/helpers/wadBuilder';
 import { type Level, loadLevel } from '../../map/Level';
 import { toFixed } from '../../math/fixed';
 import { Wad } from '../../wad/Wad';
-import { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './sectorUtils';
+import {
+  findHighestFloorSurrounding,
+  findSectorFromLineTag,
+  findLowestCeilingSurrounding,
+  findLowestFloorSurrounding,
+  findNextHighestFloor,
+  getNextSector,
+  MAX_ADJOINING_SECTORS,
+  sectorsWithTag,
+} from './sectorUtils';
 
-const doorLevel = (spec = doorMap()): Level => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', spec))), 'MAP01');
+const doorLevel = (spec: MapSpec = doorMap()): Level => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', spec))), 'MAP01');
 
 describe('getNextSector', () => {
   const level = doorLevel();
@@ -58,12 +68,60 @@ describe('findLowestFloorSurrounding (P_FindLowestFloorSurrounding)', () => {
   });
 });
 
+/** Three rooms in a row with these floors (ceilings 256): the middle one is the one asked about. */
+const threeRooms = (west: number, middle: number, east: number): Level =>
+  doorLevel(rowMap([west, middle, east].map((floor) => ({ floor, ceiling: 256 }))));
+
+describe('findHighestFloorSurrounding (P_FindHighestFloorSurrounding)', () => {
+  it('is the highest floor of the neighbouring sectors, not counting its own', () => {
+    expect(findHighestFloorSurrounding(threeRooms(-16, 64, 8).sectors[1]!)).toBe(toFixed(8));
+    expect(findHighestFloorSurrounding(threeRooms(-16, -64, 8).sectors[1]!)).toBe(toFixed(8));
+  });
+
+  it('VANILLA QUIRK: starts at −500, so neighbours all below that give −500', () => {
+    expect(findHighestFloorSurrounding(threeRooms(-600, 0, -700).sectors[1]!)).toBe(toFixed(-500));
+  });
+});
+
+describe('findNextHighestFloor (P_FindNextHighestFloor)', () => {
+  it('is the lowest neighbouring floor above the given height', () => {
+    const level = doorLevel(rowMap([48, 0, 16, 96].map((floor) => ({ floor, ceiling: 256 }))));
+    // Room 1's neighbours: room 0 (48) and room 2 (16).
+    expect(findNextHighestFloor(level.sectors[1]!, 0)).toBe(toFixed(16));
+    expect(findNextHighestFloor(level.sectors[1]!, toFixed(16))).toBe(toFixed(48));
+  });
+
+  it('is the height itself when nothing around is higher', () => {
+    const level = threeRooms(-16, 64, 8);
+    expect(findNextHighestFloor(level.sectors[1]!, toFixed(64))).toBe(toFixed(64));
+  });
+
+  it(`VANILLA QUIRK: stops looking after ${MAX_ADJOINING_SECTORS} higher lines`, () => {
+    const level = threeRooms(32, 0, 16);
+    const middle = level.sectors[1]!;
+    const [toWest, toEast] = middle.lines.filter((line) => getNextSector(line, middle));
+    // 20 lines to the 32 room come first: the 16 room behind them is never seen.
+    middle.lines = [...Array<typeof toWest>(MAX_ADJOINING_SECTORS).fill(toWest), toEast!];
+    expect(findNextHighestFloor(middle, 0)).toBe(toFixed(32));
+    middle.lines = [...Array<typeof toWest>(MAX_ADJOINING_SECTORS - 1).fill(toWest), toEast!];
+    expect(findNextHighestFloor(middle, 0)).toBe(toFixed(16));
+  });
+});
+
 describe('sectorsWithTag (P_FindSectorFromLineTag)', () => {
   it('yields every sector with the line’s tag, in sector order', () => {
     const level = doorLevel();
     expect([...sectorsWithTag(level.sectors, 5)]).toEqual([level.sectors[DOOR_SECTOR.door]]);
     level.sectors[DOOR_SECTOR.east]!.tag = 5;
     expect([...sectorsWithTag(level.sectors, 5)]).toEqual([level.sectors[DOOR_SECTOR.door], level.sectors[DOOR_SECTOR.east]]);
+  });
+
+  it('findSectorFromLineTag gives the next tagged sector number after `start`, or −1', () => {
+    const level = doorLevel();
+    level.sectors[DOOR_SECTOR.east]!.tag = 5;
+    expect(findSectorFromLineTag(level.sectors, 5, -1)).toBe(DOOR_SECTOR.door);
+    expect(findSectorFromLineTag(level.sectors, 5, DOOR_SECTOR.door)).toBe(DOOR_SECTOR.east);
+    expect(findSectorFromLineTag(level.sectors, 5, DOOR_SECTOR.east)).toBe(-1);
   });
 
   it('VANILLA QUIRK: tag 0 matches every untagged sector', () => {

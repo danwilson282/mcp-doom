@@ -471,7 +471,7 @@ Every lesson below uses these fields:
 ### Lesson 37: Using lines & doors
 - **Goal:** Press use to open doors, which animate open, wait and close.
 - **Concepts:** The use trace (`P_UseLines`: 64-unit line in front of the player); line specials (numbers → behaviour); sector tags; door thinkers (`vldoor_t`: raise, wait 150 tics, lower; blocked by things); `T_MovePlane` as the shared floor and ceiling mover; finding the lowest neighbouring ceiling.
-- **You'll build:** `src/core/sim/specials/use.ts`, `doors.ts` and `movePlane.ts`, plus a `sectorUtils.ts` (`findLowestCeilingSurrounding` etc.). Each sector learns its lines and block box at load (`groupLines`, our `P_GroupLines`), and a first `changeSector` re-fits the things under a moving plane and reports "doesn't fit" (no crushing damage yet: Lesson 38b). Switch doors clear a once-only special; the texture swap waits for Lesson 38b. A minimal trace is used until Lesson 41.
+- **You'll build:** `src/core/sim/specials/use.ts`, `doors.ts` and `movePlane.ts`, plus a `sectorUtils.ts` (`findLowestCeilingSurrounding` etc.). Each sector learns its lines and block box at load (`groupLines`, our `P_GroupLines`), and a first `changeSector` re-fits the things under a moving plane and reports "doesn't fit" (no crushing damage yet: Lesson 38c). Switch doors clear a once-only special; the texture swap waits for Lesson 38b. A minimal trace is used until Lesson 41.
 - **Tests:** Synthetic door sector opens to its target height and closes after the wait; blocked doors reverse; tagged remote doors.
 - **Observable outcome:** 📸 Pressing use opens MAP01's doors, which close again after the wait; screenshot of a door half-open at a fixed tic.
 - **Done when:** Doors in MAP01 open and close with use.
@@ -488,15 +488,35 @@ Every lesson below uses these fields:
 - **Original refs:** `p_plats.c` (`EV_DoPlat`, `T_PlatRaise`), `p_spec.c` (`P_CrossSpecialLine`, `P_FindLowestFloorSurrounding`), `p_map.c` (`spechit`, `PIT_CheckLine`, `P_TryMove`), `p_switch.c` (`P_UseSpecialLine`).
 - **Size:** M
 
-### Lesson 38b: Floors, crushers, switches & teleports
-- **Goal:** Make moving floors, crushing ceilings, switch textures and teleporters work.
-- **Concepts:** Floor movers (`floormove_t`: lower to the highest neighbour, raise to the next floor, and more); raise-and-change lifts and perpetual lifts (`activeplats`, stasis); crushing ceilings (`ceiling_t`) and crushing in `P_ChangeSector` (10 damage every 4 tics, corpses to gibs, dropped items removed); switch textures (`SW1`/`SW2` swaps, buttons that revert after a second); teleporters (`EV_Teleport`: the tagged sector's teleport-destination thing, `MT_TELEPORTMAN`; front side only; monster-only lines 125/126; missiles never teleport; `P_TeleportMove` stomps whatever stands on the destination; teleport fog at both ends; the player frozen for 18 tics with momentum zeroed).
-- **You'll build:** `specials/floors.ts`, `ceilings.ts`, `switches.ts` (replacing Lesson 37's `changeSwitchTexture` stub) and `teleport.ts`; the rest of `plats.ts`; crushing in `changeSector` (Lesson 37 built its height re-fit); `teleportMove` in `map.ts`; the floor, ceiling, crusher and teleport rows (39, 97, 125, 126) in the use and walk-over dispatch. Telefrag damage is a minimal stand-in until Lesson 47.
-- **Tests:** Switch texture swap and button revert; floor targets (highest neighbour, next higher floor); a crusher damages things; a perpetual lift stops and restarts; a teleport line sends the player to the destination's position and angle only when crossed from the front, freezes them and spawns fog; monster-only lines ignore the player; missiles pass through.
-- **Observable outcome:** 📸 MAP01's switches change texture when used, its walk-over floor lowers, and walking into a teleporter moves you to its destination; screenshots of a switch before and after and of the view after teleporting. A test prints a crusher's ceiling height and a thing's health per tic.
-- **Done when:** MAP01's switches change texture and its teleporters work; floors and crushers work.
-- **Original refs:** `p_floor.c`, `p_ceilng.c`, `p_plats.c`, `p_switch.c` (`P_InitSwitchList`, `P_ChangeSwitchTexture`), `p_telept.c` (`EV_Teleport`), `p_spec.c` (`P_FindHighestFloorSurrounding`, `P_FindNextHighestFloor`), `p_map.c` (`P_ChangeSector`, `PIT_ChangeSector`, `P_TeleportMove`, `PIT_StompThing`).
-- **Size:** L (split again into 38b/38c if it balloons)
+### Lesson 38b: Moving floors & switch textures
+- **Goal:** Make floors move (lower, raise, stairs) and make switches visibly flip when used.
+- **Concepts:** Floor movers (`floormove_t` + `T_MoveFloor`: lower to the highest neighbour, to the lowest, turbo; raise to the lowest ceiling, to the next floor up, by 24 or 512; lower-and-change textures); finding the highest neighbouring floor and the next floor up; stairs (`EV_BuildStairs`: walking outwards through sectors that share a flat); switch textures (`P_InitSwitchList`'s `SW1`/`SW2` pairs; `P_ChangeSwitchTexture` checks top, middle, bottom; buttons flip back after a second through the button list, run each tic by `P_UpdateSpecials`).
+- **You'll build:** `specials/floors.ts` (`FloorMove`, `evDoFloor`, `evBuildStairs`), `findHighestFloorSurrounding` and `findNextHighestFloor` in `sectorUtils.ts`, `specials/switches.ts` (replacing Lesson 37's `changeSwitchTexture` stub: the switch list, buttons, `updateButtons`), and the floor and stairs rows in the use and walk-over dispatch. Crushing floors, raise-to-texture and donuts wait for Lesson 38c.
+- **Tests:** Floor targets (highest neighbour, lowest neighbour, next higher floor, lowest ceiling); lower-and-change copies the neighbour's flat and special; a stairs run stops at a different flat and builds step by step; a switch swaps SW1↔SW2 on the right part of the side; a button flips back after 35 tics; a once-only switch loses its special.
+- **Observable outcome:** 📸 MAP01's door switch flips from `SW2COMP` to `SW1COMP` when used, and its walk-over floor (line 506) lowers; screenshots of the switch before and after. A test prints a floor's height per tic.
+- **Done when:** MAP01's switches change texture and its walk-over floor lowers; floors and stairs work on synthetic maps.
+- **Original refs:** `p_floor.c` (`T_MoveFloor`, `EV_DoFloor`, `EV_BuildStairs`), `p_switch.c` (`P_InitSwitchList`, `P_ChangeSwitchTexture`, `P_StartButton`, `P_UseSpecialLine`), `p_spec.c` (`P_FindHighestFloorSurrounding`, `P_FindNextHighestFloor`, `P_CrossSpecialLine`, the button part of `P_UpdateSpecials`).
+- **Size:** M
+
+### Lesson 38c: Ceilings, crushers & the rest of the lifts
+- **Goal:** Make crushing ceilings hurt, and finish the lifts and floors that are left.
+- **Concepts:** Ceiling movers (`ceiling_t`: lower to floor, raise to highest, crush and raise; `activeceilings`, stopping and restarting crushers); crushing in `P_ChangeSector` (10 damage every 4 tics, corpses to gibs, dropped items removed); crushing floors; raise-and-change lifts and perpetual lifts (`activeplats`, stasis); raise to the shortest lower texture; donuts.
+- **You'll build:** `specials/ceilings.ts`; the rest of `plats.ts`; crushing in `changeSector` (Lesson 37 built its height re-fit; damage is a minimal stand-in until Lesson 47); the crushing floor, raise-to-texture and donut rows in `floors.ts`; the ceiling, crusher and lift rows in the use and walk-over dispatch.
+- **Tests:** A crusher damages things on the right tics (printed table) and slows when blocked; stopping and restarting a crusher and a perpetual lift; raise-and-change copies the line's front flat; corpses become gibs.
+- **Observable outcome:** A test prints a crusher's ceiling height and a thing's health per tic; a perpetual lift stops and restarts in a synthetic map.
+- **Done when:** Crushers, perpetual lifts and the remaining floor types work on synthetic maps.
+- **Original refs:** `p_ceilng.c`, `p_plats.c` (`P_ActivateInStasis`, `EV_StopPlat`), `p_floor.c` (`EV_DoDonut`, `raiseToTexture`), `p_map.c` (`P_ChangeSector`, `PIT_ChangeSector`).
+- **Size:** M
+
+### Lesson 38d: Teleports
+- **Goal:** Walking into a teleporter moves you to its destination.
+- **Concepts:** `EV_Teleport`: the tagged sector's teleport-destination thing (`MT_TELEPORTMAN`); front side only; monster-only lines 125/126; missiles never teleport; `P_TeleportMove` stomps whatever stands on the destination; teleport fog at both ends; the player frozen for 18 tics with momentum zeroed.
+- **You'll build:** `specials/teleport.ts`; `teleportMove` in `map.ts`; the teleport rows (39, 97, 125, 126) in the walk-over dispatch. Telefrag damage is a minimal stand-in until Lesson 47.
+- **Tests:** A teleport line sends the player to the destination's position and angle only when crossed from the front, freezes them and spawns fog; monster-only lines ignore the player; missiles pass through; a thing on the destination is stomped.
+- **Observable outcome:** 📸 Walking into one of MAP01's teleporters (lines 97) moves you to its destination; screenshot of the view after teleporting.
+- **Done when:** MAP01's teleporters work.
+- **Original refs:** `p_telept.c` (`EV_Teleport`), `p_map.c` (`P_TeleportMove`, `PIT_StompThing`).
+- **Size:** S
 
 ### Lesson 39: Animated textures, damaging floors, secrets & light effects
 - **Goal:** Make the world feel alive: animated walls and flats, flickering lights, damaging floors and secret tracking.

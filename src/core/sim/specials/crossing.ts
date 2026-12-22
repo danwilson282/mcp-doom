@@ -1,11 +1,12 @@
 // Walking over a line: what a walk-over ("W") special does when something
-// crosses it. Our P_CrossSpecialLine (p_spec.c), the door and lift rows so
-// far. `tryMove` finds the crossings; `newWorld` points the level's
+// crosses it. Our P_CrossSpecialLine (p_spec.c), the door, lift, floor and
+// stairs rows so far. `tryMove` finds the crossings; `newWorld` points the level's
 // `crossSpecialLine` hook here.
 import type { Line } from '../../map/types';
 import type { LineSide } from '../map';
 import type { Mobj } from '../Mobj';
 import { type DoorWorld, evDoDoor } from './doors';
+import { evBuildStairs, evDoFloor } from './floors';
 import { evDoPlat } from './plats';
 
 /**
@@ -31,7 +32,7 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * `side` (0 front, 1 back): does what the special says. Our
  * `P_CrossSpecialLine` (p_spec.c).
  *
- * Built so far, the door and lift specials:
+ * Built so far, the door, lift, floor and stairs specials:
  *
  * | special | kind | does |
  * |---|---|---|
@@ -41,14 +42,19 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * | 86, 75, 90 | repeatable (WR) | doors: open, close, open-wait-close |
  * | 105, 106, 107 | repeatable (WR) | blazing open-wait-close, open, close |
  * | 88, 120 | repeatable (WR) | lifts, and blazing |
+ * | 19, 38, 36, 37 | once (W1) | tagged floors (`evDoFloor`): lower to the highest floor around, to the lowest, turbo, lower and change |
+ * | 5, 119, 130, 58, 59 | once (W1) | raise to the lowest ceiling around, to the next floor up, turbo, 24 up, 24 up and change |
+ * | 83, 82, 98, 84 | repeatable (WR) | the lowering floors |
+ * | 91, 128, 129, 92, 93 | repeatable (WR) | the raising floors |
+ * | 8, 100 | once (W1) | stairs (`evBuildStairs`): 8 high, slow; 16 high, fast |
  *
  * A W1 line's special is cleared after it fires, whatever it did: unlike a
  * switch, it doesn't check whether a sector started. Either side works;
- * only the teleports (not built yet) read `side`: they work from the front only.
+ * only the teleports (Lesson 38d) read `side`: they work from the front only.
  *
- * Not built yet: the floor, ceiling, crusher, light, stairs and exit lines
- * (Lessons 38b, 39 and 48), the door that closes for 30 seconds (16, 76:
- * Lesson 39), and teleports.
+ * Not built yet: the ceiling, crusher, other lift, crushing floor and
+ * raise-to-texture lines (Lesson 38c), teleports (Lesson 38d), lights and
+ * the door that closes for 30 seconds (16, 76: Lesson 39), exits (Lesson 48).
  */
 export function crossSpecialLine(world: DoorWorld, line: Line, side: LineSide, thing: Mobj): void {
   // Triggers that other things can activate.
@@ -92,6 +98,50 @@ export function crossSpecialLine(world: DoorWorld, line: Line, side: LineSide, t
       evDoPlat(world, line, 'blazeDWUS');
       line.special = 0;
       break;
+    case 5:
+      evDoFloor(world, line, 'raiseFloor');
+      line.special = 0;
+      break;
+    case 8:
+      evBuildStairs(world, line, 'build8');
+      line.special = 0;
+      break;
+    case 19:
+      evDoFloor(world, line, 'lowerFloor');
+      line.special = 0;
+      break;
+    case 36:
+      evDoFloor(world, line, 'turboLower');
+      line.special = 0;
+      break;
+    case 37:
+      evDoFloor(world, line, 'lowerAndChange');
+      line.special = 0;
+      break;
+    case 38:
+      evDoFloor(world, line, 'lowerFloorToLowest');
+      line.special = 0;
+      break;
+    case 58:
+      evDoFloor(world, line, 'raiseFloor24');
+      line.special = 0;
+      break;
+    case 59:
+      evDoFloor(world, line, 'raiseFloor24AndChange');
+      line.special = 0;
+      break;
+    case 100:
+      evBuildStairs(world, line, 'turbo16');
+      line.special = 0;
+      break;
+    case 119:
+      evDoFloor(world, line, 'raiseFloorToNearest');
+      line.special = 0;
+      break;
+    case 130:
+      evDoFloor(world, line, 'raiseFloorTurbo');
+      line.special = 0;
+      break;
 
     // RETRIGGERS (WR): all from here till end.
     case 75:
@@ -117,6 +167,33 @@ export function crossSpecialLine(world: DoorWorld, line: Line, side: LineSide, t
       break;
     case 120:
       evDoPlat(world, line, 'blazeDWUS');
+      break;
+    case 82:
+      evDoFloor(world, line, 'lowerFloorToLowest');
+      break;
+    case 83:
+      evDoFloor(world, line, 'lowerFloor');
+      break;
+    case 84:
+      evDoFloor(world, line, 'lowerAndChange');
+      break;
+    case 91:
+      evDoFloor(world, line, 'raiseFloor');
+      break;
+    case 92:
+      evDoFloor(world, line, 'raiseFloor24');
+      break;
+    case 93:
+      evDoFloor(world, line, 'raiseFloor24AndChange');
+      break;
+    case 98:
+      evDoFloor(world, line, 'turboLower');
+      break;
+    case 128:
+      evDoFloor(world, line, 'raiseFloorToNearest');
+      break;
+    case 129:
+      evDoFloor(world, line, 'raiseFloorTurbo');
       break;
   }
 }

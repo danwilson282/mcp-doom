@@ -10,6 +10,7 @@ import { ANG90 } from '../math/angle';
 import { toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { MTF_EASY, MTF_HARD } from '../map/loadThings';
+import { BUTTONTIME, changeSwitchTexture } from '../sim/specials/switches';
 import { Thinker } from '../sim/thinkers';
 import { sk_easy, sk_hard, sk_medium } from './skill';
 import { BT_ATTACK, emptyTicCmd, type TicCmd } from './ticcmd';
@@ -215,5 +216,29 @@ describe('Game: the map things and the thinker list (Lesson 35a)', () => {
     game.tick({ ...emptyTicCmd(), forwardmove: 25 });
     expect(seen).toEqual([[toFixed(64), 51199]]);
     expect(game.player!.mo.y).toBe(toFixed(64) + 51199);
+  });
+});
+
+describe('Game: buttons (Lesson 38b)', () => {
+  it('flips a lit button back after its 35 tics, after the thinkers have run (P_Ticker → P_UpdateSpecials)', () => {
+    const game = new Game();
+    game.loadLevel(twoRooms());
+    const world = game.world!;
+    const line = world.level.lines[0]!;
+    const side = world.level.sides[line.sidenum[0]]!;
+    side.midtexture = 'SW1COMP';
+    changeSwitchTexture(world, line, true);
+    const seen: string[] = [];
+    world.thinkers.add(
+      new (class extends Thinker {
+        override think(): void {
+          seen.push(side.midtexture);
+        }
+      })(),
+    );
+    for (let tic = 0; tic < BUTTONTIME; tic++) game.tick(emptyTicCmd());
+    expect(side.midtexture).toBe('SW1COMP');
+    // A thinker never sees it flipped back on the 35th tic: the buttons run after the thinkers.
+    expect(seen.every((t) => t === 'SW2COMP')).toBe(true);
   });
 });

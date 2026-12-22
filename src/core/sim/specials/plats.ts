@@ -1,7 +1,7 @@
 // Lifts: a sector whose floor sinks to the floor next to it, waits and
 // rises back. Our p_plats.c (plat_t, T_PlatRaise, EV_DoPlat).
 //
-// Not built yet (Lesson 38b): the lifts that raise and change their floor
+// Not built yet (Lesson 38c): the lifts that raise and change their floor
 // texture, perpetual lifts and stopping them (`activeplats`, stasis), and
 // the lift sounds (Lesson 53).
 import type { Line, Sector } from '../../map/types';
@@ -23,7 +23,7 @@ export type PlatType =
   /** `downWaitUpStay`, twice as fast. */
   | 'blazeDWUS';
 
-/** Where a lift is in its run (`plat_e`). Vanilla's fourth, `in_stasis`, comes with stopping lifts (Lesson 38b). */
+/** Where a lift is in its run (`plat_e`). Vanilla's fourth, `in_stasis`, comes with stopping lifts (Lesson 38c). */
 export type PlatStatus = 'up' | 'down' | 'waiting';
 
 /**
@@ -101,7 +101,7 @@ export class Plat extends Thinker {
  * Starts a lift of `type` on every sector tagged like `line` that isn't
  * already moving: what a switch or a walk-over line does. Returns true if
  * it started at least one. Our `EV_DoPlat` (p_plats.c); its `amount`
- * argument only matters for the raise-by-amount lifts (Lesson 38b).
+ * argument only matters for the raise-by-amount lifts (Lesson 38c).
  */
 export function evDoPlat(world: DoorWorld, line: Pick<Line, 'tag'>, type: PlatType): boolean {
   let rtn = false;

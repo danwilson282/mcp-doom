@@ -17,7 +17,7 @@ import { S_PLAY, S_PLAY_RUN1 } from './info';
 import { setThingPosition, unsetThingPosition } from './map';
 import type { Mobj } from './Mobj';
 import { setMobjState } from './mobjState';
-import type { DoorWorld } from './specials/doors';
+import type { UseWorld } from './specials/use';
 import { useLines } from './specials/use';
 
 /** The player's radius (p_local.h): 16 map units. */
@@ -205,7 +205,7 @@ export function calcHeight(player: Player, leveltime: number): void {
  * drawn after a tic shows the body where it now is, with the eyes from the
  * start of the tic. Vanilla does the same.
  */
-export function playerThink(world: DoorWorld, player: Player, leveltime: number): void {
+export function playerThink(world: UseWorld, player: Player, leveltime: number): void {
   movePlayer(player);
   calcHeight(player, leveltime);
 

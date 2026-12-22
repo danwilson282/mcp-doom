@@ -5,6 +5,7 @@ import type { Level } from '../map/Level';
 import { Random } from '../math/random';
 import { type Player, playerThink } from '../sim/player';
 import { newWorld, spawnMapThings, type World } from '../sim/spawn';
+import { updateButtons } from '../sim/specials/switches';
 import { type Skill, sk_medium } from './skill';
 import { emptyTicCmd, type TicCmd } from './ticcmd';
 
@@ -68,6 +69,7 @@ export class Game {
       this.player.cmd = this.cmd;
       playerThink(this.world, this.player, this.leveltime);
       this.world.thinkers.run(); // P_RunThinkers
+      updateButtons(this.world); // P_UpdateSpecials: buttons only so far (Lesson 39 adds the rest)
       this.leveltime++; // P_Ticker, after the thinkers
     }
     this.gametic++;
