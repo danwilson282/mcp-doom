@@ -112,6 +112,12 @@ export interface McpDoomDebugHook {
   /** Give player 1 power-up `power` (`pw_*`), as picking it up would, and redraw: our IDBEHOLD cheat. Ignored for an unknown number or with no level. */
   givePower(power: number): void;
   /**
+   * Give player 1 weapon `weapon` (`wp_*`) as picking it up off the floor
+   * would (2 clips of its ammo, and a switch to it if it's new), and redraw.
+   * Ignored for an unknown number or with no level (Lesson 43a).
+   */
+  giveWeapon(weapon: number): void;
+  /**
    * Player 1's two psprites, weapon then flash: each one's state by name
    * (null when off), tics left, and screen position (fixed), or null with
    * no level (Lesson 42a).

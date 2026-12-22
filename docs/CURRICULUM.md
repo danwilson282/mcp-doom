@@ -1,6 +1,6 @@
 # MCP-Doom curriculum: building a WAD-format engine from scratch
 
-This is the full build journey: **66 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
+This is the full build journey: **68 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
 
 ## How a lesson works
 
@@ -632,15 +632,35 @@ Every lesson below uses these fields:
 - **Original refs:** `p_map.c` (`P_AimLineAttack`, `PTR_AimTraverse`, `P_LineAttack`, `PTR_ShootTraverse`), `p_mobj.c` (`P_SpawnPuff`, `P_SpawnBlood`), `p_pspr.c` (`P_BulletSlope`, `P_GunShot`, `A_Punch`, `A_FirePistol`, `A_FireShotgun`, `A_FireShotgun2`, `A_FireCGun`).
 - **Size:** M
 
-### Lesson 43: Player weapons II: projectiles, splash & melee
-- **Goal:** Fire rockets and plasma that fly, collide and explode with splash damage.
-- **Concepts:** Missiles as mobjs with `MF_MISSILE`; `P_SpawnPlayerMissile` (autoaim slope); missile collision in `P_XYMovement` → `P_ExplodeMissile`; `P_RadiusAttack` (blockmap thing iteration, distance falloff, sight check); melee (fist and chainsaw range); barrels chain-exploding.
-- **You'll build:** `src/core/sim/missiles.ts`, `radiusAttack` in `attack.ts`, `blockThingsIterator`, the remaining weapon actions, and `P_ShootSpecialLine` (gun-activated lines 24, 46, 47, which `lineAttack` passes by since 42b).
-- **Tests:** Missile travel per tic; impact on a wall and on a thing; splash damage falloff; a barrel chain reaction on a synthetic map.
-- **Observable outcome:** 📸 Rockets fly, plasma and the shotguns work, and barrels chain-explode; screenshot mid-explosion.
-- **Done when:** All player weapons work.
-- **Original refs:** `p_mobj.c` (`P_SpawnMissile`, `P_SpawnPlayerMissile`, `P_ExplodeMissile`), `p_map.c` (`P_RadiusAttack`, `PIT_RadiusAttack`), `p_maputl.c` (`P_BlockThingsIterator`).
+### Lesson 43a: Missiles: rockets & plasma that fly and explode
+- **Goal:** Fire rockets, plasma and the BFG ball as projectiles that fly through the level and explode on whatever they hit.
+- **Concepts:** Missiles as mobjs (`MF_MISSILE`, no gravity, not in the blockmap) remembering who fired them (`target`); `P_SpawnPlayerMissile` (autoaim's slope *and* the angle it found, with three tries then straight ahead); `P_CheckMissileSpawn` (a half step out of the barrel, so a rocket fired into a wall bursts at once); missile collision in `PIT_CheckThing` (over and under, no hitting your own kind, damage `(P_Random % 8 + 1) × damage`) and `PIT_CheckLine` (impassable lines don't stop missiles); `P_XYMovement` → `P_ExplodeMissile`, the sky hack (`ceilingline`), no friction; `P_ZMovement` bursting on floors and ceilings; `P_MobjThinker` stopping when the move removed the thing.
+- **You'll build:** `src/core/sim/missiles.ts` (`spawnPlayerMissile`, `checkMissileSpawn`, `explodeMissile`), the `MF_MISSILE` parts of `checkThing`, `checkLineAgainstBox`, `xyMovement`, `zMovement` and `mobjThinker`, `Mobj.target` and `Mobj.world`, and `A_FireMissile`, `A_FirePlasma`, `A_FireBFG`.
+- **Tests:** Missile travel per tic; spawn inside a wall; impact on a wall, a floor, a ceiling and a thing; over and under; same-species; the sky hack; autoaim's angle.
+- **Observable outcome:** 📸 A rocket flies down a MAP01 room and bursts on the far wall; screenshots of it in flight and exploding.
+- **Done when:** The rocket launcher, plasma rifle and BFG fire projectiles that fly, explode on impact and hurt what they hit (splash damage is 43b).
+- **Original refs:** `p_mobj.c` (`P_SpawnPlayerMissile`, `P_CheckMissileSpawn`, `P_ExplodeMissile`, `P_XYMovement`, `P_ZMovement`, `P_MobjThinker`), `p_map.c` (`PIT_CheckThing`, `PIT_CheckLine`), `p_pspr.c` (`A_FireMissile`, `A_FirePlasma`, `A_FireBFG`). A monster's `P_SpawnMissile` waits for Lesson 46.
 - **Size:** M
+
+### Lesson 43b: Splash damage & barrels
+- **Goal:** Explosions hurt everything near them, barrels set each other off, and the BFG sprays its tracers.
+- **Concepts:** `P_RadiusAttack` (the blockmap box around the blast, `P_BlockThingsIterator`, distance falloff from the edge of the victim's box, the Cyberdemon and Spider Mastermind shrugging it off, the sight check); `A_Explode`; a barrel's death running `A_Explode`, so one blast chains into the next; `A_BFGSpray` (40 tracers from the shooter, `MT_EXTRABFG`, 15 rolls of `P_Random & 7`).
+- **You'll build:** `radiusAttack` in `attack.ts`, `A_Explode`, `A_BFGSpray`, and a stand-in sight check that Lesson 44 replaces.
+- **Tests:** Splash damage falloff; immune bosses; a barrel chain reaction on a synthetic map; BFG spray damage with a fixed RNG.
+- **Observable outcome:** 📸 A rocket into MAP01's barrels sets them off one after another; screenshot mid-explosion.
+- **Done when:** Rockets and barrels do splash damage and barrels chain-explode; the BFG's spray hurts what the shooter faces.
+- **Original refs:** `p_map.c` (`P_RadiusAttack`, `PIT_RadiusAttack`), `p_maputl.c` (`P_BlockThingsIterator`), `p_enemy.c` (`A_Explode`), `p_pspr.c` (`A_BFGSpray`).
+- **Size:** S
+
+### Lesson 43c: The chainsaw & gun-activated lines
+- **Goal:** The chainsaw pulls you onto what it cuts, and shooting a switch line works it.
+- **Concepts:** `A_Saw` (melee at `MELEERANGE + 1`, turning towards the target by at most a step, `MF_JUSTATTACKED`); `P_ShootSpecialLine` (gun-activated lines 24, 46, 47, which `lineAttack` passes by since 42b; only 46 for monsters).
+- **You'll build:** `A_Saw`, `shootSpecialLine` and its call from `lineAttack`.
+- **Tests:** The saw's damage and turn with a fixed RNG; no kickback from the saw; shooting each gun line; monsters only open 46.
+- **Observable outcome:** 📸 Shooting a gun switch on a Freedoom map opens its door; screenshot of it opening.
+- **Done when:** All player weapons work, and gun-activated lines respond to shots.
+- **Original refs:** `p_pspr.c` (`A_Saw`), `p_spec.c` (`P_ShootSpecialLine`).
+- **Size:** S
 
 ### Lesson 44: Line of sight
 - **Goal:** Decide whether one thing can see another, quickly and exactly.

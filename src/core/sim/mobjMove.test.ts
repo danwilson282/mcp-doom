@@ -1,16 +1,21 @@
 import { describe, expect, it } from '@jest/globals';
-import { mapLumps } from '../../../test/helpers/mapBuilder';
+import { mapLumps, type MapSectorSpec } from '../../../test/helpers/mapBuilder';
 import { playerAt, thingAt } from '../../../test/helpers/thingAt';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
+import { sk_medium } from '../game/skill';
 import { emptyTicCmd } from '../game/ticcmd';
 import { type Level, loadLevel } from '../map/Level';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
+import { Random } from '../math/random';
+import { SKYFLATNAME } from '../render/sky';
 import { Wad } from '../wad/Wad';
+import { mobjinfo, mobjType, stateNum } from './info';
 import type { Mobj } from './Mobj';
-import { MF_NOGRAVITY } from './mobjFlags';
+import { MF_MISSILE, MF_NOGRAVITY } from './mobjFlags';
 import { FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMovement } from './mobjMove';
 import { VIEWHEIGHT } from './player';
+import { newWorld, spawnMobj, type World } from './spawn';
 
 /** The two-room fixture: walls at x = 0, x = 256, y = 0 and y = 128; floors 0 (west) and 24 (east). */
 const twoRooms = (): Level => loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', TWO_ROOM_MAP))), 'MAP01');
@@ -326,5 +331,89 @@ describe('mobjThinker (P_MobjThinker): what every mobj does each tic', () => {
     const mo = thingAt(openField(), 0, 0, { z: 24, floor: 24 });
     mobjThinker(mo);
     expect([mo.x, mo.y, mo.z, mo.momx, mo.momy, mo.momz]).toEqual([0, 0, toFixed(24), 0, 0, 0]);
+  });
+});
+
+describe('missiles in flight (the MF_MISSILE parts of P_XYMovement, P_ZMovement, P_MobjThinker)', () => {
+  /** The two-room map in a fresh world, with `sectors` swapped in (to lower a ceiling, or make it sky). */
+  function roomsWorld(sectors: readonly MapSectorSpec[] = TWO_ROOM_MAP.sectors): World {
+    return newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, sectors }))), 'MAP01'), sk_medium, new Random());
+  }
+  /** A rocket at (x, y, z) map units with momentum (momx, momy, momz) in map units a tic. */
+  function rocketAt(world: World, x: number, y: number, z: number, mom: [number, number, number]): Mobj {
+    const mo = spawnMobj(world, toFixed(x), toFixed(y), toFixed(z), mobjinfo[mobjType('MT_ROCKET')]!);
+    [mo.momx, mo.momy, mo.momz] = mom.map(toFixed) as [number, number, number];
+    return mo;
+  }
+  const S_EXPLODE1 = stateNum('S_EXPLODE1');
+
+  it('flies at its full speed every tic: no friction, even skimming the floor', () => {
+    const world = roomsWorld();
+    const rocket = rocketAt(world, 40, 64, 0, [10, 0, 0]);
+    xyMovement(world.level, rocket);
+    xyMovement(world.level, rocket);
+    expect(rocket.x).toBe(toFixed(60));
+    expect(rocket.momx).toBe(toFixed(10));
+  });
+
+  it('bursts on a wall: stopped dead, in its death state, no longer a missile', () => {
+    const world = roomsWorld();
+    // 8 units from the east wall (x 256), radius 11: the next 10-unit step is blocked.
+    const rocket = rocketAt(world, 237, 64, 40, [10, 0, 0]);
+    mobjThinker(rocket);
+    expect(rocket.state).toBe(S_EXPLODE1);
+    expect(rocket.flags & MF_MISSILE).toBe(0);
+    expect([rocket.momx, rocket.momy, rocket.momz]).toEqual([0, 0, 0]);
+    expect(rocket.x).toBe(toFixed(237));
+  });
+
+  it("bursts on a step more than 24 above it, but rides up one that isn't (it's a tryMove like a walker's)", () => {
+    const high = roomsWorld([TWO_ROOM_MAP.sectors[0]!, { floor: 40, ceiling: 128 }]);
+    const blocked = rocketAt(high, 110, 64, 0, [10, 0, 0]);
+    xyMovement(high.level, blocked);
+    expect(blocked.state).toBe(S_EXPLODE1);
+
+    const world = roomsWorld(); // the usual 24-unit step
+    const skims = rocketAt(world, 110, 64, 0, [10, 0, 0]);
+    xyMovement(world.level, skims);
+    expect(skims.flags & MF_MISSILE).toBeTruthy();
+    expect(skims.floorz).toBe(toFixed(24)); // zMovement then finds it under its floor: it bursts there
+    zMovement(skims);
+    expect(skims.state).toBe(S_EXPLODE1);
+  });
+
+  it('bursts on the floor and on the ceiling (zMovement), set on the surface it hit', () => {
+    const world = roomsWorld();
+    const down = rocketAt(world, 64, 64, 5, [0, 0, -10]);
+    zMovement(down);
+    expect([down.z, down.state, down.flags & MF_MISSILE]).toEqual([0, S_EXPLODE1, 0]);
+
+    const up = rocketAt(world, 64, 64, 110, [0, 0, 15]);
+    zMovement(up);
+    expect(up.z).toBe(toFixed(128 - 8)); // its 8-unit height under the ceiling
+    expect(up.state).toBe(S_EXPLODE1);
+  });
+
+  it('the sky hack: blocked by the wall under a lower sky, it vanishes instead of bursting', () => {
+    // The west room (line 6's back sector) gets a sky ceiling at 64. A rocket
+    // at 80 in the east room, flying west, can't fit under it.
+    const world = roomsWorld([{ floor: 0, ceiling: 64, ceilingpic: SKYFLATNAME }, TWO_ROOM_MAP.sectors[1]!]);
+    const rocket = rocketAt(world, 140, 64, 80, [-10, 0, 0]);
+    const tics = rocket.tics;
+    mobjThinker(rocket);
+    expect(rocket.removed).toBe(true);
+    expect(rocket.state).not.toBe(S_EXPLODE1);
+    // Removed mid-move: the rest of the tic (zMovement, the state's countdown) is skipped.
+    expect(rocket.tics).toBe(tics);
+  });
+
+  it("VANILLA QUIRK: the hack asks only the line's back sector, so a sky on the front side still gets a burst", () => {
+    // Now the east room (line 6's front sector) has the low sky. A rocket at
+    // 80 in the west, flying east, hits the wall under that sky and explodes.
+    const world = roomsWorld([TWO_ROOM_MAP.sectors[0]!, { floor: 24, ceiling: 64, ceilingpic: SKYFLATNAME }]);
+    const rocket = rocketAt(world, 112, 64, 80, [10, 0, 0]);
+    mobjThinker(rocket);
+    expect(rocket.removed).toBe(false);
+    expect(rocket.state).toBe(S_EXPLODE1);
   });
 });

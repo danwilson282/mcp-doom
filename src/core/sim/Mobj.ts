@@ -1,12 +1,20 @@
 // A map object: anything that stands in the level and can be drawn, moved,
 // shot or picked up. Our `mobj_t` (p_mobj.h): the parts built so far. Its
-// target, threshold and the rest arrive with the lessons that use them.
+// threshold, movedir and the rest arrive with the lessons that use them.
 import type { Level } from '../map/Level';
 import type { MapThing, Subsector } from '../map/types';
 import { type MobjInfo, states } from './info';
 import { mobjThinker } from './mobjMove';
 import type { Player } from './player';
+import type { World } from './spawn';
 import { Thinker } from './thinkers';
+
+/**
+ * The parts of the world a thing's own code reaches for while it moves and
+ * acts: the level, the dice, and the thinker list for what it spawns.
+ * Vanilla's play code reads all three from globals.
+ */
+export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers'>;
 
 export class Mobj extends Thinker {
   // Where it is. Map values are 16.16 fixed; `angle` is BAM.
@@ -72,6 +80,13 @@ export class Mobj extends Thinker {
   bprev: Mobj | null = null;
 
   /**
+   * Who this thing is after or came from: for a missile, whoever fired it
+   * (so it can't hit them, and they get the blame for what it hurts). A
+   * monster's quarry arrives with Lesson 45.
+   */
+  target: Mobj | null = null;
+
+  /**
    * Which player a monster checks first when it looks for one (Lesson 45).
    * Rolled at spawn, so spawning uses the RNG.
    */
@@ -91,6 +106,13 @@ export class Mobj extends Thinker {
    * through. (Vanilla's play code reads the level from globals.)
    */
   level!: Level;
+
+  /**
+   * The world it's in, set by `spawnMobj` (so `world.level` is `level`):
+   * what a missile needs to roll damage and explode. Mobjs made by hand in
+   * tests, with no world, can't be missiles.
+   */
+  world!: MobjWorld;
 
   /**
    * A mobj of type `info`, in its spawn state: the part of `P_SpawnMobj`

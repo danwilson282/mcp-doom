@@ -11,11 +11,12 @@ import { Wad } from '../wad/Wad';
 import { approxDistance, boxOnLineSide, changeSector, checkPosition, hitSlideLine, lineOpening, pointOnLineSide, slideMove, teleportMove, thingHeightClip, thingLinks, tryMove } from './map';
 import { sk_medium } from '../game/skill';
 import { Random } from '../math/random';
-import { states } from './info';
+import { mobjinfo, mobjType, states } from './info';
 import { Mobj } from './Mobj';
-import { MF_DROPOFF, MF_DROPPED, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
+import { spawnPlayerMissile } from './missiles';
+import { MF_DROPOFF, MF_DROPPED, MF_MISSILE, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
 import { removeMobj } from './mobjState';
-import { newWorld, type World } from './spawn';
+import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
 import { DOOR_SECTOR, doorMap } from '../../../test/helpers/doorMap';
 import { playerAt, thingAt } from '../../../test/helpers/thingAt';
 
@@ -162,8 +163,8 @@ describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
   const clear = (level: Level, x: number, y: number) => checkPosition(level, at(level, x, y), toFixed(x), toFixed(y));
 
   it('is clear in the middle of a room, with that sector’s floor and ceiling', () => {
-    expect(clear(twoRooms(), 64, 64)).toEqual({ floorz: 0, ceilingz: toFixed(128), dropoffz: 0, spechit: [] });
-    expect(clear(twoRooms(), 192, 64)).toEqual({ floorz: toFixed(24), ceilingz: toFixed(128), dropoffz: toFixed(24), spechit: [] });
+    expect(clear(twoRooms(), 64, 64)).toEqual({ floorz: 0, ceilingz: toFixed(128), dropoffz: 0, spechit: [], ceilingline: null });
+    expect(clear(twoRooms(), 192, 64)).toEqual({ floorz: toFixed(24), ceilingz: toFixed(128), dropoffz: toFixed(24), spechit: [], ceilingline: null });
   });
 
   it('is blocked where the box crosses a one-sided wall', () => {
@@ -184,7 +185,7 @@ describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
   it('lets the box straddle an open two-sided line, narrowing to its opening', () => {
     // Standing across x = 128: the floor is the higher of the two (24), the
     // dropoff the lower (0): half the box hangs over a 24-unit drop.
-    expect(clear(twoRooms(), 128, 64)).toEqual({ floorz: toFixed(24), ceilingz: toFixed(128), dropoffz: 0, spechit: [] });
+    expect(clear(twoRooms(), 128, 64)).toEqual({ floorz: toFixed(24), ceilingz: toFixed(128), dropoffz: 0, spechit: [], ceilingline: null });
   });
 
   it('is blocked by a two-sided line flagged ML_BLOCKING (an impassable railing)', () => {
@@ -828,5 +829,110 @@ describe('teleportMove (P_TeleportMove, PIT_StompThing)', () => {
     world.gamemap = 30;
     expect(teleportMove(world, monster, toFixed(192), toFixed(64))).toBe(true);
     expect(inTheWay.health).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('missiles hit what they touch (the MF_MISSILE parts of PIT_CheckThing and PIT_CheckLine)', () => {
+  /** The two-room map in a fresh world; `line6Flags` replaces the middle line's flags. */
+  function rooms(line6Flags = ML_TWOSIDED): World {
+    const linedefs = TWO_ROOM_MAP.linedefs.map((l, i) => (i === 6 ? { ...l, flags: line6Flags } : l));
+    return newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', { ...TWO_ROOM_MAP, linedefs }))), 'MAP01'), sk_medium, new Random());
+  }
+  /** A `name` thing at (x, y) map units, feet at `z` (default: on the floor). */
+  const put = (world: World, name: string, x: number, y: number, z?: number): Mobj =>
+    spawnMobj(world, toFixed(x), toFixed(y), z === undefined ? ONFLOORZ : toFixed(z), mobjinfo[mobjType(name)]!);
+  /** A `name` missile at (x, y, z) map units, fired by `target`. */
+  function missile(world: World, name: string, x: number, y: number, z: number, target: Mobj | null): Mobj {
+    const mo = put(world, name, x, y, z);
+    mo.target = target;
+    return mo;
+  }
+
+  it('is blocked by a shootable thing it overlaps, and hurts it for (P_Random % 8 + 1) × its damage, blamed on its shooter', () => {
+    const world = rooms();
+    const shooter = put(world, 'MT_POSSESSED', 20, 64);
+    const demon = put(world, 'MT_SERGEANT', 64, 64); // 150 health, radius 30
+    const ball = missile(world, 'MT_PLASMA', 20, 64, 20, shooter); // damage 5
+    const twin = new Random();
+    twin.state = world.rng.state;
+    const damage = ((twin.pRandom() % 8) + 1) * 5;
+
+    expect(tryMove(world.level, ball, toFixed(40), toFixed(64))).toBe(false);
+    expect(demon.health).toBe(150 - damage);
+    // Kicked back, away from the plasma ball (the inflictor), east.
+    expect(demon.momx).toBeGreaterThan(0);
+  });
+
+  it('flies over and under things: only an overlap in height counts', () => {
+    const world = rooms();
+    const zombie = put(world, 'MT_POSSESSED', 64, 64); // z 0..56
+    const over = missile(world, 'MT_ROCKET', 40, 64, 57, null);
+    expect(tryMove(world.level, over, toFixed(50), toFixed(64))).toBe(true);
+    zombie.z = toFixed(30); // now 30..86: a rocket from 0..8 passes under it
+    const under = missile(world, 'MT_ROCKET', 40, 64, 0, null);
+    under.z = toFixed(21); // top at 29, below the zombie's feet
+    expect(tryMove(world.level, under, toFixed(50), toFixed(64))).toBe(true);
+    expect(zombie.health).toBe(20);
+  });
+
+  it("passes through its own shooter (or the first step out of the barrel would hit them)", () => {
+    const world = rooms();
+    const shooter = put(world, 'MT_POSSESSED', 64, 64);
+    const rocket = missile(world, 'MT_ROCKET', 64, 64, 32, shooter);
+    expect(tryMove(world.level, rocket, toFixed(74), toFixed(64))).toBe(true);
+    expect(shooter.health).toBe(20);
+  });
+
+  it("explodes on the shooter's own kind but does them no harm; the barons and hell knights count as one kind", () => {
+    const world = rooms();
+    const imp = put(world, 'MT_TROOP', 20, 64);
+    const other = put(world, 'MT_TROOP', 64, 64);
+    const before = world.rng.state.prndindex;
+    expect(tryMove(world.level, missile(world, 'MT_ROCKET', 20, 64, 20, imp), toFixed(40), toFixed(64))).toBe(false);
+    expect(other.health).toBe(60);
+
+    const knight = put(world, 'MT_KNIGHT', 200, 64);
+    const baron = put(world, 'MT_BRUISER', 240, 64, 24);
+    expect(tryMove(world.level, missile(world, 'MT_ROCKET', 200, 64, 40, knight), toFixed(215), toFixed(64))).toBe(false);
+    expect(baron.health).toBe(1000);
+    // No damage rolled: only the spawns' own rolls (5 things, 2 rockets).
+    expect(world.rng.state.prndindex).toBe(before + 4);
+  });
+
+  it('a player’s missile still hurts another player', () => {
+    const world = rooms();
+    const p1 = put(world, 'MT_PLAYER', 20, 64);
+    const p2 = put(world, 'MT_PLAYER', 64, 64);
+    expect(tryMove(world.level, missile(world, 'MT_ROCKET', 20, 64, 20, p1), toFixed(40), toFixed(64))).toBe(false);
+    expect(p2.health).toBeLessThan(100);
+  });
+
+  it('a solid thing that can’t be hurt (a pillar) stops it; an item doesn’t, and isn’t picked up', () => {
+    const world = rooms();
+    const pillar = put(world, 'MT_MISC31', 64, 64); // 16 tall: the rocket at 5..13 meets it
+    expect(pillar.flags & (MF_SOLID | MF_SHOOTABLE)).toBe(MF_SOLID);
+    expect(tryMove(world.level, missile(world, 'MT_ROCKET', 40, 64, 5, null), toFixed(50), toFixed(64))).toBe(false);
+
+    const world2 = rooms();
+    const medikit = put(world2, 'MT_MISC11', 64, 64);
+    expect(tryMove(world2.level, missile(world2, 'MT_ROCKET', 40, 64, 0, null), toFixed(50), toFixed(64))).toBe(true);
+    expect(medikit.removed).toBe(false);
+  });
+
+  it('flies through an impassable two-sided line (ML_BLOCKING), which still stops a walker', () => {
+    const world = rooms(ML_TWOSIDED | ML_BLOCKING);
+    const rocket = missile(world, 'MT_ROCKET', 112, 64, 40, null);
+    expect(tryMove(world.level, rocket, toFixed(122), toFixed(64))).toBe(true);
+    const walker = thingAt(world.level, 100, 64);
+    expect(tryMove(world.level, walker, toFixed(116), toFixed(64))).toBe(false);
+  });
+
+  it('spawnPlayerMissile at point-blank range bursts on the monster in front, hurting it', () => {
+    const world = rooms();
+    const shooter = put(world, 'MT_PLAYER', 20, 64);
+    const demon = put(world, 'MT_SERGEANT', 68, 64); // its box starts 18 units ahead
+    const rocket = spawnPlayerMissile(world, shooter, mobjinfo[mobjType('MT_ROCKET')]!);
+    expect(rocket.flags & MF_MISSILE).toBe(0);
+    expect(demon.health).toBeLessThan(150);
   });
 });

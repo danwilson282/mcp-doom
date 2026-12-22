@@ -8,7 +8,7 @@ import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
 import { BT_ATTACK } from '../game/ticcmd';
 import { type Aim, aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE } from './attack';
-import { S_PLAY, S_PLAY_ATK1, S_PLAY_ATK2, stateNum } from './info';
+import { mobjinfo, mobjType, S_PLAY, S_PLAY_ATK1, S_PLAY_ATK2, stateNum } from './info';
 import {
   am_cell,
   am_clip,
@@ -28,6 +28,7 @@ import {
   wp_shotgun,
   wp_supershotgun,
 } from './items';
+import { spawnPlayerMissile } from './missiles';
 import type { Mobj } from './Mobj';
 import { setMobjState } from './mobjState';
 import type { Player } from './player';
@@ -348,6 +349,52 @@ export function A_Punch(world: WeaponWorld, player: Player): void {
   if (aim.linetarget) mo.angle = pointToAngle2(mo.x, mo.y, aim.linetarget.x, aim.linetarget.y);
 }
 
+const MT_ROCKET = mobjinfo[mobjType('MT_ROCKET')]!;
+const MT_PLASMA = mobjinfo[mobjType('MT_PLASMA')]!;
+const MT_BFG = mobjinfo[mobjType('MT_BFG')]!;
+
+/** Spends `n` of the weapon in hand's ammo. */
+function spendAmmo(player: Player, n: number): void {
+  const type = weaponinfo[player.readyweapon]!.ammo;
+  player.ammo[type] = player.ammo[type]! - n;
+}
+
+/**
+ * A rocket: one spent, and a rocket fired (`spawnPlayerMissile`). Our
+ * `A_FireMissile` (p_pspr.c). Its flash came first, from `A_GunFlash`,
+ * eight tics earlier in the attack states.
+ */
+export function A_FireMissile(world: WeaponWorld, player: Player): void {
+  spendAmmo(player, 1);
+  spawnPlayerMissile(world, player.mo, MT_ROCKET);
+}
+
+/**
+ * A plasma shot: a cell spent, one of the two flash frames picked by
+ * P_Random & 1 (so the muzzle flickers), and a plasma ball fired. Our
+ * `A_FirePlasma` (p_pspr.c). No body frame: the plasma rifle's attack
+ * leaves the body in S_PLAY_ATK1.
+ */
+export function A_FirePlasma(world: WeaponWorld, player: Player): void {
+  spendAmmo(player, 1);
+  setPsprite(world, player, ps_flash, weaponinfo[player.readyweapon]!.flashstate + (world.rng.pRandom() & 1));
+  spawnPlayerMissile(world, player.mo, MT_PLASMA);
+}
+
+/**
+ * The BFG fires: BFGCELLS spent and the big ball launched. Our
+ * `A_FireBFG` (p_pspr.c). It's the last of a long wind-up: a sound
+ * (`A_BFGsound`) 20 tics, then the flash (`A_GunFlash`) 10 more. The
+ * ball's spray when it lands is Lesson 43b's.
+ */
+export function A_FireBFG(world: WeaponWorld, player: Player): void {
+  spendAmmo(player, BFGCELLS);
+  spawnPlayerMissile(world, player.mo, MT_BFG);
+}
+
+/** The BFG starts to charge: only a sound (Lesson 53). Our `A_BFGsound`. */
+export function A_BFGsound(): void {}
+
 /** The super shotgun breaks open: only a sound (Lesson 53). Our `A_OpenShotgun2`. */
 export function A_OpenShotgun2(): void {}
 
@@ -361,8 +408,8 @@ export function A_CloseShotgun2(world: WeaponWorld, player: Player): void {
 
 /** Every weapon action info.c names that's still a stub, with the lesson that builds it. */
 export const STUBBED_WEAPON_ACTIONS: readonly string[] = [
-  // Lesson 43: projectiles and the chainsaw.
-  'A_FireMissile', 'A_Saw', 'A_FirePlasma', 'A_BFGsound', 'A_FireBFG',
+  // Lesson 43c: the chainsaw.
+  'A_Saw',
 ];
 
 const stub: PspActionFn = () => {};
@@ -384,6 +431,10 @@ export const weaponActions: Record<string, PspActionFn> = {
   A_FireShotgun2,
   A_FireCGun,
   A_Punch,
+  A_FireMissile,
+  A_FirePlasma,
+  A_FireBFG,
+  A_BFGsound,
   A_OpenShotgun2,
   A_LoadShotgun2,
   A_CloseShotgun2,

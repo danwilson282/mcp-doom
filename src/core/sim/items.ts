@@ -114,6 +114,11 @@ export type PowerType =
   | typeof pw_allmap
   | typeof pw_infrared;
 
+/** Whether `n` is one of the nine `wp_*` weapons (not `wp_nochange`): for input from outside, like `isPowerType`. */
+export function isWeaponType(n: number): n is WeaponType {
+  return Number.isInteger(n) && n >= 0 && n < NUMWEAPONS;
+}
+
 /** Whether `n` is one of the `pw_*` numbers (for input from outside: the debug hook, later an agent). */
 export function isPowerType(n: number): n is PowerType {
   return Number.isInteger(n) && n >= 0 && n < NUMPOWERS;

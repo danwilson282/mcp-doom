@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   am_cell,
   isPowerType,
+  isWeaponType,
   it_bluecard,
   it_blueskull,
   it_redcard,
@@ -94,5 +95,12 @@ describe('isPowerType', () => {
   it('accepts the six pw_* numbers and nothing else', () => {
     expect([0, 1, 2, 3, 4, 5].every(isPowerType)).toBe(true);
     expect([-1, 6, 1.5, NaN].some(isPowerType)).toBe(false);
+  });
+});
+
+describe('isWeaponType', () => {
+  it('accepts the nine wp_* weapons, not wp_nochange or anything else', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8].every(isWeaponType)).toBe(true);
+    expect([-1, 9, 2.5, NaN].some(isWeaponType)).toBe(false);
   });
 });

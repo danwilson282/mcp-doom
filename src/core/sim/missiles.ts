@@ -1,0 +1,96 @@
+// Missiles: projectiles that fly through the level as mobjs and burst on
+// whatever stops them. Our missile slice of p_mobj.c (P_ExplodeMissile,
+// P_CheckMissileSpawn, P_SpawnPlayerMissile). The flying itself is ordinary
+// movement (mobjMove.ts); what a missile does when it bumps into a thing or
+// a line is in map.ts's checks.
+import { toFineIndex } from '../math/angle';
+import { FixedMul, FRACUNIT } from '../math/fixed';
+import { finecosine, finesine } from '../math/tables';
+import { aimLineAttack } from './attack';
+import type { MobjInfo } from './info';
+import { tryMove } from './map';
+import type { Mobj, MobjWorld } from './Mobj';
+import { MF_MISSILE } from './mobjFlags';
+import { setMobjState } from './mobjState';
+import { spawnMobj } from './spawn';
+
+/**
+ * A missile has hit something: it stops dead, goes to its death state (the
+ * fireball), 0–3 tics short so a volley doesn't burst in lockstep, and is
+ * no longer a missile, so nothing it touches from now on is hit again. Our
+ * `P_ExplodeMissile` (p_mobj.c).
+ *
+ * Not built yet: its death sound (Lesson 53).
+ */
+export function explodeMissile(mo: Mobj): void {
+  mo.momx = mo.momy = mo.momz = 0;
+  setMobjState(mo, mo.info.deathstate);
+  mo.tics -= mo.world.rng.pRandom() & 3;
+  if (mo.tics < 1) mo.tics = 1;
+  mo.flags &= ~MF_MISSILE;
+}
+
+/**
+ * A missile just out of the launcher: 0–3 tics off its first frame, then
+ * moved half its momentum on, so it starts clear of the shooter's body. If
+ * even that move is blocked (fired point-blank into a wall or a monster),
+ * it explodes there and then. Our `P_CheckMissileSpawn` (p_mobj.c).
+ *
+ * VANILLA QUIRK: the half step is written straight into x, y and z, and
+ * the move is then "tried" to where the missile already is. A blocked
+ * missile stays moved, its box poking into the wall it hit.
+ */
+export function checkMissileSpawn(th: Mobj): void {
+  th.tics -= th.world.rng.pRandom() & 3;
+  if (th.tics < 1) th.tics = 1;
+
+  // Move a little forward so an angle can be computed if it immediately explodes.
+  th.x = (th.x + (th.momx >> 1)) | 0;
+  th.y = (th.y + (th.momy >> 1)) | 0;
+  th.z = (th.z + (th.momz >> 1)) | 0;
+  if (!tryMove(th.level, th, th.x, th.y)) explodeMissile(th);
+}
+
+/** How far a launcher's autoaim looks (p_mobj.c's `16*64*FRACUNIT`): 1024 units, as a gun's does. */
+const MISSILE_AIMRANGE = 16 * 64 * FRACUNIT;
+
+/** The autoaim's side tries (`1<<26`): 1/64 of a turn, 5.625°. */
+const AIM_NUDGE = 1 << 26;
+
+/**
+ * Fires a missile of type `info` from `source` (a player's body). Our
+ * `P_SpawnPlayerMissile` (p_mobj.c).
+ *
+ * Autoaim looks straight ahead, then 5.6° left, then 5.6° right, like a
+ * gun's (`bulletSlope`), but the missile flies along whichever angle found
+ * a target, not along the way you face. With no target, it flies straight
+ * ahead and level. It starts 32 units above the shooter's feet, moving at
+ * its type's `speed` along that angle and slope, blamed on `source`
+ * (`target`), and steps half a move out (`checkMissileSpawn`).
+ *
+ * Not built yet: its launch sound (Lesson 53).
+ */
+export function spawnPlayerMissile(world: MobjWorld, source: Mobj, info: MobjInfo): Mobj {
+  // See which target is to be aimed at.
+  let an = source.angle;
+  let aim = aimLineAttack(world.level, source, an, MISSILE_AIMRANGE);
+  if (!aim.linetarget) {
+    an = (an + AIM_NUDGE) >>> 0;
+    aim = aimLineAttack(world.level, source, an, MISSILE_AIMRANGE);
+    if (!aim.linetarget) {
+      an = (an - 2 * AIM_NUDGE) >>> 0;
+      aim = aimLineAttack(world.level, source, an, MISSILE_AIMRANGE);
+    }
+    if (!aim.linetarget) an = source.angle; // (and the slope is 0: no target)
+  }
+
+  const th = spawnMobj(world, source.x, source.y, (source.z + 4 * 8 * FRACUNIT) | 0, info);
+  th.target = source;
+  th.angle = an;
+  const fine = toFineIndex(an);
+  th.momx = FixedMul(info.speed, finecosine[fine]!);
+  th.momy = FixedMul(info.speed, finesine[fine]!);
+  th.momz = FixedMul(info.speed, aim.slope);
+  checkMissileSpawn(th);
+  return th;
+}
