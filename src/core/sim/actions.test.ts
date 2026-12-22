@@ -19,8 +19,10 @@ describe('the action registry: what each state name in info.c runs', () => {
     expect(weapon).toHaveLength(22);
   });
 
-  it('every mobj action is still a stub, and listed as one; the weapon stubs are listed too', () => {
-    expect(new Set(STUBBED_ACTIONS)).toEqual(new Set(Object.keys(actions)));
+  it('the stubs are listed, and everything else is built; the weapon stubs are listed too', () => {
+    const built = Object.keys(actions).filter((name) => !STUBBED_ACTIONS.includes(name));
+    expect(built).toEqual(['A_BFGSpray', 'A_Explode']);
+    for (const name of STUBBED_ACTIONS) expect(actions[name]).toBeDefined();
     for (const name of STUBBED_WEAPON_ACTIONS) expect(weaponActions[name]).toBeDefined();
   });
 

@@ -1,23 +1,26 @@
 import { describe, expect, it } from '@jest/globals';
-import { mapLumps } from '../../../test/helpers/mapBuilder';
+import { mapLumps, type MapSpec } from '../../../test/helpers/mapBuilder';
 import { thingAt } from '../../../test/helpers/thingAt';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
 import { sk_medium } from '../game/skill';
 import { loadLevel } from '../map/Level';
 import { ANG180 } from '../math/angle';
-import { FRACUNIT, toFixed } from '../math/fixed';
+import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
+import { finecosine, finesine } from '../math/tables';
 import { Random } from '../math/random';
 import { Wad } from '../wad/Wad';
-import { aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
-import { mobjinfo, mobjType, stateNum } from './info';
-import type { Mobj } from './Mobj';
+import { A_BFGSpray, aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE, radiusAttack, spawnBlood, spawnPuff } from './attack';
+import { damageMobj } from './interaction';
+import { mobjinfo, mobjType, stateNum, states } from './info';
+import { explodeMissile } from './missiles';
+import { Mobj } from './Mobj';
 import { MF_SHOOTABLE } from './mobjFlags';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
 import { Thinker } from './thinkers';
 
 /** The two-room map (west floor 0, east floor 24, ceilings 128) in a fresh world. */
-function twoRooms(spec = TWO_ROOM_MAP): World {
+function twoRooms(spec: MapSpec = TWO_ROOM_MAP): World {
   return newWorld(loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', spec))), 'MAP01'), sk_medium, new Random());
 }
 
@@ -221,5 +224,229 @@ describe('lineAttack against things (PTR_ShootTraverse)', () => {
     lineAttack(world, shooter, 0, MISSILERANGE, 0, 0);
     expect(all(world, 'MT_BLOOD')).toHaveLength(1);
     expect([zombie.health, zombie.momx]).toEqual([20, 0]);
+  });
+});
+
+describe('radiusAttack: splash damage (P_RadiusAttack, PIT_RadiusAttack)', () => {
+  /** A rocket (as the blast's spot) at (x, y), 32 up. */
+  const spotAt = (world: World, x: number, y: number): Mobj => spawnMobj(world, toFixed(x), toFixed(y), toFixed(32), mobjinfo[mobjType('MT_ROCKET')]!);
+  /** What a 128-strength blast at (64, 64) takes off a monster of type `name` at (x, y). */
+  function damageAt(x: number, y: number, name = 'MT_BRUISER', reject: readonly (readonly [number, number])[] = []): number {
+    const world = twoRooms({ ...TWO_ROOM_MAP, reject });
+    const victim = monster(world, x, y, name);
+    const before = victim.health;
+    radiusAttack(world, spotAt(world, 64, 64), null, 128);
+    return before - victim.health;
+  }
+
+  it('a thing on top of the blast takes it all: the distance stops at 0', () => {
+    expect(damageAt(64, 64)).toBe(128);
+    expect(damageAt(80, 64)).toBe(128); // 16 away, inside a radius of 24
+  });
+
+  it('falls off by a point a unit, measured to the edge of the victim’s box', () => {
+    // A baron's radius is 24: 74 − 24 = 50 away, 128 − 50 = 78.
+    expect(damageAt(138, 64)).toBe(78);
+    // A mancubus's is 48: the same spot is only 26 away, 102.
+    expect(damageAt(138, 64, 'MT_FATSO')).toBe(102);
+  });
+
+  it('the "ring" is a square: the bigger of the x and y gaps, no square root', () => {
+    // 40 across and 40 up is 56.6 units away, but counts as 40: 40 − 24 = 16, 112.
+    expect(damageAt(104, 104)).toBe(112);
+    // The same 40 straight across.
+    expect(damageAt(104, 64)).toBe(112);
+  });
+
+  it('whole units, cut down: 74.9 away is 74', () => {
+    const world = twoRooms();
+    const victim = spawnMobj(world, toFixed(138) + 0xe000, toFixed(64), ONFLOORZ, mobjinfo[mobjType('MT_BRUISER')]!);
+    radiusAttack(world, spotAt(world, 64, 64), null, 128);
+    expect(1000 - victim.health).toBe(78);
+  });
+
+  it('nothing at or past the blast’s reach', () => {
+    // 152 − 24 = 128 away: out of range. 151: 127 away, 1 point.
+    expect(damageAt(64 + 152, 64)).toBe(0);
+    expect(damageAt(64 + 151, 64)).toBe(1);
+  });
+
+  it('VANILLA QUIRK: the blockmap box reaches `damage` units, not `damage + MAXRADIUS`', () => {
+    // `(damage + MAXRADIUS) << FRACBITS` shifts an already-fixed MAXRADIUS
+    // past 32 bits, so it adds nothing. A blast at x 119 searches blocks up
+    // to x 119 + 128 = 247: block column 1 (x 120..247). A mancubus (radius
+    // 48) centred at x 248, in column 2, is 129 − 48 = 81 from the blast,
+    // well within reach, but its block is never looked at.
+    const world = twoRooms();
+    const fatso = monster(world, 248, 64, 'MT_FATSO');
+    radiusAttack(world, spotAt(world, 119, 64), null, 128);
+    expect(fatso.health).toBe(600);
+    // One unit further east and the box reaches column 2: 80 away, 48 damage.
+    const world2 = twoRooms();
+    const fatso2 = monster(world2, 248, 64, 'MT_FATSO');
+    radiusAttack(world2, spotAt(world2, 120, 64), null, 128);
+    expect(600 - fatso2.health).toBe(128 - (128 - 48));
+  });
+
+  it('the Cyberdemon and the Spider Mastermind shrug it off; others the same size don’t', () => {
+    expect(damageAt(64, 64, 'MT_CYBORG')).toBe(0);
+    expect(damageAt(64, 64, 'MT_SPIDER')).toBe(0);
+    expect(damageAt(64, 64, 'MT_FATSO')).toBe(128);
+  });
+
+  it('only shootable things: a lamp or a corpse is left alone', () => {
+    const world = twoRooms();
+    const lamp = monster(world, 64, 64, 'MT_MISC31'); // a column, solid but not shootable
+    const health = lamp.health;
+    radiusAttack(world, spotAt(world, 64, 64), null, 128);
+    expect(lamp.health).toBe(health);
+  });
+
+  it('a thing that can’t see the blast isn’t hurt (REJECT, until Lesson 44’s full check)', () => {
+    // The spot is in the west room (sector 0), the baron in the east (sector 1).
+    expect(damageAt(150, 64, 'MT_BRUISER', [[1, 0]])).toBe(0);
+    expect(damageAt(150, 64, 'MT_BRUISER', [[0, 1]])).toBe(128 - (150 - 64 - 24));
+  });
+
+  it('pushes the victim straight away from the blast, and blames the source', () => {
+    const world = twoRooms();
+    const shooter = thingAt(world.level, 16, 16);
+    const victim = monster(world, 138, 64, 'MT_BRUISER');
+    radiusAttack(world, spotAt(world, 64, 64), shooter, 128);
+    // Pushed due east by 78 × (FRACUNIT/8) × 100 / mass 1000, times the
+    // table's cosine of east (65535/65536); north by the table's sine (25/65536).
+    const thrust = ((78 * (FRACUNIT >> 3) * 100) / 1000) | 0;
+    expect(victim.momx).toBe(FixedMul(thrust, finecosine[0]!));
+    expect(victim.momy).toBe(FixedMul(thrust, finesine[0]!));
+  });
+
+  it('hurts the shooter too, if they stand too close', () => {
+    const world = twoRooms();
+    // A player's body (radius 16), filed in the blockmap like any mobj.
+    const shooter = monster(world, 100, 64, 'MT_PLAYER');
+    const before = shooter.health;
+    radiusAttack(world, spotAt(world, 64, 64), shooter, 128);
+    expect(before - shooter.health).toBe(128 - (36 - 16));
+  });
+});
+
+describe('A_Explode: rockets and barrels go off', () => {
+  const S_BEXP4 = stateNum('S_BEXP4');
+
+  it('a bursting rocket hurts what’s near it, blamed on whoever fired it', () => {
+    const world = twoRooms();
+    const shooter = monster(world, 16, 16, 'MT_PLAYER');
+    const baron = monster(world, 100, 64, 'MT_BRUISER');
+    const rocket = spawnMobj(world, toFixed(64), toFixed(64), toFixed(32), mobjinfo[mobjType('MT_ROCKET')]!);
+    rocket.target = shooter;
+    explodeMissile(rocket); // S_EXPLODE1 runs A_Explode on the way in
+    // 36 − 24 = 12 away: 116. The shooter, 48 − 16 = 32 away, takes 96 and dies.
+    expect(1000 - baron.health).toBe(116);
+    expect(100 - shooter.health).toBe(96);
+  });
+
+  it('a barrel that dies goes off 12–15 tics later and sets off the next; one out of reach is left', () => {
+    const world = twoRooms();
+    const first = monster(world, 64, 16, 'MT_BARREL');
+    const second = monster(world, 64, 64, 'MT_BARREL'); // 48 − 10 = 38 from the first
+    // Out of reach of both, wherever the second ends up (see below).
+    const far = monster(world, 240, 16, 'MT_BARREL');
+    damageMobj(world, first, 20); // its 20 health: dead
+
+    const reached: Mobj[][] = [];
+    for (let tic = 0; tic < 60; tic++) {
+      world.thinkers.run();
+      reached.push([first, second].filter((b) => b.state === S_BEXP4 && b.tics === states[S_BEXP4]!.tics));
+    }
+    const ticOf = (b: Mobj) => reached.findIndex((list) => list.includes(b));
+    // S_BEXP, S_BEXP2, S_BEXP3 are 5 tics each, the first 0–3 short.
+    expect(ticOf(first)).toBeGreaterThanOrEqual(11);
+    expect(ticOf(first)).toBeLessThanOrEqual(14);
+    // The second dies the tic the first's A_Explode runs, and goes off in its turn.
+    const gap = ticOf(second) - ticOf(first);
+    expect(gap).toBeGreaterThanOrEqual(12);
+    expect(gap).toBeLessThanOrEqual(15);
+    expect(far.health).toBe(20);
+    expect(far.flags & MF_SHOOTABLE).toBe(MF_SHOOTABLE);
+    // The first blast's 90 damage shoved the second (mass 100) north at
+    // 11 units a tic, and it slid up against the north wall before going off
+    // (with a hair of drift east: the tables' "north" isn't quite).
+    expect(Math.abs(second.x - toFixed(64))).toBeLessThan(FRACUNIT);
+    expect(second.y).toBeGreaterThan(toFixed(128 - 10 - 1));
+  });
+});
+
+describe('A_BFGSpray: the BFG’s 40 tracers', () => {
+  /** A BFG ball at (x, y) flying `angle`, fired by `shooter`. */
+  function ball(world: World, shooter: Mobj, x: number, y: number, angle = 0): Mobj {
+    const mo = spawnMobj(world, toFixed(x), toFixed(y), toFixed(32), mobjinfo[mobjType('MT_BFG')]!);
+    mo.target = shooter;
+    mo.angle = angle;
+    return mo;
+  }
+  const flashes = (world: World): Mobj[] =>
+    [...world.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === 'MT_EXTRABFG');
+
+  it('with nothing in the fan: no flashes, no damage, no dice', () => {
+    const world = twoRooms();
+    const shooter = monster(world, 16, 64, 'MT_PLAYER');
+    const mo = ball(world, shooter, 200, 64);
+    const index = world.rng.state.prndindex;
+    A_BFGSpray(mo);
+    expect(flashes(world)).toEqual([]);
+    expect(world.rng.state.prndindex).toBe(index);
+  });
+
+  it('each tracer that finds its target: a flash a quarter up it, and 15 × (P_Random & 7 + 1)', () => {
+    const world = twoRooms();
+    const shooter = monster(world, 16, 64, 'MT_PLAYER');
+    // A Cyberdemon: immune to blasts but not to tracers, and 4000 health
+    // outlasts every tracer (a baron would die partway, and the rest would
+    // skip its corpse).
+    const cyber = monster(world, 100, 64, 'MT_CYBORG');
+    const mo = ball(world, shooter, 200, 64);
+    // Replay the dice: per hit, the flash's spawn roll, 15 damage rolls, the pain roll.
+    const twin = new Random();
+    twin.state = world.rng.state;
+
+    A_BFGSpray(mo);
+
+    const hits = flashes(world);
+    // 84 away, 80 wide: many of the 2.25° tracers find it, not all.
+    expect(hits.length).toBeGreaterThan(10);
+    expect(hits.length).toBeLessThan(40);
+    for (const f of hits) expect([f.x, f.y, f.z]).toEqual([cyber.x, cyber.y, cyber.z + ((110 * FRACUNIT) >> 2)]);
+    let expected = 0;
+    for (let i = 0; i < hits.length; i++) {
+      twin.pRandom();
+      for (let j = 0; j < 15; j++) expected += (twin.pRandom() & 7) + 1;
+      twin.pRandom();
+    }
+    expect(4000 - cyber.health).toBe(expected);
+    expect(world.rng.state.prndindex).toBe(twin.state.prndindex);
+  });
+
+  it('fans out from the shooter along the ball’s flight, ±45°: not from the ball, not where the shooter now faces', () => {
+    const world = twoRooms();
+    const shooter = monster(world, 16, 64, 'MT_PLAYER');
+    shooter.angle = ANG180; // turned round since firing
+    const between = monster(world, 100, 64, 'MT_BRUISER'); // behind the ball, ahead of the shooter
+    const beside = monster(world, 20, 110); // 80° off to the shooter's left
+    const mo = ball(world, shooter, 200, 64);
+    A_BFGSpray(mo);
+    expect(between.health).toBeLessThan(1000);
+    expect(beside.health).toBe(20);
+  });
+
+  it('pushes the victims away from the shooter (the shooter is the inflictor)', () => {
+    const world = twoRooms();
+    const shooter = monster(world, 16, 64, 'MT_PLAYER');
+    const baron = monster(world, 100, 64, 'MT_BRUISER');
+    A_BFGSpray(ball(world, shooter, 200, 64));
+    expect(baron.momx).toBeGreaterThan(0);
+  });
+
+  it('is what the ball’s burst runs: S_BFGLAND3, 16 tics into the explosion', () => {
+    expect(states[stateNum('S_BFGLAND3')]!.action).toBe('A_BFGSpray');
   });
 });

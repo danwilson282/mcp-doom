@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 43b
+**Current lesson:** 43c
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -64,7 +64,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 42a | Weapon sprites: raise, lower, switch & fire | done | lesson/42a-weapon-sprites | 2026-12-22 | skipped |
 | 42b | Hitscan: aim, bullets, puffs & blood | done | lesson/42b-hitscan | 2026-12-22 | skipped |
 | 43a | Missiles: rockets & plasma that fly and explode | done | lesson/43a-missiles | 2026-12-22 | skipped |
-| 43b | Splash damage & barrels | todo | | | |
+| 43b | Splash damage & barrels | done | lesson/43b-splash-damage-barrels | 2026-12-22 | skipped |
 | 43c | The chainsaw & gun-activated lines | todo | | | |
 | 44 | Line of sight | todo | | | |
 | 45 | Monster AI I: look, wake & chase | todo | | | |
@@ -198,3 +198,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 43 split into 43a (missiles: rockets & plasma that fly and explode), 43b (splash damage & barrels) and 43c (the chainsaw & gun-activated lines): flying projectiles, area damage and melee/shot-triggered lines are three ideas. Lesson count 68.
 - 2026-12-22 · Lesson 43a: missiles. `sim/missiles.ts`: `explodeMissile` (= `P_ExplodeMissile`: stop, deathstate, tics − P_Random & 3 (min 1), clear MF_MISSILE), `checkMissileSpawn` (tics roll, half step written into x/y/z before the move is tried: VANILLA QUIRK), `spawnPlayerMissile` (autoaim 1024 straight/±1<<26, flies along the found angle, none → straight & slope 0; z + 32, `target` = shooter). `Mobj.target`, `Mobj.world` (`MobjWorld` = level/rng/thinkers, set by `spawnMobj`). `mobjMove.ts`: missile branch of `xyMovement` (sky hack via `ceilingline.backsector` only: quirk; explode; the second half still runs: quirk), no friction for missiles, `zMovement` bursts on floor/ceiling (not MF_NOCLIP), `mobjThinker` stops when removed. `map.ts`: `missileHits` (over/under, skip shooter, species incl. knight/baron, players hurt players, non-shootable blocks if solid, `(P_Random % 8 + 1) × damage` via `damageMobj(…, missile, target)`), `ML_BLOCKING` lets missiles through (`checkLineAgainstBox` takes the mover), `PositionCheck.ceilingline`, `attemptMove` (tryMove + ceilingline). `weapons.ts`: `A_FireMissile`, `A_FirePlasma` (flash + P_Random & 1 before the spawn), `A_FireBFG` (40 cells), `A_BFGsound` sound-only; only `A_Saw` stubbed. `items.ts` `isWeaponType`; hook `giveWeapon(wp)` (core `giveWeapon`, as a pickup). Trig note: finesine[0] = 25, finecosine[0] = 65535 (rocket east: momx 1310700, momy 500). `P_SpawnMissile` (monsters) waits for 46. New e2e `missiles.spec.ts` (MAP01 start facing north, weapon given before tic 0, ready and fired on tic 45: rocket out on 53, bursts on 63 at 210; plasma bursts by 52); screenshots `43a-rocket-flying.png`, `43a-rocket-explodes.png`.
 - 2026-12-22 · Lesson 43a: quiz skipped; take it later with `/quiz 43a`.
+- 2026-12-22 · Lesson 43b: splash damage & barrels. `sim/sight.ts`: `checkSight(level, t1, t2)` is a STAND-IN (REJECT only, looker = first argument, no dice) until Lesson 44. `attack.ts`: `radiusAttack(world, spot, source, damage)` (= `P_RadiusAttack`/`PIT_RadiusAttack`: blockmap box, max(|dx|,|dy|) − radius in whole units, ≥ 0, `damage − d`, spot as inflictor, MT_CYBORG/MT_SPIDER immune, no height check; VANILLA QUIRK: `(damage+MAXRADIUS)<<FRACBITS` overflows, so the box is only `damage` wide); `A_Explode` (128, blamed on `target`; barrel targets stay null until 46); `A_BFGSpray` (40 aims from `mo.target` at `mo.angle − ANG90/2 + ANG90/40·i`, 1024 range, MT_EXTRABFG at z + height/4, 15 × (P_Random & 7) + 1, shooter as inflictor and source). `actions.ts`: first real mobj actions (`A_Explode`, `A_BFGSpray`). Barrels skid when blasted (mass 100). Real WAD: MAP01 barrels (864, 88), (872, 40), (912, 24); a rocket straight in catches all three at once, so the spec fires from (760, 0) at 63°: burst on the wall (840, 204) tic 64 kills the north barrel only, its A_Explode on 79 kills the other two, which go off on 92 and 94; turn to 35° on tic 56. CURRICULUM outcome reworded to match. New e2e `splash.spec.ts`, screenshots `43b-barrels-first.png`, `43b-barrels-chain.png`; `42b-barrel.png` regenerated (the pistol-killed barrel now explodes, killing its neighbour and pushing the player).
+- 2026-12-22 · Lesson 43b: quiz skipped; take it later with `/quiz 43b`.
