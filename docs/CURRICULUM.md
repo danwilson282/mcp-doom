@@ -488,15 +488,15 @@ Every lesson below uses these fields:
 - **Original refs:** `p_plats.c` (`EV_DoPlat`, `T_PlatRaise`), `p_spec.c` (`P_CrossSpecialLine`, `P_FindLowestFloorSurrounding`), `p_map.c` (`spechit`, `PIT_CheckLine`, `P_TryMove`), `p_switch.c` (`P_UseSpecialLine`).
 - **Size:** M
 
-### Lesson 38b: Floors, crushers & switches
-- **Goal:** Make moving floors, crushing ceilings and switch textures work.
-- **Concepts:** Floor movers (`floormove_t`: lower to the highest neighbour, raise to the next floor, and more); raise-and-change lifts and perpetual lifts (`activeplats`, stasis); crushing ceilings (`ceiling_t`) and crushing in `P_ChangeSector` (10 damage every 4 tics, corpses to gibs, dropped items removed); switch textures (`SW1`/`SW2` swaps, buttons that revert after a second).
-- **You'll build:** `specials/floors.ts`, `ceilings.ts` and `switches.ts` (replacing Lesson 37's `changeSwitchTexture` stub); the rest of `plats.ts`; crushing in `changeSector` (Lesson 37 built its height re-fit); the floor, ceiling and crusher rows in the use and walk-over dispatch.
-- **Tests:** Switch texture swap and button revert; floor targets (highest neighbour, next higher floor); a crusher damages things; a perpetual lift stops and restarts.
-- **Observable outcome:** 📸 MAP01's switches change texture when used, and its walk-over floor lowers; screenshot of a switch before and after. A test prints a crusher's ceiling height and a thing's health per tic.
-- **Done when:** MAP01's switches change texture; floors and crushers work.
-- **Original refs:** `p_floor.c`, `p_ceilng.c`, `p_plats.c`, `p_switch.c` (`P_InitSwitchList`, `P_ChangeSwitchTexture`), `p_spec.c` (`P_FindHighestFloorSurrounding`, `P_FindNextHighestFloor`), `p_map.c` (`P_ChangeSector`, `PIT_ChangeSector`).
-- **Size:** M
+### Lesson 38b: Floors, crushers, switches & teleports
+- **Goal:** Make moving floors, crushing ceilings, switch textures and teleporters work.
+- **Concepts:** Floor movers (`floormove_t`: lower to the highest neighbour, raise to the next floor, and more); raise-and-change lifts and perpetual lifts (`activeplats`, stasis); crushing ceilings (`ceiling_t`) and crushing in `P_ChangeSector` (10 damage every 4 tics, corpses to gibs, dropped items removed); switch textures (`SW1`/`SW2` swaps, buttons that revert after a second); teleporters (`EV_Teleport`: the tagged sector's teleport-destination thing, `MT_TELEPORTMAN`; front side only; monster-only lines 125/126; missiles never teleport; `P_TeleportMove` stomps whatever stands on the destination; teleport fog at both ends; the player frozen for 18 tics with momentum zeroed).
+- **You'll build:** `specials/floors.ts`, `ceilings.ts`, `switches.ts` (replacing Lesson 37's `changeSwitchTexture` stub) and `teleport.ts`; the rest of `plats.ts`; crushing in `changeSector` (Lesson 37 built its height re-fit); `teleportMove` in `map.ts`; the floor, ceiling, crusher and teleport rows (39, 97, 125, 126) in the use and walk-over dispatch. Telefrag damage is a minimal stand-in until Lesson 47.
+- **Tests:** Switch texture swap and button revert; floor targets (highest neighbour, next higher floor); a crusher damages things; a perpetual lift stops and restarts; a teleport line sends the player to the destination's position and angle only when crossed from the front, freezes them and spawns fog; monster-only lines ignore the player; missiles pass through.
+- **Observable outcome:** 📸 MAP01's switches change texture when used, its walk-over floor lowers, and walking into a teleporter moves you to its destination; screenshots of a switch before and after and of the view after teleporting. A test prints a crusher's ceiling height and a thing's health per tic.
+- **Done when:** MAP01's switches change texture and its teleporters work; floors and crushers work.
+- **Original refs:** `p_floor.c`, `p_ceilng.c`, `p_plats.c`, `p_switch.c` (`P_InitSwitchList`, `P_ChangeSwitchTexture`), `p_telept.c` (`EV_Teleport`), `p_spec.c` (`P_FindHighestFloorSurrounding`, `P_FindNextHighestFloor`), `p_map.c` (`P_ChangeSector`, `PIT_ChangeSector`, `P_TeleportMove`, `PIT_StompThing`).
+- **Size:** L (split again into 38b/38c if it balloons)
 
 ### Lesson 39: Animated textures, damaging floors, secrets & light effects
 - **Goal:** Make the world feel alive: animated walls and flats, flickering lights, damaging floors and secret tracking.

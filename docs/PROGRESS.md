@@ -49,7 +49,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 36 | The state machine: states & mobjinfo | done | lesson/36-state-machine-states-mobjinfo | 2026-12-21 | skipped |
 | 37 | Using lines & doors | done | lesson/37-using-lines-doors | 2026-12-22 | skipped |
 | 38a | Lifts & walk-over triggers | done | lesson/38a-lifts-walk-over-triggers | 2026-12-22 | skipped |
-| 38b | Floors, crushers & switches | todo | | | |
+| 38b | Floors, crushers, switches & teleports | todo | | | |
 | 39 | Animated textures, damaging floors, secrets & light effects | todo | | | |
 | 40 | Items, pickups & player stats | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
@@ -149,3 +149,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 37: quiz skipped; take it later with `/quiz 37`.
 - 2026-12-22 · Lesson 38a: lifts & walk-over triggers. Lesson 38 split: 38a (lifts, walk-over lines) and 38b (floors, crushers, switch textures). `sim/specials/plats.ts` (`Plat` thinker = `plat_t`/`T_PlatRaise`, `evDoPlat`, `PLATSPEED`, `PLATWAIT`; types downWaitUpStay/blazeDWUS only; no `activeplats`/stasis yet), `findLowestFloorSurrounding`, `crossing.ts` (`crossSpecialLine`: W1/WR door and lift rows, `MONSTER_CROSSABLE`, `NEVER_TRIGGERS` by type name; 16/76 close30ThenOpen left for Lesson 39). `PositionCheck.spechit` (unbounded; overflow quirk noted); `tryMove` reports side changes through the new `Level.crossSpecialLine` hook, which `newWorld` sets. `useSpecialLine` gains lift rows 21, 62, 122, 123. New `e2e/lifts.spec.ts` (MAP01 lift sector 114 from (1088, 478) facing north, tripwire line 949; `38a-lift-{up,down}.png`). Curriculum gap: teleports (MAP01 lines 97) aren't in any lesson yet.
 - 2026-12-22 · Lesson 38a: quiz skipped; take it later with `/quiz 38a`.
+- 2026-12-22 · Curriculum: teleports (`EV_Teleport`, `P_TeleportMove`, lines 39/97/125/126) added to Lesson 38b, now "Floors, crushers, switches & teleports" (size L; may split into 38b/38c).
