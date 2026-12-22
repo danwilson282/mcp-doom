@@ -1,7 +1,7 @@
 // Pressing use: reaching out to the line in front of you and doing what its
 // special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
-// P_UseSpecialLine (p_switch.c), the door, lift, floor, stairs, ceiling,
-// donut and light specials so far.
+// P_UseSpecialLine (p_switch.c), the door, locked door, lift, floor,
+// stairs, ceiling, donut and light specials so far.
 import type { Line } from '../../map/types';
 import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
@@ -14,7 +14,7 @@ import type { Player } from '../player';
 import type { World } from '../spawn';
 import { evDoCeiling } from './ceilings';
 import type { SpecialWorld } from './crossing';
-import { evDoDoor, evVerticalDoor } from './doors';
+import { evDoDoor, evDoLockedDoor, evVerticalDoor } from './doors';
 import { evBuildStairs, evDoDonut, evDoFloor } from './floors';
 import { evLightTurnOn } from './lights';
 import { evDoPlat } from './plats';
@@ -63,7 +63,11 @@ export function useLines(world: UseWorld, player: Player): void {
   });
 }
 
-/** The door specials a monster may use (opening doors as it chases you, Lesson 45): plain and key doors. */
+/**
+ * The door specials a monster may use (opening doors as it chases you,
+ * Lesson 45): the plain door, and the stay-open locked doors, which then
+ * turn it away for having no key (`evVerticalDoor`).
+ */
 const MONSTER_USABLE = new Set([1, 32, 33, 34]);
 
 /**
@@ -72,12 +76,14 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * monster), true otherwise, even if the special did nothing. Our
  * `P_UseSpecialLine` (p_switch.c).
  *
- * Built so far, the door, lift, floor, stairs, ceiling and light specials:
+ * Built so far, the door, locked door, lift, floor, stairs, ceiling and light specials:
  *
  * | special | kind | does |
  * |---|---|---|
- * | 1, 26–28 | manual | open, wait, close (`evVerticalDoor`) |
- * | 31–34 | manual | open, stay open |
+ * | 1, 26–28 | manual | open, wait, close (`evVerticalDoor`); 26–28 need the blue, yellow, red key |
+ * | 31–34 | manual | open, stay open; 32–34 need the blue, red, yellow key |
+ * | 133, 135, 137 | switch, once (S1) | with the blue, red, yellow key: tagged doors blaze open (`evDoLockedDoor`) |
+ * | 99, 134, 136 | switch, repeatable (SR) | the same, blue, red, yellow |
  * | 117, 118 | manual | the blazing (4× speed) 1 and 31 |
  * | 29, 50, 103, 111–113 | switch, once (S1) | tagged doors: open-wait-close, close, open, and blazing raise, open, close |
  * | 63, 42, 61, 114–116 | switch, repeatable (SR) | the same |
@@ -101,7 +107,7 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * started nothing (its sectors were all busy) stays as it is, special and all.
  * The light switches can't fail, so they always flip.
  *
- * Every other special does nothing yet: key-locked switches (Lesson 40c), exits (Lesson 48).
+ * Every other special does nothing yet: exits (Lesson 48).
  */
 export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: LineSide): boolean {
   // Use the back sides of VERY SPECIAL lines... (vanilla's comment; only an
@@ -147,6 +153,11 @@ export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: L
       break;
     case 113:
       if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(world, line, false);
+      break;
+    case 133: // blue
+    case 135: // red
+    case 137: // yellow
+      if (evDoLockedDoor(world, line, 'blazeOpen', thing)) changeSwitchTexture(world, line, false);
       break;
     case 21:
       if (evDoPlat(world, line, 'downWaitUpStay')) changeSwitchTexture(world, line, false);
@@ -221,6 +232,11 @@ export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: L
       break;
     case 116:
       if (evDoDoor(world, line, 'blazeClose')) changeSwitchTexture(world, line, true);
+      break;
+    case 99: // blue
+    case 134: // red
+    case 136: // yellow
+      if (evDoLockedDoor(world, line, 'blazeOpen', thing)) changeSwitchTexture(world, line, true);
       break;
     case 62:
       if (evDoPlat(world, line, 'downWaitUpStay')) changeSwitchTexture(world, line, true);

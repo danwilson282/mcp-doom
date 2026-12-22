@@ -1,6 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   am_cell,
+  it_bluecard,
+  it_blueskull,
+  it_redcard,
+  it_redskull,
+  it_yellowcard,
+  it_yellowskull,
+  NUMCARDS,
   am_clip,
   am_misl,
   am_noammo,
@@ -52,5 +59,9 @@ describe('ammo, weapons and powers (doomdef.h, d_items.c, p_inter.c)', () => {
 
   it('times the power-ups in tics: invulnerability 30 s, invisibility and the suit 60 s, light amplification 120 s', () => {
     expect([INVULNTICS, INVISTICS, IRONTICS, INFRATICS]).toEqual([30 * 35, 60 * 35, 60 * 35, 120 * 35]);
+  });
+
+  it('numbers the six keys in vanilla’s order: the cards, then the skulls (card_t)', () => {
+    expect([it_bluecard, it_yellowcard, it_redcard, it_blueskull, it_yellowskull, it_redskull, NUMCARDS]).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 });

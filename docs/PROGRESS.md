@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 40c
+**Current lesson:** 40d
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -58,7 +58,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 39c | Damaging floors, secrets & timed doors | done | lesson/39c-damaging-floors-secrets-timed-doors | 2026-12-22 | skipped |
 | 40a | Touching things: solid things & health pickups | done | lesson/40a-solid-things-health-pickups | 2026-12-22 | skipped |
 | 40b | Ammo, weapons & power-ups | done | lesson/40b-ammo-weapons-power-ups | 2026-12-22 | skipped |
-| 40c | Keys & locked doors | todo | | | |
+| 40c | Keys & locked doors | done | lesson/40c-keys-locked-doors | 2026-12-22 | skipped |
 | 40d | Power-ups you can see | todo | | | |
 | 41 | Path traversal & intercepts | todo | | | |
 | 42 | Player weapons I: psprites & hitscan | todo | | | |
@@ -181,3 +181,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 40b: ammo, weapons & power-ups. `sim/items.ts`: `am_*`/`wp_*`/`pw_*` in vanilla order, `maxammo` [200, 50, 300, 50], `clipammo` [10, 4, 20, 1], `weaponinfo` (ammo column only; states are Lesson 42's), INVULN/INVIS/IRON/INFRA tics. `Player` gains `ammo`, `maxammo` (own copy), `backpack`, `weaponowned`, `readyweapon`/`pendingweapon` (no `wp_nochange` yet), `powers`; `newPlayer` gives fist, pistol, 50 bullets. `interaction.ts`: `giveAmmo` (0 clips = dropped half, ×2 on baby/nightmare, cap, empty-pocket weapon switch), `giveWeapon` (2 clips / 1 dropped; co-op placed weapons return false and stay; deathmatch 5 clips; no altdeath), `givePower`; `touchSpecialThing(world, special, toucher)` with `PickupWorld` (hook is a closure in `newWorld`); only keys left in `NOT_BUILT`. `playerThink` counts powers (berserk up, invisibility clears MF_SHADOW). `playerInSpecialSector`: suit blocks 7/5; 16/4 roll P_Random every tic with the suit (VANILLA QUIRK), < 5 lets the bite through; 11 ignores it. `playerPalette`: berserk red (12 − counter>>6), gold, radiation green (>128 or &8). Overlay lines `ammo`/`weapons`/`powers`; `playerStats` copies the kit. Not drawn yet and in no lesson: invisibility fuzz, `fixedcolormap` (light amp, invulnerability), computer-map automap. Real WAD: MAP01 clips (−80, −816), (−96, −864) from (−100, −910) north; shotgun (1536, −160) from (1590, −160) west, touched tic 7. New e2e `ammo.spec.ts`. No screenshots this lesson.
 - 2026-12-22 · Lesson 40b: quiz skipped; take it later with /quiz 40b.
 - 2026-12-22 · Lesson 40d added (power-ups you can see): invisibility's fuzz, `fixedcolormap` for light amplification and invulnerability, and the computer map on the automap were in no lesson; found while building 40b.
+- 2026-12-22 · Lesson 40c: keys & locked doors. `sim/items.ts`: `it_*` cards (cards then skulls), `NUMCARDS`. `Player` gains `cards` and `message` (sim writes it; HUD shows/clears it in Lesson 49); `playerStats` copies both. `interaction.ts`: `giveCard` (sets bonuscount = 6, then the pickup adds 6: VANILLA QUIRK, a new key flashes 12); key rows of `touchSpecialThing` stay on the floor in any net game; `NOT_BUILT` gone. `doors.ts`: `Lock`s in `DOOR_LOCKS` (26/32 blue, 27/34 yellow, 28/33 red) checked first in `evVerticalDoor` (so no key = can't turn a moving door round); `evDoLockedDoor` (`SWITCH_LOCKS`: 99/133 blue, 134/135 red, 136/137 yellow) wraps `evDoDoor`; messages `You need a … key to open this door` / `…to activate this object`. `use.ts`: 133/135/137 S1, 99/134/136 SR, all blazeOpen. Monsters may try 32–34, lock refuses. Not built: deathmatch's all-cards at spawn (no deathmatch spawning yet), oof sound (53). Overlay: `keys` line, `message` line. Real WAD: MAP04 blue door lines 417/418 (x = −32..−16), used from (−70, 640) east; blue keycard (−524, 948) reached from (−440, 948) west in 13 tics; door opens 92 in 46 tics. New e2e `keys.spec.ts`, screenshots `40c-blue-door-shut.png`/`-open.png` from (−200, 640).
+- 2026-12-22 · Lesson 40c: quiz skipped; take it later with /quiz 40c.

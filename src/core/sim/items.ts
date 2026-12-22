@@ -1,6 +1,6 @@
 // What a player can carry besides health and armour: the four kinds of
-// ammo, the nine weapons and the six power-ups. Our `ammotype_t`,
-// `weapontype_t` and `powertype_t` (doomdef.h), the ammo column of
+// ammo, the nine weapons, the six power-ups and the six keys. Our
+// `ammotype_t`, `weapontype_t`, `powertype_t` and `card_t` (doomdef.h), the ammo column of
 // `weaponinfo` (d_items.c), and p_inter.c's `maxammo` and `clipammo`.
 //
 // The player's kit is a few small arrays indexed by these numbers
@@ -104,3 +104,20 @@ export const INVULNTICS = 30 * TICS_PER_SECOND;
 export const INVISTICS = 60 * TICS_PER_SECOND;
 export const INFRATICS = 120 * TICS_PER_SECOND;
 export const IRONTICS = 60 * TICS_PER_SECOND;
+
+export const it_bluecard = 0;
+export const it_yellowcard = 1;
+export const it_redcard = 2;
+export const it_blueskull = 3;
+export const it_yellowskull = 4;
+export const it_redskull = 5;
+/** How many keys there are: three colours, each as a card and a skull. */
+export const NUMCARDS = 6;
+
+export type CardType =
+  | typeof it_bluecard
+  | typeof it_yellowcard
+  | typeof it_redcard
+  | typeof it_blueskull
+  | typeof it_yellowskull
+  | typeof it_redskull;

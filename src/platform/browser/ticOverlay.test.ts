@@ -99,12 +99,15 @@ describe('overlayText', () => {
         maxammo: [400, 100, 600, 100],
         weaponowned: [true, true, true, false, true, false, false, false, false],
         powers: [0, 0, 0, 0, 0, 0],
+        cards: [false, false, false, false, false, false],
+        message: null,
       },
     });
-    expect(text.split('\n').slice(-3)).toEqual([
+    expect(text.split('\n').slice(-4)).toEqual([
       'secrets   1/3',
       'ammo      bullets 60/400   shells 8/100   cells 0/600   rockets 2/100',
       'weapons   fist pistol shotgun launcher',
+      'keys      none',
     ]);
   });
 
@@ -120,9 +123,30 @@ describe('overlayText', () => {
         maxammo: [200, 50, 300, 50],
         weaponowned: [true, true, false, false, false, false, false, false, false],
         powers: [0, 12, 0, 2100, 1, 0],
+        cards: [false, false, false, false, false, false],
+        message: null,
       },
     });
     expect(text.split('\n').at(-1)).toBe('powers    berserk 12   suit 2100   map 1');
+  });
+
+  it('lists the keys held, cards then skulls, and the player’s last message if there is one', () => {
+    const text = overlayText({
+      gametic: 0,
+      ticRate: 35,
+      frameRate: 60,
+      paused: false,
+      cmd: { forwardmove: 0, sidemove: 0, angleturn: 0, buttons: 0 },
+      kit: {
+        ammo: [50, 0, 0, 0],
+        maxammo: [200, 50, 300, 50],
+        weaponowned: [true, true, false, false, false, false, false, false, false],
+        powers: [0, 0, 0, 0, 0, 0],
+        cards: [true, false, false, false, false, true],
+        message: 'You need a yellow key to open this door',
+      },
+    });
+    expect(text.split('\n').slice(-2)).toEqual(['keys      blue card   red skull', 'message   You need a yellow key to open this door']);
   });
 
   it('says paused instead of a rate', () => {

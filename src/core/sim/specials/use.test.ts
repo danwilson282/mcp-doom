@@ -12,6 +12,7 @@ import { FRACUNIT, toFixed } from '../../math/fixed';
 import { Random } from '../../math/random';
 import { Wad } from '../../wad/Wad';
 import { mobjinfo, mobjType } from '../info';
+import { it_bluecard, it_blueskull, it_redcard, it_redskull, it_yellowcard, it_yellowskull } from '../items';
 import { placePlayer, type Player, playerThink } from '../player';
 import { newWorld, spawnMapThings, spawnMobj, type World } from '../spawn';
 import { Ceiling } from './ceilings';
@@ -244,6 +245,18 @@ describe('useSpecialLine (P_UseSpecialLine): who can use what', () => {
     expect(doors(world)).toHaveLength(1);
   });
 
+  it('monsters may try the stay-open locked doors (32–34) but the lock stops them; 26–28 they can’t even try', () => {
+    for (const special of [32, 33, 34]) {
+      const { world } = doorWorld(doorMap({ [DOOR_LINE.westFace]: { special } }));
+      expect(useSpecialLine(world, monster(world), world.level.lines[DOOR_LINE.westFace]!, 0)).toBe(true);
+      expect(doors(world)).toEqual([]);
+    }
+    for (const special of [26, 27, 28]) {
+      const { world } = doorWorld(doorMap({ [DOOR_LINE.westFace]: { special } }));
+      expect(useSpecialLine(world, monster(world), world.level.lines[DOOR_LINE.westFace]!, 0)).toBe(false);
+    }
+  });
+
   it('nothing is used from the back', () => {
     const { world, player } = doorWorld();
     expect(useSpecialLine(world, player.mo, world.level.lines[DOOR_LINE.westFace]!, 1)).toBe(false);
@@ -267,5 +280,41 @@ describe('use in playerThink (P_PlayerThink): only when the key goes down', () =
     tic(0);
     tic(BT_USE); // pressed again, while opening: close
     expect(door.direction).toBe(-1);
+  });
+});
+
+describe('useSpecialLine (P_UseSpecialLine): locked switches', () => {
+  /** The west-wall switch with `special`, the player facing it and holding `card`s. */
+  function lockedSwitch(special: number, ...cards: number[]) {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westWall]: { special, tag: 5 } }));
+    placePlayer(world.level, player, toFixed(40), toFixed(64), ANG180);
+    for (const c of cards) player.cards[c] = true;
+    return { world, player, line: world.level.lines[DOOR_LINE.westWall]! };
+  }
+
+  it('133, 135, 137 (S1, blue, red, yellow): with the key, a blazing open door, and the switch is used up', () => {
+    for (const [special, card] of [[133, it_bluecard], [135, it_redcard], [137, it_yellowcard]] as const) {
+      const { world, player, line } = lockedSwitch(special, card);
+      useLines(world, player);
+      expect(doors(world)).toMatchObject([{ sector: doorSector(world), type: 'blazeOpen' }]);
+      expect(line.special).toBe(0);
+    }
+  });
+
+  it('99, 134, 136 (SR, blue, red, yellow): with the skull, the same, and the switch can be used again', () => {
+    for (const [special, card] of [[99, it_blueskull], [134, it_redskull], [136, it_yellowskull]] as const) {
+      const { world, player, line } = lockedSwitch(special, card);
+      useLines(world, player);
+      expect(doors(world)).toMatchObject([{ type: 'blazeOpen' }]);
+      expect(line.special).toBe(special);
+    }
+  });
+
+  it('without the key nothing happens: the switch keeps its special, and the player is told', () => {
+    const { world, player, line } = lockedSwitch(133);
+    useLines(world, player);
+    expect(doors(world)).toEqual([]);
+    expect(line.special).toBe(133);
+    expect(player.message).toBe('You need a blue key to activate this object');
   });
 });
