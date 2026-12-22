@@ -7,7 +7,7 @@ import { loadGeometry } from './loadGeometry';
 import { loadReject, type Reject } from './loadReject';
 import { loadThings } from './loadThings';
 import type { Mobj } from '../sim/Mobj';
-import type { MapGeometry, MapThing, Node, Seg, Subsector } from './types';
+import type { Line, MapGeometry, MapThing, Node, Seg, Subsector } from './types';
 
 /**
  * A whole loaded map: Lesson 08's geometry plus the BSP tree and the thing
@@ -38,6 +38,14 @@ export interface Level extends MapGeometry {
    * (r_main.c), here one per level. Starts at 0.
    */
   validcount: number;
+  /**
+   * What happens when `thing`'s move takes its centre across `line`, a line
+   * with a special, from `side` (0 front, 1 back): vanilla's call from
+   * `P_TryMove` to `P_CrossSpecialLine` (p_spec.c). The sim's `newWorld`
+   * fills it in (map code can't reach the thinker list a lift joins); null
+   * until then, so a bare level's moves trigger nothing.
+   */
+  crossSpecialLine: ((line: Line, side: 0 | 1, thing: Mobj) => void) | null;
 }
 
 /**
@@ -61,5 +69,5 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
   groupLines(geometry, blockmap);
   const blocklinks = new Array<Mobj | null>(blockmap.bmapwidth * blockmap.bmapheight).fill(null);
-  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0 };
+  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null };
 }

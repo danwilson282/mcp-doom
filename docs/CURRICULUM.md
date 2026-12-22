@@ -471,21 +471,31 @@ Every lesson below uses these fields:
 ### Lesson 37: Using lines & doors
 - **Goal:** Press use to open doors, which animate open, wait and close.
 - **Concepts:** The use trace (`P_UseLines`: 64-unit line in front of the player); line specials (numbers → behaviour); sector tags; door thinkers (`vldoor_t`: raise, wait 150 tics, lower; blocked by things); `T_MovePlane` as the shared floor and ceiling mover; finding the lowest neighbouring ceiling.
-- **You'll build:** `src/core/sim/specials/use.ts`, `doors.ts` and `movePlane.ts`, plus a `sectorUtils.ts` (`findLowestCeilingSurrounding` etc.). Each sector learns its lines and block box at load (`groupLines`, our `P_GroupLines`), and a first `changeSector` re-fits the things under a moving plane and reports "doesn't fit" (no crushing damage yet: Lesson 38). Switch doors clear a once-only special; the texture swap waits for Lesson 38. A minimal trace is used until Lesson 41.
+- **You'll build:** `src/core/sim/specials/use.ts`, `doors.ts` and `movePlane.ts`, plus a `sectorUtils.ts` (`findLowestCeilingSurrounding` etc.). Each sector learns its lines and block box at load (`groupLines`, our `P_GroupLines`), and a first `changeSector` re-fits the things under a moving plane and reports "doesn't fit" (no crushing damage yet: Lesson 38b). Switch doors clear a once-only special; the texture swap waits for Lesson 38b. A minimal trace is used until Lesson 41.
 - **Tests:** Synthetic door sector opens to its target height and closes after the wait; blocked doors reverse; tagged remote doors.
 - **Observable outcome:** 📸 Pressing use opens MAP01's doors, which close again after the wait; screenshot of a door half-open at a fixed tic.
 - **Done when:** Doors in MAP01 open and close with use.
 - **Original refs:** `p_map.c` (`P_UseLines`, `PTR_UseTraverse`), `p_doors.c` (`EV_DoDoor`, `EV_VerticalDoor`, `T_VerticalDoor`), `p_floor.c` (`T_MovePlane`), `p_spec.c` (`P_Find*Surrounding`).
 - **Size:** M
 
-### Lesson 38: Lifts, floors, crushers, switches & walk-over triggers
-- **Goal:** Make lifts, moving floors, crushers and switches work, triggered by use or by walking over lines.
-- **Concepts:** Platforms (`plat_t`: down, wait, up); floor movers; crushing ceilings and `P_ChangeSector` (squishing things); switch textures (`SW1`/`SW2` swaps, buttons that revert); walk-over (`W1`/`WR`) triggers via line crossing in `P_TryMove`; once vs repeatable specials.
-- **You'll build:** `specials/plats.ts`, `floors.ts`, `ceilings.ts`, `switches.ts` and `crossing.ts` (`crossSpecialLine` dispatch); crushing in `changeSector` (Lesson 37 built its height re-fit).
-- **Tests:** Synthetic lift cycle timing; switch texture swap and revert; walk-over trigger fires once (`W1`) and repeats (`WR`); a crusher damages things.
-- **Observable outcome:** MAP01's lifts move and switches change texture when used. A test prints a lift's floor height per tic through one cycle.
-- **Done when:** MAP01's lifts and switches work.
-- **Original refs:** `p_plats.c`, `p_floor.c`, `p_ceilng.c`, `p_switch.c` (`P_ChangeSwitchTexture`), `p_spec.c` (`P_CrossSpecialLine`, `P_UseSpecialLine`), `p_map.c` (`P_ChangeSector`).
+### Lesson 38a: Lifts & walk-over triggers
+- **Goal:** Make lifts work, triggered by a switch or by walking over a line.
+- **Concepts:** Platforms (`plat_t`: down, wait 3 seconds, up; `PLATSPEED`); the lowest neighbouring floor; walk-over (`W1`/`WR`) triggers: the lines a move touches (`spechit`) and the ones it crossed (a side change) in `P_TryMove`; once vs repeatable specials; which things may trigger lines (monsters only a few, projectiles none).
+- **You'll build:** `specials/plats.ts` (the down-wait-up-stay lifts, normal and blazing), `findLowestFloorSurrounding`, `specials/crossing.ts` (`crossSpecialLine` dispatch: the walk-over door and lift rows), `spechit` in `checkPosition` and crossing in `tryMove`; the switch and button lift rows in `useSpecialLine`.
+- **Tests:** Synthetic lift cycle timing (printed table); a lift that's blocked going up goes back down; crossing is detected only on a side change; `W1` fires once and `WR` repeats; monsters may trigger only some lines.
+- **Observable outcome:** 📸 MAP01's lift lowers when you walk onto it or press its button, waits and comes back up; screenshot of the lift lowered. A test prints the lift's floor height per tic through one cycle.
+- **Done when:** MAP01's lift works, from walking over and from the button.
+- **Original refs:** `p_plats.c` (`EV_DoPlat`, `T_PlatRaise`), `p_spec.c` (`P_CrossSpecialLine`, `P_FindLowestFloorSurrounding`), `p_map.c` (`spechit`, `PIT_CheckLine`, `P_TryMove`), `p_switch.c` (`P_UseSpecialLine`).
+- **Size:** M
+
+### Lesson 38b: Floors, crushers & switches
+- **Goal:** Make moving floors, crushing ceilings and switch textures work.
+- **Concepts:** Floor movers (`floormove_t`: lower to the highest neighbour, raise to the next floor, and more); raise-and-change lifts and perpetual lifts (`activeplats`, stasis); crushing ceilings (`ceiling_t`) and crushing in `P_ChangeSector` (10 damage every 4 tics, corpses to gibs, dropped items removed); switch textures (`SW1`/`SW2` swaps, buttons that revert after a second).
+- **You'll build:** `specials/floors.ts`, `ceilings.ts` and `switches.ts` (replacing Lesson 37's `changeSwitchTexture` stub); the rest of `plats.ts`; crushing in `changeSector` (Lesson 37 built its height re-fit); the floor, ceiling and crusher rows in the use and walk-over dispatch.
+- **Tests:** Switch texture swap and button revert; floor targets (highest neighbour, next higher floor); a crusher damages things; a perpetual lift stops and restarts.
+- **Observable outcome:** 📸 MAP01's switches change texture when used, and its walk-over floor lowers; screenshot of a switch before and after. A test prints a crusher's ceiling height and a thing's health per tic.
+- **Done when:** MAP01's switches change texture; floors and crushers work.
+- **Original refs:** `p_floor.c`, `p_ceilng.c`, `p_plats.c`, `p_switch.c` (`P_InitSwitchList`, `P_ChangeSwitchTexture`), `p_spec.c` (`P_FindHighestFloorSurrounding`, `P_FindNextHighestFloor`), `p_map.c` (`P_ChangeSector`, `PIT_ChangeSector`).
 - **Size:** M
 
 ### Lesson 39: Animated textures, damaging floors, secrets & light effects

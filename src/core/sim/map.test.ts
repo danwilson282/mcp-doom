@@ -156,8 +156,8 @@ describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
   const clear = (level: Level, x: number, y: number) => checkPosition(level, RADIUS, toFixed(x), toFixed(y));
 
   it('is clear in the middle of a room, with that sector’s floor and ceiling', () => {
-    expect(clear(twoRooms(), 64, 64)).toEqual({ floorz: 0, ceilingz: toFixed(128), dropoffz: 0 });
-    expect(clear(twoRooms(), 192, 64)).toEqual({ floorz: toFixed(24), ceilingz: toFixed(128), dropoffz: toFixed(24) });
+    expect(clear(twoRooms(), 64, 64)).toEqual({ floorz: 0, ceilingz: toFixed(128), dropoffz: 0, spechit: [] });
+    expect(clear(twoRooms(), 192, 64)).toEqual({ floorz: toFixed(24), ceilingz: toFixed(128), dropoffz: toFixed(24), spechit: [] });
   });
 
   it('is blocked where the box crosses a one-sided wall', () => {
@@ -177,7 +177,7 @@ describe('checkPosition (P_CheckPosition, PIT_CheckLine)', () => {
   it('lets the box straddle an open two-sided line, narrowing to its opening', () => {
     // Standing across x = 128: the floor is the higher of the two (24), the
     // dropoff the lower (0): half the box hangs over a 24-unit drop.
-    expect(clear(twoRooms(), 128, 64)).toEqual({ floorz: toFixed(24), ceilingz: toFixed(128), dropoffz: 0 });
+    expect(clear(twoRooms(), 128, 64)).toEqual({ floorz: toFixed(24), ceilingz: toFixed(128), dropoffz: 0, spechit: [] });
   });
 
   it('is blocked by a two-sided line flagged ML_BLOCKING (an impassable railing)', () => {
@@ -216,6 +216,62 @@ describe('tryMove (P_TryMove)', () => {
     const thing = at(level, 64, 64);
     expect(tryMove(level, thing, toFixed(192), toFixed(64))).toBe(true);
     expect(thing.x).toBe(192 * FRACUNIT);
+  });
+});
+
+describe('tryMove crosses special lines (spechit, P_TryMove → P_CrossSpecialLine)', () => {
+  /** The door map with the door open (ceiling 108), recording every crossing the level reports. */
+  function openDoor(): { level: Level; crossed: string[] } {
+    const level = loadLevel(Wad.fromBuffer(buildWad(mapLumps('MAP01', doorMap()))), 'MAP01');
+    level.sectors[DOOR_SECTOR.door]!.ceilingheight = toFixed(108);
+    const crossed: string[] = [];
+    level.crossSpecialLine = (line, side) => crossed.push(`line ${level.lines.indexOf(line)} from side ${side}`);
+    return { level, crossed };
+  }
+
+  it('checkPosition lists the special lines the box touches (and only those)', () => {
+    const { level } = openDoor();
+    // Box 114..146 straddles both door faces (x = 128, 144: special 1).
+    const tm = checkPosition(level, RADIUS, toFixed(130), toFixed(64));
+    expect(tm?.spechit.map((l) => level.lines.indexOf(l)).sort()).toEqual([8, 9]);
+    // In the middle of the west room it touches none.
+    expect(checkPosition(level, RADIUS, toFixed(64), toFixed(64))?.spechit).toEqual([]);
+  });
+
+  it('touching a special line is not crossing it', () => {
+    const { level, crossed } = openDoor();
+    const thing = at(level, 100, 64);
+    expect(tryMove(level, thing, toFixed(120), toFixed(64))).toBe(true); // box 104..136 now straddles x = 128
+    expect(crossed).toEqual([]);
+  });
+
+  it('the centre moving to the other side is: reported once, with the side it came from', () => {
+    const { level, crossed } = openDoor();
+    const thing = at(level, 120, 64);
+    expect(tryMove(level, thing, toFixed(130), toFixed(64))).toBe(true); // over x = 128, touching x = 144
+    expect(crossed).toEqual(['line 8 from side 0']);
+    expect(tryMove(level, thing, toFixed(150), toFixed(64))).toBe(true); // over x = 144, from the door's side
+    expect(crossed).toEqual(['line 8 from side 0', 'line 9 from side 1']);
+  });
+
+  it('a move that fails crosses nothing', () => {
+    const { level, crossed } = openDoor();
+    level.sectors[DOOR_SECTOR.door]!.ceilingheight = toFixed(40); // too low to walk under
+    const thing = at(level, 120, 64);
+    expect(tryMove(level, thing, toFixed(130), toFixed(64))).toBe(false);
+    expect(crossed).toEqual([]);
+  });
+
+  it('a line whose special was cleared by an earlier crossing in the same move is skipped', () => {
+    const { level, crossed } = openDoor();
+    level.crossSpecialLine = (line) => {
+      crossed.push(`line ${level.lines.indexOf(line)}`);
+      for (const l of level.lines) l.special = 0; // as if a W1 line had used them all up
+    };
+    // A 20-unit step clean over the door (x 125 → 147) crosses both faces.
+    const thing = at(level, 125, 64);
+    expect(tryMove(level, thing, toFixed(147), toFixed(64))).toBe(true);
+    expect(crossed).toHaveLength(1);
   });
 });
 

@@ -1,7 +1,8 @@
 // Questions about a sector's neighbours, for the things that move floors
 // and ceilings. Our slice of p_spec.c (getNextSector,
-// P_FindLowestCeilingSurrounding, P_FindSectorFromLineTag). Lesson 38 adds
-// the floor-height searches lifts and floors need.
+// P_FindLowestFloorSurrounding, P_FindLowestCeilingSurrounding,
+// P_FindSectorFromLineTag). Lesson 38b adds the floor-height searches
+// floors need.
 import { type Line, ML_TWOSIDED, type Sector } from '../../map/types';
 
 /**
@@ -12,6 +13,21 @@ import { type Line, ML_TWOSIDED, type Sector } from '../../map/types';
 export function getNextSector(line: Pick<Line, 'flags' | 'frontsector' | 'backsector'>, sec: Sector): Sector | null {
   if (!(line.flags & ML_TWOSIDED)) return null;
   return line.frontsector === sec ? line.backsector : line.frontsector;
+}
+
+/**
+ * The lowest floor among `sec` and the sectors that share a line with it
+ * (fixed). Our `P_FindLowestFloorSurrounding` (p_spec.c). A lift goes down
+ * to this. Unlike the ceiling search it starts from the sector's own
+ * floor, so it's never higher than that.
+ */
+export function findLowestFloorSurrounding(sec: Sector): number {
+  let floor = sec.floorheight;
+  for (const check of sec.lines) {
+    const other = getNextSector(check, sec);
+    if (other && other.floorheight < floor) floor = other.floorheight;
+  }
+  return floor;
 }
 
 /**

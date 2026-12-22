@@ -226,7 +226,7 @@ export function thingLinks(level: Placing & Pick<Level, 'sectors'>, thing: Mobj)
 }
 
 /** The parts of the level a move reads and writes: the lines to hit, and the lists to refile the thing in. */
-export type Moving = Pick<Level, 'blockmap' | 'blocklinks' | 'lines' | 'nodes' | 'subsectors' | 'validcount'>;
+export type Moving = Pick<Level, 'blockmap' | 'blocklinks' | 'lines' | 'nodes' | 'subsectors' | 'validcount' | 'crossSpecialLine'>;
 
 /**
  * The biggest step up a thing can take, and the biggest drop a thing without
@@ -247,14 +247,23 @@ export interface PositionCheck {
   ceilingz: number;
   /** The lowest floor under the box: how far its lowest corner would hang over a drop. */
   dropoffz: number;
+  /**
+   * The lines with a special that the box straddles, in the order found
+   * (vanilla's `spechit`): `tryMove` checks which of them the move crossed.
+   *
+   * VANILLA QUIRK: vanilla's array has 8 slots (MAXSPECIALCROSS) and no
+   * bounds check. A box touching more special lines writes past it into the
+   * globals next door (the "spechit overflow"), which a few demos depend
+   * on. Ours just grows.
+   */
+  spechit: Line[];
 }
 
 /**
  * Could a thing of this `radius` stand at (x, y)? Null if a line blocks it,
  * otherwise the floor and ceiling it would have. Our `P_CheckPosition`
  * (p_map.c), lines only: vanilla first tests the thing against other things
- * (`PIT_CheckThing`), which comes with items and solid things (Lesson 40). The
- * walk-over-line list (`spechit`) comes with triggers in Lesson 38.
+ * (`PIT_CheckThing`), which comes with items and solid things (Lesson 40).
  *
  * The box covers at most 2×2 blocks for a player (32 units wide, blocks 128),
  * and every line listed in them is tested once, thanks to `validcount`.
@@ -289,6 +298,7 @@ function checkPositionHeights(
     floorz: sector.floorheight,
     ceilingz: sector.ceilingheight,
     dropoffz: sector.floorheight,
+    spechit: [],
   };
 
   level.validcount++;
@@ -337,6 +347,9 @@ function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): bo
   if (opening.opentop < found.ceilingz) found.ceilingz = opening.opentop;
   if (opening.openbottom > found.floorz) found.floorz = opening.openbottom;
   if (opening.lowfloor < found.dropoffz) found.dropoffz = opening.lowfloor;
+
+  // If it touched a special line, note it: `tryMove` checks if it was crossed.
+  if (line.special) found.spechit.push(line);
   return true;
 }
 
@@ -356,8 +369,15 @@ function checkLineAgainstBox(line: Line, tmbbox: BBox, found: PositionCheck): bo
  * in the sector and block lists under its new centre (unset, move, set), so
  * the renderer and collision find it where it now is. Its `z` isn't
  * touched: stepping up or falling is `zMovement`'s job, later in the tic.
- * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on), other
- * things in the way (Lesson 40) and walk-over lines it crossed (Lesson 38).
+ *
+ * Last, the walk-over lines: of the special lines the new box touches
+ * (`spechit`), any whose side the thing's centre changed was crossed, and
+ * the level's `crossSpecialLine` decides what that does. Touching a line
+ * isn't crossing it, and only where the box ends up is looked at, not the
+ * path there (moves are short enough for that: see `xyMovement`).
+ *
+ * Not built yet: MF_NOCLIP, MF_TELEPORT and MF_FLOAT (Lessons 36 on) and
+ * other things in the way (Lesson 40).
  */
 export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boolean {
   const tm = checkPosition(level, thing.radius, x, y);
@@ -370,11 +390,24 @@ export function tryMove(level: Moving, thing: Mobj, x: number, y: number): boole
 
   // The move is OK: refile the thing under its new spot.
   unsetThingPosition(level, thing);
+  const oldx = thing.x;
+  const oldy = thing.y;
   thing.floorz = tm.floorz;
   thing.ceilingz = tm.ceilingz;
   thing.x = x;
   thing.y = y;
   setThingPosition(level, thing);
+
+  // If any special lines were hit, do the effect. Last found first, as
+  // vanilla counts `numspechit` down. (Vanilla skips this for MF_TELEPORT
+  // and MF_NOCLIP things, which nothing moves this way yet.)
+  for (let i = tm.spechit.length - 1; i >= 0; i--) {
+    const ld = tm.spechit[i]!;
+    const side = pointOnLineSide(thing.x, thing.y, ld);
+    const oldside = pointOnLineSide(oldx, oldy, ld);
+    // `ld.special` again, as vanilla does: it may have changed since it was listed.
+    if (side !== oldside && ld.special) level.crossSpecialLine?.(ld, oldside, thing);
+  }
   return true;
 }
 
@@ -416,7 +449,7 @@ export function thingHeightClip(thing: Mobj): boolean {
  * and some that are nowhere near.
  *
  * A thing that doesn't fit but isn't shootable (a lamp, gibs) doesn't count:
- * it's just left squeezed. Not built yet (Lesson 38, with crushers): corpses
+ * it's just left squeezed. Not built yet (Lesson 38b, with crushers): corpses
  * crushed to gibs, dropped items removed, and the crushing damage (10 every
  * 4 tics, with blood) when the mover crushes.
  */

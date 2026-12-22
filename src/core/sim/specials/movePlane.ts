@@ -1,5 +1,5 @@
 // Moving a floor or a ceiling one tic's worth. Our T_MovePlane (p_floor.c),
-// shared by doors now and by lifts, floors and crushers in Lesson 38.
+// shared by doors and lifts now, and by floors and crushers in Lesson 38b.
 import type { Sector } from '../../map/types';
 import { changeSector, type Moving } from '../map';
 
@@ -31,7 +31,7 @@ export type Plane = 'floor' | 'ceiling';
  * The last step snaps to `dest` and says `pastdest`. If that step doesn't
  * fit, it's undone, and it still says `pastdest`.
  *
- * Not built yet: `crush` reaching `changeSector` to hurt the thing (Lesson 38).
+ * Not built yet: `crush` reaching `changeSector` to hurt the thing (Lesson 38b).
  */
 export function movePlane(
   level: Moving,

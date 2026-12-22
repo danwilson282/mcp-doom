@@ -14,6 +14,7 @@ import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo } from './info';
 import { Mobj } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
 import { type Player, VIEWHEIGHT } from './player';
+import { crossSpecialLine } from './specials/crossing';
 import { ThinkerList } from './thinkers';
 
 /** Most players in a game (doomdef.h). */
@@ -56,9 +57,13 @@ export interface World {
   players: (Player | null)[];
 }
 
-/** An empty world on `level`: no thinkers, nothing spawned yet. */
+/**
+ * An empty world on `level`: no thinkers, nothing spawned yet. Points the
+ * level's `crossSpecialLine` hook at this world, so walk-over lines can
+ * start lifts and doors in it.
+ */
 export function newWorld(level: Level, skill: Skill, rng: Random, netgame = false, deathmatch = false): World {
-  return {
+  const world: World = {
     level,
     thinkers: new ThinkerList(),
     rng,
@@ -72,6 +77,8 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     playeringame: [true, false, false, false],
     players: [null, null, null, null],
   };
+  level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
+  return world;
 }
 
 /**
