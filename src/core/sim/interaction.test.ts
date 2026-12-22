@@ -4,7 +4,8 @@ import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { buildWad } from '../../../test/helpers/wadBuilder';
 import { sk_baby, sk_easy, sk_hard, sk_medium, sk_nightmare, type Skill } from '../game/skill';
 import { loadLevel } from '../map/Level';
-import { toFixed } from '../math/fixed';
+import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
+import { finecosine } from '../math/tables';
 import { Random } from '../math/random';
 import { Wad } from '../wad/Wad';
 import { mobjinfo, mobjType, states } from './info';
@@ -254,6 +255,67 @@ describe('touchSpecialThing (P_TouchSpecialThing): health and armour', () => {
     const item = spawnMobj(w, toFixed(100), toFixed(64), ONFLOORZ, mobjinfo[mobjType('MT_MISC3')]!);
     expect(tryMove(w.level, player.mo, toFixed(70), toFixed(64))).toBe(true); // 30 apart: within reach
     expect([item.removed, player.armorpoints]).toEqual([true, 1]);
+  });
+});
+
+describe('damageMobj with an attacker (P_DamageMobj’s kickback)', () => {
+  /** A zombieman (mass 100) at (64, 64), shot by a player-sized shooter `dx` units west of it and `dz` below. */
+  function shot(w: World, dx = 64, dz = 0): { target: Mobj; shooter: Mobj } {
+    const target = spawn(w, 'MT_POSSESSED');
+    const shooter = spawn(w, 'MT_PLAYER');
+    shooter.x = (target.x - toFixed(dx)) | 0;
+    shooter.z = (target.z - toFixed(dz)) | 0;
+    return { target, shooter };
+  }
+
+  it('pushes the target straight away from the inflictor, by damage × 100 / mass (in 1/8 units)', () => {
+    const w = world();
+    const { target, shooter } = shot(w);
+    damageMobj(w, target, 10, shooter, shooter);
+    // 10 × (FRACUNIT >> 3) × 100 / 100 = 1.25 units a tic, due east (cos of half a fine step).
+    expect(target.momx).toBe(FixedMul(10 * (FRACUNIT >> 3), finecosine[0]!));
+    expect(Math.abs(target.momy)).toBeLessThan(FRACUNIT / 64);
+    expect(target.health).toBe(10);
+  });
+
+  it('a heavy thing moves less: a baron (mass 1000) a tenth as far', () => {
+    const w = world();
+    const baron = spawnMobj(w, toFixed(64), toFixed(64), ONFLOORZ, mobjinfo[mobjType('MT_BRUISER')]!);
+    const shooter = spawn(w, 'MT_PLAYER');
+    shooter.x = toFixed(0);
+    damageMobj(w, baron, 10, shooter, shooter);
+    expect(baron.momx).toBe(FixedMul(8192, finecosine[0]!));
+  });
+
+  it("no kickback from a player's chainsaw, or without an inflictor", () => {
+    const w = world();
+    const { target, shooter } = shot(w);
+    const player = playerAt(w.level, 0, 64); // the shooter's player, holding the saw
+    player.readyweapon = wp_chainsaw;
+    shooter.player = player;
+    damageMobj(w, target, 4, shooter, shooter);
+    damageMobj(w, target, 4);
+    expect([target.momx, target.momy]).toEqual([0, 0]);
+  });
+
+  it('a killing blow from far below may throw it towards the attacker, 4× as hard: one more P_Random roll', () => {
+    const w = world();
+    const { target, shooter } = shot(w, 64, 65); // 65 units below: more than 64
+    const [roll] = rollsAfter(w, 1);
+    const before = w.rng.state.prndindex;
+    damageMobj(w, target, 30, shooter, shooter); // 30 < 40, and > its 20 health
+    const away = FixedMul(30 * (FRACUNIT >> 3), finecosine[0]!);
+    expect(target.momx).toBe(roll! & 1 ? FixedMul(4 * 30 * (FRACUNIT >> 3), finecosine[4096]!) : away);
+    // The fall roll, killMobj's tics roll, then the dropped clip's spawn: 3 rolls.
+    expect(w.rng.state.prndindex).toBe(before + 3);
+  });
+
+  it('a hit that doesn’t kill wakes it up: reactiontime 0', () => {
+    const w = world();
+    const { target, shooter } = shot(w);
+    expect(target.reactiontime).toBe(8);
+    damageMobj(w, target, 1, shooter, shooter);
+    expect(target.reactiontime).toBe(0);
   });
 });
 

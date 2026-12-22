@@ -635,7 +635,7 @@ Every lesson below uses these fields:
 ### Lesson 43: Player weapons II: projectiles, splash & melee
 - **Goal:** Fire rockets and plasma that fly, collide and explode with splash damage.
 - **Concepts:** Missiles as mobjs with `MF_MISSILE`; `P_SpawnPlayerMissile` (autoaim slope); missile collision in `P_XYMovement` → `P_ExplodeMissile`; `P_RadiusAttack` (blockmap thing iteration, distance falloff, sight check); melee (fist and chainsaw range); barrels chain-exploding.
-- **You'll build:** `src/core/sim/missiles.ts`, `radiusAttack` in `attack.ts`, `blockThingsIterator`, and the remaining weapon actions.
+- **You'll build:** `src/core/sim/missiles.ts`, `radiusAttack` in `attack.ts`, `blockThingsIterator`, the remaining weapon actions, and `P_ShootSpecialLine` (gun-activated lines 24, 46, 47, which `lineAttack` passes by since 42b).
 - **Tests:** Missile travel per tic; impact on a wall and on a thing; splash damage falloff; a barrel chain reaction on a synthetic map.
 - **Observable outcome:** 📸 Rockets fly, plasma and the shotguns work, and barrels chain-explode; screenshot mid-explosion.
 - **Done when:** All player weapons work.

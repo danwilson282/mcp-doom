@@ -95,7 +95,7 @@ export interface Player {
    * BFG won't fire again until it's let go (`A_WeaponReady`).
    */
   attackdown: boolean;
-  /** Shots fired in a row with fire held (`A_ReFire`): 0 for the first. In 42b only the first pistol or chaingun shot is dead accurate. */
+  /** Shots fired in a row with fire held (`A_ReFire`): 0 for the first. Only the first pistol or chaingun shot of a burst is dead accurate (`gunShot`). */
   refire: number;
   /**
    * Light bands the muzzle flash adds to the whole view: 0, 1 or 2, set by

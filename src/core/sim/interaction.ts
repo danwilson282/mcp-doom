@@ -1,15 +1,17 @@
 // Things touching, getting hurt and dying. Our slice of p_inter.c:
 // picking up health, armour, ammo, weapons, power-ups and keys
 // (P_TouchSpecialThing, P_GiveBody, P_GiveArmor, P_GiveAmmo, P_GiveWeapon,
-// P_GivePower, P_GiveCard), and what a crusher or slime needs of P_DamageMobj and
-// P_KillMobj, a hit with no attacker.
-//
-// Not built yet: the attacker and what it hit with (the push away from a blast, a
-// monster turning on whoever hurt it: Lesson 46), the player's armour
+// P_GivePower, P_GiveCard), and P_DamageMobj and P_KillMobj: hurting and
+// killing, by a crusher or slime or by a shot (Lesson 42b), with the push
+// away from whatever hit it (kickback). Not built yet: a
+// monster turning on whoever hurt it (Lesson 46), the player's armour
 // soaking up damage, god mode, half damage on the easiest skill and dying
 // (Lesson 47), the kill tally (Lesson 52).
 import { sk_baby, sk_nightmare } from '../game/skill';
-import { FRACUNIT } from '../math/fixed';
+import { ANG180, toFineIndex } from '../math/angle';
+import { FixedMul, FRACUNIT } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
+import { finecosine, finesine } from '../math/tables';
 import { mobjinfo, mobjType, S_NULL, sprnames } from './info';
 import {
   am_cell,
@@ -40,7 +42,7 @@ import {
   pw_strength, weaponinfo, type WeaponType, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun } from './items';
 import type { Mobj } from './Mobj';
 import { removeMobj, setMobjState } from './mobjState';
-import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY } from './mobjFlags';
+import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOCLIP, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY } from './mobjFlags';
 import { MAXHEALTH, type Player } from './player';
 import { ONFLOORZ, spawnMobj, type World } from './spawn';
 
@@ -413,26 +415,54 @@ export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mo
 export type DamageWorld = Pick<World, 'level' | 'rng' | 'thinkers'>;
 
 /**
- * `target` takes `damage` with nobody to blame (a crusher, a pool of
- * slime). Our `P_DamageMobj(target, NULL, NULL, damage)` (p_inter.c), the
- * parts that don't need an attacker or a player:
+ * `target` takes `damage`. `inflictor` is what hit it (a bullet's shooter, a
+ * rocket, a crusher: null), `source` who's to blame (the shooter, or null).
+ * Our `P_DamageMobj(target, inflictor, source, damage)` (p_inter.c), the
+ * parts built so far:
  *
  * - only shootable, living things can be hurt;
  * - a charging lost soul stops dead;
+ * - kickback: with an inflictor, the target is pushed straight away from it
+ *   by `damage × (FRACUNIT/8) × 100 / mass`, so 1/8 unit a tic per point
+ *   on a mass-100 thing (not by a player's chainsaw, which would push
+ *   monsters out of reach). A blow that kills, under 40, from more than 64
+ *   units below, may (P_Random & 1) instead throw it 4× as hard *towards*
+ *   the inflictor, so it falls off its ledge towards you;
  * - a player's health (`player.health`) goes down by `damage`, stopping at 0;
  * - the body's health goes down by `damage`; at 0 or less the thing dies (`killMobj`);
  * - otherwise P_Random decides whether it flinches: a roll under its
- *   `painchance` (out of 256) sends it to its pain state.
+ *   `painchance` (out of 256) sends it to its pain state; and it's awake
+ *   (`reactiontime` 0: it may attack at once, Lesson 46).
  *
  * The pain roll happens on every hit that doesn't kill, so it has to be
  * here even before monsters fight back: skipping it would shift every
  * later P_Random, and demos (Lesson 57) would drift.
+ *
+ * Not built yet: a monster turning on its `source` (`target`, `threshold`,
+ * Lesson 46); the player's armour, damage flash, half damage on baby and god
+ * mode (Lesson 47); `source` getting the kill (Lesson 52).
  */
-export function damageMobj(world: DamageWorld, target: Mobj, damage: number): void {
+export function damageMobj(world: DamageWorld, target: Mobj, damage: number, inflictor: Mobj | null = null, source: Mobj | null = null): void {
   if (!(target.flags & MF_SHOOTABLE)) return; // shouldn't happen...
   if (target.health <= 0) return;
   if (target.flags & MF_SKULLFLY) {
     target.momx = target.momy = target.momz = 0;
+  }
+
+  // Some close combat weapons should not inflict thrust and push the
+  // victim out of reach, thus kick away unless using the chainsaw.
+  if (inflictor && !(target.flags & MF_NOCLIP) && (!source || !source.player || source.player.readyweapon !== wp_chainsaw)) {
+    let ang = pointToAngle2(inflictor.x, inflictor.y, target.x, target.y);
+    // C's int maths: wraps past 2^31, and the divide rounds towards 0.
+    let thrust = (Math.imul(Math.imul(damage, FRACUNIT >> 3), 100) / target.info.mass) | 0;
+    // Make fall forwards sometimes.
+    if (damage < 40 && damage > target.health && ((target.z - inflictor.z) | 0) > 64 * FRACUNIT && world.rng.pRandom() & 1) {
+      ang = (ang + ANG180) >>> 0;
+      thrust = Math.imul(thrust, 4);
+    }
+    const an = toFineIndex(ang);
+    target.momx = (target.momx + FixedMul(thrust, finecosine[an]!)) | 0;
+    target.momy = (target.momy + FixedMul(thrust, finesine[an]!)) | 0;
   }
 
   // The player's own count of health, which the status bar shows, stops at 0.
@@ -452,6 +482,7 @@ export function damageMobj(world: DamageWorld, target: Mobj, damage: number): vo
     target.flags |= MF_JUSTHIT; // fight back!
     setMobjState(target, target.info.painstate);
   }
+  target.reactiontime = 0; // we're awake now...
 }
 
 /** What a dead monster leaves behind (`P_KillMobj`'s drop list): the gun-toting humans drop their gun or ammo. */
