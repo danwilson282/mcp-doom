@@ -1,6 +1,7 @@
 // The state machine: moving a mobj from one state to the next. Our slice of
 // p_mobj.c (P_SetMobjState, P_RemoveMobj).
 import { actionFor } from './actions';
+import { stateTics } from './fast';
 import { S_NULL, states } from './info';
 import { unsetThingPosition } from './map';
 import type { Mobj } from './Mobj';
@@ -27,7 +28,7 @@ export function setMobjState(mo: Mobj, statenum: number): boolean {
     }
     const st = states[n]!;
     mo.state = n;
-    mo.tics = st.tics;
+    mo.tics = stateTics(mo.world, n);
     mo.sprite = st.sprite;
     mo.frame = st.frame;
     // If the action jumps to another state itself, that inner call leaves

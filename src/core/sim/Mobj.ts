@@ -54,9 +54,7 @@ export class Mobj extends Thinker {
    * Tics before it may act: a player can't move or turn while it's above 0
    * (a teleport sets 18); a chasing monster counts it down (`A_Chase`) and
    * waits until it's 0 before its first attack (Lesson 46). Starts at the
-   * type's `reactiontime`.
-   *
-   * Not built yet: on nightmare it starts at 0 (Lesson 48b).
+   * type's `reactiontime`, or at 0 on nightmare (`spawnMobj`).
    */
   reactiontime: number;
 

@@ -15,7 +15,7 @@ import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, mobjType, sprname
 import { Mobj } from './Mobj';
 import { maxammo, wp_nochange, wp_pistol } from './items';
 import { setThingPosition, unsetThingPosition } from './map';
-import { MF_AMBUSH, MF_COUNTKILL, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
+import { MF_AMBUSH, MF_COUNTKILL, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR, MF_SOLID } from './mobjFlags';
 import { damageMobj } from './interaction';
 import { PLAYERRADIUS, PST_DEAD, VIEWHEIGHT } from './player';
 import {
@@ -403,6 +403,93 @@ describe('spawnPlayer: the same player in a new body', () => {
     expect(player.mo === doll).toBe(false);
     damageMobj(w, doll, 30);
     expect([player.health, player.mo.health]).toEqual([70, 100]);
+  });
+});
+
+describe('nightmare respawning (P_MobjThinker, P_NightmareRespawn)', () => {
+  /** An imp from the map at (200, 64) facing 100°, killed and lying at (64, 64), in its last frame. */
+  function deadImp(skill: Skill = sk_nightmare): { w: World; body: Mobj } {
+    const w = worldWith([], skill);
+    const body = spawnMapThing(w, thing(3001, 200, 64, { angle: 100, options: 7 | MTF_AMBUSH }))!;
+    unsetThingPosition(w.level, body);
+    body.x = 64 * F;
+    body.y = 64 * F;
+    setThingPosition(w.level, body);
+    body.z = body.floorz = 0;
+    damageMobj(w, body, 60);
+    while (body.tics !== -1) body.think();
+    return { w, body };
+  }
+  const imps = (w: World): Mobj[] => [...w.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === 'MT_TROOP' && !t.removed);
+  const fogs = (w: World): number[] => [...w.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === 'MT_TFOG').map((t) => t.x / F);
+  /** Thinks for the body until it goes, at most `max` tics; how many it took, or null. */
+  function waitFor(w: World, body: Mobj, max = 20000): number | null {
+    for (let n = 1; n <= max; n++) {
+      w.leveltime++;
+      body.think();
+      if (body.removed) return n;
+    }
+    return null;
+  }
+
+  it('comes back whole where the map put it, facing as it did, in a flash at both ends', () => {
+    const { w, body } = deadImp();
+    expect(waitFor(w, body)).not.toBeNull();
+    const [imp, ...others] = imps(w);
+    expect(others).toEqual([]);
+    expect([imp!.x / F, imp!.y / F, imp!.health, imp!.reactiontime]).toEqual([200, 64, 60, 18]);
+    expect(imp!.angle).toBe(ANG90); // 100° snapped down, as at the start
+    expect(imp!.flags & MF_AMBUSH).toBe(MF_AMBUSH);
+    expect(imp!.spawnpoint === body.spawnpoint).toBe(true); // so it can come back again
+    expect(fogs(w)).toEqual([64, 200]);
+  });
+
+  it('not for 12 seconds; after that it rolls once every 32 tics, and 5 rolls in 256 bring it back', () => {
+    const { w, body } = deadImp();
+    body.movecount = 0;
+    const rolls: number[] = [];
+    for (let n = 1; !body.removed && n < 20000; n++) {
+      const before = w.rng.state.prndindex;
+      w.leveltime = n;
+      body.think();
+      if (w.rng.state.prndindex !== before) rolls.push(n);
+    }
+    expect(body.removed).toBe(true);
+    expect(rolls[0]).toBe(448); // the first multiple of 32 from 420 on
+    expect(rolls.every((n) => n % 32 === 0)).toBe(true);
+    expect(rolls.slice(1).every((n, i) => n - rolls[i]! === 32)).toBe(true);
+  });
+
+  it('only on nightmare, and only monsters that count as kills', () => {
+    const hard = deadImp(sk_hard);
+    expect(waitFor(hard.w, hard.body, 3000)).toBeNull();
+    const { w } = deadImp();
+    const barrel = spawnMobj(w, 100 * F, 64 * F, ONFLOORZ, BARREL);
+    barrel.tics = -1;
+    expect(waitFor(w, barrel, 3000)).toBeNull();
+  });
+
+  it('waits while something solid stands on its spot, then comes', () => {
+    const { w, body } = deadImp();
+    const blocker = spawnMobj(w, 200 * F, 64 * F, ONFLOORZ, mobjinfo[mobjType('MT_TROOP')]!);
+    expect(waitFor(w, body, 20000)).toBeNull();
+    blocker.flags &= ~MF_SOLID;
+    expect(waitFor(w, body)).not.toBeNull();
+  });
+
+  it('VANILLA QUIRK: a monster the map didn’t place comes back at (0, 0)', () => {
+    const { w, body } = deadImp();
+    body.spawnpoint = null;
+    w.level.blockmap.blocklists.forEach((_, i, lists) => (lists[i] = new Int16Array(0))); // no walls: (0, 0) is the room's corner
+    expect(waitFor(w, body)).not.toBeNull();
+    expect(imps(w).map((mo) => [mo.x, mo.y, mo.angle])).toEqual([[0, 0, 0]]);
+  });
+});
+
+describe('spawnMobj: reaction time', () => {
+  it('nightmare monsters have none', () => {
+    const imp = (skill: Skill): number => spawnMobj(worldWith([], skill), 64 * F, 64 * F, ONFLOORZ, mobjinfo[mobjType('MT_TROOP')]!).reactiontime;
+    expect([imp(sk_hard), imp(sk_nightmare)]).toEqual([8, 0]);
   });
 });
 

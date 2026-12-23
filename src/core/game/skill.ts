@@ -1,6 +1,11 @@
-// Skill levels (doomdef.h `skill_t`): how hard the game is. Lesson 35a uses
-// them to pick which map things spawn; the rest of what skill changes
-// (damage, ammo, monster speed, respawning) comes with Lesson 48b.
+// Skill levels (doomdef.h `skill_t`): how hard the game is. What
+// skill changes, and where:
+//
+// - which map things spawn: easy, medium or hard's (spawn.ts);
+// - the easiest: half damage to the player, and double ammo (interaction.ts);
+// - nightmare: double ammo; monsters attack without waiting (enemy.ts), have
+//   no reaction time and come back from the dead (spawn.ts, mobjMove.ts), and
+//   some are faster (fast.ts).
 
 /** I'm too young to die. */
 export const sk_baby = 0;

@@ -2,15 +2,17 @@
 // p_mobj.c (P_XYMovement, P_ZMovement, P_MobjThinker). The same code moves
 // the player's body and every other mobj; where they differ, it asks
 // `mo.player`.
+import { sk_nightmare } from '../game/skill';
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { S_PLAY, S_PLAY_RUN1, states } from './info';
 import { SKYFLATNAME } from '../render/sky';
 import { approxDistance, attemptMove, type Moving, slideMove } from './map';
 import { explodeMissile } from './missiles';
 import type { Mobj } from './Mobj';
-import { MF_CORPSE, MF_FLOAT, MF_INFLOAT, MF_MISSILE, MF_NOCLIP, MF_NOGRAVITY, MF_SKULLFLY } from './mobjFlags';
+import { MF_CORPSE, MF_COUNTKILL, MF_FLOAT, MF_INFLOAT, MF_MISSILE, MF_NOCLIP, MF_NOGRAVITY, MF_SKULLFLY } from './mobjFlags';
 import { removeMobj, setMobjState } from './mobjState';
 import { VIEWHEIGHT } from './player';
+import { nightmareRespawn } from './spawn';
 
 /** Momentum cap on each axis (p_local.h): 30 map units per tic. */
 export const MAXMOVE = 30 * FRACUNIT;
@@ -22,6 +24,8 @@ export const STOPSPEED = 0x1000;
 export const GRAVITY = FRACUNIT;
 /** How far a floating monster rises or sinks a tic (p_local.h): 4 units. */
 export const FLOATSPEED = FRACUNIT * 4;
+/** How long a body lies on nightmare before it may come back (p_mobj.c): 12 seconds. */
+export const RESPAWN_WAIT = 12 * 35;
 
 /**
  * One tic for any mobj: our `P_MobjThinker` (p_mobj.c), what its `think()`
@@ -33,7 +37,13 @@ export const FLOATSPEED = FRACUNIT * 4;
  * A charging lost soul (MF_SKULLFLY) goes through `xyMovement` even with no
  * momentum: that's how it notices it has been stopped.
  *
- * Not built yet: nightmare respawning of things in a state that lasts forever (Lesson 48b).
+ * On nightmare, a dead monster lying in its last frame (a state that lasts
+ * forever) counts tics in `movecount`. From RESPAWN_WAIT on, every 32nd tic
+ * of the level it rolls P_Random, and on 0–4 comes back (`nightmareRespawn`):
+ * about 47 seconds more, on average.
+ *
+ * VANILLA QUIRK: `movecount` still holds what was left of its last walk, so
+ * the wait is up to 15 tics short of 12 seconds.
  */
 export function mobjThinker(mo: Mobj): void {
   if (mo.momx || mo.momy || mo.flags & MF_SKULLFLY) {
@@ -49,6 +59,13 @@ export function mobjThinker(mo: Mobj): void {
   if (mo.tics !== -1) {
     mo.tics--;
     if (!mo.tics) setMobjState(mo, states[mo.state]!.nextstate);
+  } else if (mo.flags & MF_COUNTKILL && mo.world?.skill === sk_nightmare) {
+    // Check for nightmare respawn.
+    mo.movecount++;
+    if (mo.movecount < RESPAWN_WAIT) return;
+    if (mo.world.leveltime & 31) return;
+    if (mo.world.rng.pRandom() > 4) return;
+    nightmareRespawn(mo);
   }
 }
 

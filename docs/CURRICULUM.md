@@ -744,9 +744,9 @@ Every lesson below uses these fields:
 
 ### Lesson 48b: Skill levels
 - **Goal:** All five skill levels play as they should, Nightmare included.
-- **Concepts:** What skill already changes (which things spawn, double ammo, half damage, monsters that don't wait to attack) in one table; fast monsters (`-fast`: quicker demon frames and missiles, by editing the shared tables); no reaction time on Nightmare; monsters respawning on Nightmare (`P_NightmareRespawn`).
-- **You'll build:** The fast tables in `initNew`, `reactiontime` at spawn, `nightmareRespawn` in `mobjMove.ts`.
-- **Tests:** Table values switch on and off with the skill; respawn timing, place and fog; a blocked spot doesn't respawn.
+- **Concepts:** What skill already changes (which things spawn, double ammo, half damage, monsters that don't wait to attack) in one table; fast monsters (quicker demon frames and missiles: the original edits its shared tables, we look the values up per game); no reaction time on Nightmare; monsters respawning on Nightmare (`P_NightmareRespawn`).
+- **You'll build:** `src/core/sim/fast.ts` (`stateTics`, `flyingSpeed`), `reactiontime` at spawn, `nightmareRespawn` in `spawn.ts`, called from `mobjThinker`.
+- **Tests:** Fast values on Nightmare only; respawn timing, place and fog; a blocked spot doesn't respawn.
 - **Observable outcome:** 📸 On Nightmare a killed monster comes back in a green flash where it started; screenshot. A test prints the table of what each skill changes.
 - **Done when:** Each skill's effects match vanilla.
 - **Original refs:** `g_game.c` (`G_InitNew`), `p_mobj.c` (`P_SpawnMobj`, `P_MobjThinker`, `P_NightmareRespawn`), `p_enemy.c`.
