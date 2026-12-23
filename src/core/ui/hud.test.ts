@@ -44,6 +44,28 @@ describe('Hud#ticker (HU_Ticker): the message and its timer', () => {
   });
 });
 
+describe('Hud#ticker with messages turned off', () => {
+  it('leaves them in the mailbox', () => {
+    const hud = new Hud();
+    const player = box('hello');
+    hud.ticker(player, false);
+    expect([hud.message, player.message]).toEqual([null, 'hello']);
+  });
+
+  it('a forced one shows anyway, and nothing replaces it until its time is up', () => {
+    const hud = new Hud();
+    const player = box('Messages OFF');
+    hud.force();
+    hud.ticker(player, false);
+    expect(hud.message).toBe('Messages OFF');
+    player.message = 'a clip';
+    for (let i = 0; i < 139; i++) hud.ticker(player, true);
+    expect(hud.message).toBe('Messages OFF');
+    hud.ticker(player, true);
+    expect(hud.message).toBe('a clip');
+  });
+});
+
 describe('Hud#responder (HU_Responder)', () => {
   it('Enter shows the last message again, for the full time; not one from the last level', () => {
     const hud = new Hud();

@@ -5,7 +5,7 @@
 import type { GameState, TicCmd } from '../../core/game';
 import type { FrameStats } from '../../core/render';
 import type { MonsterStatus, PlayerState, PlayerStats, ThingLinks } from '../../core/sim';
-import type { MenuId } from '../../core/ui';
+import type { MenuId, Options } from '../../core/ui';
 import type { WadType } from '../../core/wad';
 
 /** What the shell knows about the WAD it loaded. */
@@ -50,6 +50,10 @@ export interface McpDoomDebugHook {
   gamestate(): { gamestate: GameState; next: string | null };
   /** The menu open, the item the skull is on, and the question showing instead of it, if any; or null with none open (Lesson 51a). */
   menu(): MenuShown | null;
+  /** The settings the options menu changes (Lesson 51b). */
+  options(): Options;
+  /** Whether the page has hold of the mouse (a click on the 3D view takes it, Escape lets go) (Lesson 51b). */
+  mouseLocked(): boolean;
   /** Start a new game on a map by name, the random numbers from the start, and reset the automap to its start view (like the map selector). */
   loadMap(name: string): void;
   /** Tics the game has run (`gametic`). */

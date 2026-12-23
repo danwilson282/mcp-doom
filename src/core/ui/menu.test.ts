@@ -6,21 +6,27 @@ import { sk_hard, sk_medium, sk_nightmare } from '../game/skill';
 import { Framebuffer } from '../render/Framebuffer';
 import { Wad } from '../wad/Wad';
 import type { KeyEvent } from './events';
-import { loadMenuGraphics, Menu, NIGHTMARE_MESSAGE, QUIT_MESSAGE } from './menu';
+import { ENDGAME_MESSAGE, loadMenuGraphics, Menu, NIGHTMARE_MESSAGE, QUIT_MESSAGE } from './menu';
+import { defaultOptions } from './options';
 
 const down = (key: string): KeyEvent => ({ type: 'keydown', key });
 
 /** A menu for a WAD with these episodes (none: MAPxx), what it asked the game for, and a way to press keys. */
-function setup(episodes: readonly number[] = []) {
+function setup(episodes: readonly number[] = [], playing = true) {
   const asked: string[] = [];
+  const options = defaultOptions();
   const menu = new Menu({
     episodes: () => episodes,
     newGame: (skill, episode) => asked.push(`new game: skill ${skill}, episode ${episode}`),
     quit: () => asked.push('quit'),
+    options,
+    playing: () => playing,
+    endGame: () => asked.push('end game'),
+    toggleMessages: () => (options.showMessages = !options.showMessages),
   });
   const press = (...keys: string[]): boolean[] => keys.map((key) => menu.responder(down(key)));
   const at = (): string => (menu.active ? `${menu.current} ${menu.itemOn}` : 'closed');
-  return { menu, asked, press, at };
+  return { menu, asked, press, at, options };
 }
 
 describe('Menu#responder (M_Responder): moving about', () => {
@@ -45,7 +51,7 @@ describe('Menu#responder (M_Responder): moving about', () => {
   it('an item’s letter jumps to it, looking below the cursor first', () => {
     const { press, at } = setup();
     press('escape', 'q');
-    expect(at()).toBe('main 1');
+    expect(at()).toBe('main 2');
     press('n');
     expect(at()).toBe('main 0');
     press('enter', 'h');
@@ -65,7 +71,7 @@ describe('Menu#responder (M_Responder): moving about', () => {
   it('remembers where the cursor was when you come back', () => {
     const { press, at } = setup();
     press('escape', 'q', 'escape', 'escape');
-    expect(at()).toBe('main 1');
+    expect(at()).toBe('main 2');
   });
 
   it('leaves alone key releases and keys that mean nothing here', () => {
@@ -120,10 +126,68 @@ describe('Menu#responder: what the items do', () => {
   });
 });
 
+describe('Menu: the options', () => {
+  function open(playing = true) {
+    const all = setup([], playing);
+    all.press('escape', 'o', 'enter');
+    return all;
+  }
+
+  it('the cursor skips the rows the sliders take', () => {
+    const { press, at } = open();
+    const seen = [at(), ...['down', 'down', 'down', 'down', 'up'].map((key) => (press(key), at()))];
+    expect(seen).toEqual(['options 0', 'options 1', 'options 2', 'options 4', 'options 0', 'options 4']);
+    press('backspace');
+    expect(at()).toBe('main 1');
+  });
+
+  it('left and right move a slider, and stop at the ends', () => {
+    const { press, options } = open();
+    press('s');
+    expect(options.screenblocks).toBe(10);
+    press('right', 'right', 'right');
+    expect(options.screenblocks).toBe(11);
+    for (let i = 0; i < 12; i++) press('left');
+    expect(options.screenblocks).toBe(3);
+    press('enter'); // counts as right
+    expect(options.screenblocks).toBe(4);
+    press('down');
+    for (let i = 0; i < 12; i++) press('right');
+    expect(options.mouseSensitivity).toBe(9);
+    for (let i = 0; i < 12; i++) press('left');
+    expect(options.mouseSensitivity).toBe(0);
+  });
+
+  it('left and right do nothing on an item that isn’t a slider, but are still taken', () => {
+    const { press, options } = open();
+    expect(press('left', 'right')).toEqual([true, true]);
+    expect(options).toEqual(defaultOptions());
+  });
+
+  it('Enter turns the messages off and on, and the menu stays', () => {
+    const { press, options, at } = open();
+    press('m', 'enter');
+    expect([options.showMessages, at()]).toEqual([false, 'options 1']);
+    press('enter');
+    expect(options.showMessages).toBe(true);
+  });
+
+  it('End Game asks first, and does nothing if no game is on', () => {
+    const { menu, asked, press, at } = open();
+    press('enter');
+    expect(menu.message).toBe(ENDGAME_MESSAGE);
+    press('y');
+    expect([asked, at()]).toEqual([['end game'], 'closed']);
+    const title = open(false);
+    title.press('enter');
+    expect([title.menu.message, title.at()]).toEqual([null, 'options 0']);
+  });
+});
+
 describe('Menu#drawer (M_Drawer)', () => {
   const lump = (name: string, color: number) => ({ name, data: solidPatchLump(10, 10, color) });
   const wadOf = (names: string[]) => Wad.fromBuffer(buildWad([...names.map((name, i) => lump(name, i + 1)), ...fontLumps()]));
-  const NAMES = ['M_DOOM', 'M_NGAME', 'M_QUITG', 'M_NEWG', 'M_SKILL', 'M_JKILL', 'M_ROUGH', 'M_HURT', 'M_ULTRA', 'M_NMARE', 'M_SKULL1', 'M_SKULL2'];
+  const NAMES = ['M_DOOM', 'M_NGAME', 'M_OPTION', 'M_QUITG', 'M_OPTTTL', 'M_ENDGAM', 'M_MESSG', 'M_MSGON', 'M_MSGOFF', 'M_SCRNSZ', 'M_MSENS', 'M_THERML', 'M_THERMM', 'M_THERMR', 'M_THERMO', 'M_NEWG', 'M_SKILL', 'M_JKILL', 'M_ROUGH', 'M_HURT', 'M_ULTRA', 'M_NMARE', 'M_SKULL1', 'M_SKULL2'];
   const color = (name: string): number => NAMES.indexOf(name) + 1;
   const gfx = loadMenuGraphics(wadOf(NAMES));
   const draw = (menu: Menu): Framebuffer => {
@@ -140,7 +204,7 @@ describe('Menu#drawer (M_Drawer)', () => {
     const { menu, press } = setup();
     press('escape', 'down');
     const fb = draw(menu);
-    expect([fb.getPixel(94, 2), fb.getPixel(97, 64), fb.getPixel(97, 80)]).toEqual([color('M_DOOM'), color('M_NGAME'), color('M_QUITG')]);
+    expect([fb.getPixel(94, 2), fb.getPixel(97, 64), fb.getPixel(97, 80), fb.getPixel(97, 96)]).toEqual([color('M_DOOM'), color('M_NGAME'), color('M_OPTION'), color('M_QUITG')]);
     expect([fb.getPixel(65, 64), fb.getPixel(65, 80)]).toEqual([0, color('M_SKULL1')]);
   });
 
@@ -161,6 +225,20 @@ describe('Menu#drawer (M_Drawer)', () => {
     const [b, c] = [66, 67];
     expect([fb.getPixel(160 - glyphWidth(b), top - 1), fb.getPixel(160 - glyphWidth(b), top)]).toEqual([0, b]);
     expect(fb.getPixel(160 - Math.trunc(glyphWidth(c) / 2), top + 14)).toBe(c);
+  });
+
+  it('the options: messages on or off, and each slider under its item, its knob 8 pixels a step', () => {
+    const { menu, press, options } = setup();
+    press('escape', 'o', 'enter');
+    options.mouseSensitivity = 2;
+    const fb = draw(menu);
+    expect([fb.getPixel(108, 15), fb.getPixel(60, 37), fb.getPixel(180, 53)]).toEqual([color('M_OPTTTL'), color('M_ENDGAM'), color('M_MSGON')]);
+    const slider = (y: number, x: number): number => fb.getPixel(x, y);
+    // The screen size's 9 steps, on the 8th (10 blocks), then the mouse's 10, on the 3rd.
+    expect([60, 68, 68 + 7 * 8, 68 + 9 * 8].map((x) => slider(85, x))).toEqual(['M_THERML', 'M_THERMM', 'M_THERMO', 'M_THERMR'].map(color));
+    expect([60, 68, 68 + 2 * 8, 68 + 10 * 8].map((x) => slider(117, x))).toEqual(['M_THERML', 'M_THERMM', 'M_THERMO', 'M_THERMR'].map(color));
+    options.showMessages = false;
+    expect(draw(menu).getPixel(180, 53)).toBe(color('M_MSGOFF'));
   });
 
   it('needs the pictures every WAD has; the episodes’ only for the episodes there are', () => {

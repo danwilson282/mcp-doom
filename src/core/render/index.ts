@@ -195,3 +195,4 @@ export {
   type ViewSetup,
   type ViewTables,
 } from './view';
+export { drawViewBorder, loadViewBorder, type ViewBorder, type ViewWindow, viewWindow } from './viewWindow';

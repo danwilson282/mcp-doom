@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { ANGLETURN, FORWARDMOVE, type GameKeys, MAXPLMOVE, noKeys, SIDEMOVE, SLOWTURNTICS, TicCmdBuilder } from './buildTicCmd';
+import { ANGLETURN, FORWARDMOVE, type GameKeys, MAXPLMOVE, noKeys, scaleMouse, SIDEMOVE, SLOWTURNTICS, TicCmdBuilder } from './buildTicCmd';
 import { BT_ATTACK, BT_CHANGE, BT_USE, BT_WEAPONSHIFT } from './ticcmd';
 
 const held = (keys: Partial<GameKeys>): GameKeys => ({ ...noKeys(), ...keys });
@@ -78,5 +78,24 @@ describe('TicCmdBuilder', () => {
     // VANILLA QUIRK: the loop runs to NUMWEAPONS − 1, so there is an 8 key, and it asks for the chainsaw (7).
     expect(new TicCmdBuilder().build(held({ weapon8: true })).buttons).toBe(change(7));
     expect(new TicCmdBuilder().build(held({ weapon2: true, weapon5: true, fire: true })).buttons).toBe(BT_ATTACK | change(1));
+  });
+});
+
+describe('the mouse (G_Responder, G_BuildTiccmd)', () => {
+  it('sensitivity 5 counts movement as it is; 0 halves it, 9 is 1.4 times', () => {
+    expect([0, 5, 9].map((s) => scaleMouse({ x: 40, y: -40 }, s))).toEqual([{ x: 20, y: -20 }, { x: 40, y: -40 }, { x: 56, y: -56 }]);
+    expect(scaleMouse({ x: 3, y: -3 }, 0)).toEqual({ x: 1, y: -1 }); // whole numbers, towards 0
+  });
+
+  it('sideways turns, 8 units each; away from you walks, up to running speed', () => {
+    const build = (x: number, y: number, keys: Partial<GameKeys> = {}) => new TicCmdBuilder().build(held(keys), { x, y });
+    expect(build(40, 0)).toEqual({ forwardmove: 0, sidemove: 0, angleturn: -320, buttons: 0 });
+    expect(build(-40, 0).angleturn).toBe(320);
+    expect([build(0, 20).forwardmove, build(0, 500).forwardmove, build(0, 20, { forward: true }).forwardmove]).toEqual([20, 50, 45]);
+  });
+
+  it('with the strafe key held, sideways steps sideways, 2 units each', () => {
+    const cmd = new TicCmdBuilder().build(held({ strafe: true }), { x: 10, y: 0 });
+    expect([cmd.sidemove, cmd.angleturn]).toEqual([20, 0]);
   });
 });
