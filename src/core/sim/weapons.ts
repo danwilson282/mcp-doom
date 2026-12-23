@@ -33,7 +33,7 @@ import { spawnPlayerMissile } from './missiles';
 import type { Mobj } from './Mobj';
 import { MF_JUSTATTACKED } from './mobjFlags';
 import { setMobjState } from './mobjState';
-import type { Player } from './player';
+import { type Player, PST_DEAD } from './player';
 import { bringUpWeapon, LOWERSPEED, type PspDef, ps_flash, ps_weapon, RAISESPEED, setPsprite, WEAPONBOTTOM, WEAPONTOP, type WeaponWorld } from './pspr';
 
 /** What a weapon state runs when a psprite enters it: vanilla's `actionf_p2`. */
@@ -145,16 +145,19 @@ export function A_WeaponReady(world: WeaponWorld, player: Player, psp: PspDef): 
 
 /**
  * Lowers the weapon a step; at the bottom, the pending weapon becomes the
- * ready one and starts coming up. Our `A_Lower` (p_pspr.c). With no health
- * left nothing comes up: the weapon is put away (S_NULL).
- *
- * Not built: a dead player's weapon stays at the bottom (`PST_DEAD`,
- * Lesson 47).
+ * ready one and starts coming up. Our `A_Lower` (p_pspr.c). A dead
+ * player's weapon stays at the bottom. (With no health but not dead, which
+ * a real game never has, it's put away: S_NULL.)
  */
 export function A_Lower(world: WeaponWorld, player: Player, psp: PspDef): void {
   psp.sy = (psp.sy + LOWERSPEED) | 0;
   // Is already down.
   if (psp.sy < WEAPONBOTTOM) return;
+  // Player is dead, so don't bring the weapon back up.
+  if (player.playerstate === PST_DEAD) {
+    psp.sy = WEAPONBOTTOM;
+    return;
+  }
   // The old weapon has been lowered off the screen, so change the weapon
   // and start raising it.
   if (!player.health) {

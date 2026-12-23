@@ -31,6 +31,7 @@ import {
   A_Pain,
   A_PainAttack,
   A_PainDie,
+  A_PlayerScream,
   A_PosAttack,
   A_SargAttack,
   A_Scream,
@@ -56,8 +57,6 @@ export type ActionFn = (mo: Mobj) => void;
 
 /** Every mobj action info.c names, still a stub, with the lesson that builds it. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 47: the player dies.
-  'A_PlayerScream',
   // Lesson 48: bosses that end a level.
   'A_BossDeath', 'A_KeenDie',
   // The MAP30 boss brain (no lesson yet).
@@ -94,6 +93,7 @@ export const actions: Record<string, ActionFn> = {
   A_Pain,
   A_PainAttack,
   A_PainDie,
+  A_PlayerScream,
   A_PosAttack,
   A_SargAttack,
   A_Scream,

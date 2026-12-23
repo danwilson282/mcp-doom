@@ -21,7 +21,7 @@ describe('the action registry: what each state name in info.c runs', () => {
 
   it('the stubs are listed, and everything else is built; the weapon stubs are listed too', () => {
     const built = Object.keys(actions).filter((name) => !STUBBED_ACTIONS.includes(name));
-    expect(built).toEqual(['A_BabyMetal', 'A_BFGSpray', 'A_BruisAttack', 'A_BspiAttack', 'A_Chase', 'A_CPosAttack', 'A_CPosRefire', 'A_CyberAttack', 'A_Explode', 'A_FaceTarget', 'A_Fall', 'A_FatAttack1', 'A_FatAttack2', 'A_FatAttack3', 'A_FatRaise', 'A_Fire', 'A_FireCrackle', 'A_HeadAttack', 'A_Hoof', 'A_Look', 'A_Metal', 'A_Pain', 'A_PainAttack', 'A_PainDie', 'A_PosAttack', 'A_SargAttack', 'A_Scream', 'A_SkelFist', 'A_SkelMissile', 'A_SkelWhoosh', 'A_SkullAttack', 'A_SpidRefire', 'A_SPosAttack', 'A_StartFire', 'A_Tracer', 'A_TroopAttack', 'A_VileAttack', 'A_VileChase', 'A_VileStart', 'A_VileTarget', 'A_XScream']);
+    expect(built).toEqual(['A_BabyMetal', 'A_BFGSpray', 'A_BruisAttack', 'A_BspiAttack', 'A_Chase', 'A_CPosAttack', 'A_CPosRefire', 'A_CyberAttack', 'A_Explode', 'A_FaceTarget', 'A_Fall', 'A_FatAttack1', 'A_FatAttack2', 'A_FatAttack3', 'A_FatRaise', 'A_Fire', 'A_FireCrackle', 'A_HeadAttack', 'A_Hoof', 'A_Look', 'A_Metal', 'A_Pain', 'A_PainAttack', 'A_PainDie', 'A_PlayerScream', 'A_PosAttack', 'A_SargAttack', 'A_Scream', 'A_SkelFist', 'A_SkelMissile', 'A_SkelWhoosh', 'A_SkullAttack', 'A_SpidRefire', 'A_SPosAttack', 'A_StartFire', 'A_Tracer', 'A_TroopAttack', 'A_VileAttack', 'A_VileChase', 'A_VileStart', 'A_VileTarget', 'A_XScream']);
     for (const name of STUBBED_ACTIONS) expect(actions[name]).toBeDefined();
     for (const name of STUBBED_WEAPON_ACTIONS) expect(weaponActions[name]).toBeDefined();
   });

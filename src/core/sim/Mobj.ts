@@ -14,7 +14,7 @@ import { Thinker } from './thinkers';
  * acts: the level, the dice, and the thinker list for what it spawns.
  * Vanilla's play code reads all three from globals.
  */
-export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill' | 'netgame' | 'gametic'>;
+export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill' | 'netgame' | 'gametic' | 'leveltime'>;
 
 export class Mobj extends Thinker {
   // Where it is. Map values are 16.16 fixed; `angle` is BAM.

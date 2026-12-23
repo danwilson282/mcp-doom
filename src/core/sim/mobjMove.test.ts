@@ -12,7 +12,7 @@ import { SKYFLATNAME } from '../render/sky';
 import { Wad } from '../wad/Wad';
 import { mobjinfo, mobjType, stateNum } from './info';
 import type { Mobj } from './Mobj';
-import { MF_INFLOAT, MF_MISSILE, MF_NOGRAVITY } from './mobjFlags';
+import { MF_CORPSE, MF_INFLOAT, MF_MISSILE, MF_NOGRAVITY } from './mobjFlags';
 import { FLOATSPEED, FRICTION, GRAVITY, MAXMOVE, mobjThinker, STOPSPEED, xyMovement, zMovement } from './mobjMove';
 import { VIEWHEIGHT } from './player';
 import { newWorld, spawnMobj, type World } from './spawn';
@@ -456,5 +456,47 @@ describe('missiles in flight (the MF_MISSILE parts of P_XYMovement, P_ZMovement,
     mobjThinker(rocket);
     expect(rocket.removed).toBe(false);
     expect(rocket.state).toBe(S_EXPLODE1);
+  });
+});
+
+describe('a body hanging over a ledge keeps sliding (the MF_CORPSE check in P_XYMovement)', () => {
+  /** A thing on the edge of the 24-unit step: its centre is over the floor at 0 (x 120), its box still on the step (from x 128). */
+  function hanging(momx: number, flags: number, momy = 0): Mobj {
+    const mo = thingAt(twoRooms(), 120, 64, { z: 24, flags });
+    mo.momx = momx;
+    mo.momy = momy;
+    return mo;
+  }
+
+  it('no friction while it moves more than a quarter unit a tic, along either axis', () => {
+    const west = hanging(-FRACUNIT, MF_CORPSE);
+    xyMovement(west.level, west);
+    expect([west.floorz, west.momx]).toEqual([toFixed(24), -FRACUNIT]);
+    const north = hanging(0, MF_CORPSE, FRACUNIT);
+    xyMovement(north.level, north);
+    expect(north.momy).toBe(FRACUNIT);
+  });
+
+  it('slower than that, friction as usual; and always for the living', () => {
+    const slow = hanging(-FRACUNIT / 4, MF_CORPSE);
+    xyMovement(slow.level, slow);
+    expect(slow.momx).toBe(FixedMul(-FRACUNIT / 4, FRICTION));
+    const alive = hanging(-FRACUNIT, 0);
+    xyMovement(alive.level, alive);
+    expect(alive.momx).toBe(FixedMul(-FRACUNIT, FRICTION));
+  });
+
+  it('flat on one floor, a body slows down like anything else', () => {
+    const mo = thingAt(twoRooms(), 64, 64, { flags: MF_CORPSE });
+    mo.momx = FRACUNIT;
+    xyMovement(mo.level, mo);
+    expect(mo.momx).toBe(FixedMul(FRACUNIT, FRICTION));
+  });
+
+  it('so it slides off and drops', () => {
+    // 0.6 units a tic: with friction it would stop 2 units short of the drop.
+    const mo = hanging(-Math.trunc(0.6 * FRACUNIT), MF_CORPSE);
+    for (let i = 0; i < 40; i++) mobjThinker(mo);
+    expect(mo.z).toBe(0);
   });
 });

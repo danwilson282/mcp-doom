@@ -23,7 +23,7 @@ import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
-import { countMapThings, givePower, giveWeapon, isPowerType, isWeaponType, type MapThingCounts, monsterStatus, placePlayer, type Player, playerSpritesView, playerState, playerStats, pw_allmap, S_NULL, sprnames, states, thingLinks } from '../../core/sim';
+import { CF_GODMODE, countMapThings, givePower, giveWeapon, isPowerType, isWeaponType, type MapThingCounts, monsterStatus, placePlayer, type Player, playerSpritesView, playerState, playerStats, PST_DEAD, pw_allmap, S_NULL, sprnames, states, thingLinks, toggleGodMode } from '../../core/sim';
 import { initPicAnimation } from '../../core/sim/specials/animations';
 import { FRACUNIT } from '../../core/math/fixed';
 import {
@@ -316,9 +316,11 @@ function showStatus(text = wadStatus): void {
 /** Loads a map (our P_SetupLevel) and starts the automap on it (AM_LevelInit). */
 function loadMap(name: string): void {
   if (!parsedWad) return;
+  const wadLoaded = parsedWad;
   try {
     level = loadLevel(parsedWad, name);
     mapName = name.toUpperCase();
+    game.levelLoader = () => loadLevel(wadLoaded, name); // to start again after dying
     // Spawns the player, then the map's things for the skill. An unknown
     // thing type (vanilla quits) is a note in the status line, and the
     // things after it are missing.
@@ -520,9 +522,27 @@ function automapControls(): AutomapControls {
  * tic (AM_Ticker, also called from G_Ticker in vanilla): follow, zoom, pan.
  */
 function runTic(): void {
+  const wasDead = game.player?.playerstate === PST_DEAD;
   game.tick(cmdBuilder.build(input.keys()));
+  if (game.level !== level) followRestart();
+  // P_KillMobj → AM_Stop: don't die in the automap, switch view prior to dying.
+  if (!wasDead && game.player?.playerstate === PST_DEAD && view === 'automap') setView('3d');
   if (automap && view === 'automap') automapTicker(automap, game.player?.mo ?? null, automapControls());
   followFlash();
+}
+
+/** The player died and pressed use: the game has loaded the level again, so look at the new one (AM_LevelInit). */
+function followRestart(): void {
+  level = game.level;
+  automap = level && createAutomapView(level, fb.width, fb.height);
+}
+
+const godMode = (): boolean => ((game.player?.cheats ?? 0) & CF_GODMODE) !== 0;
+
+/** Our G key: the god mode cheat (vanilla's typed code comes with the rest of the cheats). */
+function setGodMode(on: boolean): void {
+  const { player } = game;
+  if (player && godMode() !== on) toggleGodMode(player);
 }
 
 /** The screen flash's palette the last tic asked for: the [ and ] keys' choice stands until it changes. */
@@ -614,7 +634,7 @@ function automapKeyDown(code: string): boolean {
 // gets first pick, then (in the 3D view) the debug keys C - = L N, then (in
 // the texture and sprite browsers) the arrows. V cycles
 // the views; [ and ] step through the 14 palettes (the screen-flash
-// effects); K steps to the next skill (reloading the map); P pauses.
+// effects); K steps to the next skill (reloading the map); G is god mode; P pauses.
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
   if (
@@ -629,6 +649,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === ']') setPalette(paletteNum + 1);
   else if (e.key === '[') setPalette(paletteNum - 1);
   else if (e.key === 'p' || e.key === 'P') togglePause();
+  else if (e.key === 'g' || e.key === 'G') setGodMode(!godMode());
   else if (e.key === 'k' || e.key === 'K') setSkill(game.skill + 1);
 });
 window.addEventListener('keyup', (e) => {
@@ -747,6 +768,7 @@ installDebugHook({
     givePower(game.player, power);
     render();
   },
+  setGodMode,
   giveWeapon: (weapon) => {
     if (!game.player || !game.world || !isWeaponType(weapon)) return;
     giveWeapon(game.world, game.player, weapon, false);

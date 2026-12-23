@@ -8,7 +8,7 @@ import { SKYFLATNAME } from '../render/sky';
 import { approxDistance, attemptMove, type Moving, slideMove } from './map';
 import { explodeMissile } from './missiles';
 import type { Mobj } from './Mobj';
-import { MF_FLOAT, MF_INFLOAT, MF_MISSILE, MF_NOCLIP, MF_NOGRAVITY, MF_SKULLFLY } from './mobjFlags';
+import { MF_CORPSE, MF_FLOAT, MF_INFLOAT, MF_MISSILE, MF_NOCLIP, MF_NOGRAVITY, MF_SKULLFLY } from './mobjFlags';
 import { removeMobj, setMobjState } from './mobjState';
 import { VIEWHEIGHT } from './player';
 
@@ -138,6 +138,15 @@ export function xyMovement(level: Moving, mo: Mobj): void {
   if (mo.flags & (MF_MISSILE | MF_SKULLFLY)) return;
   // Friction, on the ground only: in the air you keep your speed.
   if (mo.z > mo.floorz) return;
+  // Do not stop sliding if halfway off a step with some momentum: a body
+  // held up by a ledge its centre is past goes on until it drops.
+  if (
+    mo.flags & MF_CORPSE &&
+    (mo.momx > FRACUNIT / 4 || mo.momx < -FRACUNIT / 4 || mo.momy > FRACUNIT / 4 || mo.momy < -FRACUNIT / 4) &&
+    mo.floorz !== mo.subsector.sector.floorheight
+  ) {
+    return;
+  }
   const cmd = mo.player?.cmd;
   if (
     mo.momx > -STOPSPEED &&

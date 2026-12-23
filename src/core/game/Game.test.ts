@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { MF_DROPOFF } from '../sim/mobjFlags';
-import { playerState } from '../sim/player';
+import { playerState, PST_DEAD, PST_LIVE, PST_REBORN } from '../sim/player';
+import { damageMobj } from '../sim/interaction';
 import { Game, TICRATE } from './Game';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
@@ -13,7 +14,7 @@ import { MTF_EASY, MTF_HARD } from '../map/loadThings';
 import { BUTTONTIME, changeSwitchTexture } from '../sim/specials/switches';
 import { Thinker } from '../sim/thinkers';
 import { sk_easy, sk_hard, sk_medium } from './skill';
-import { BT_ATTACK, emptyTicCmd, type TicCmd } from './ticcmd';
+import { BT_ATTACK, BT_USE, emptyTicCmd, type TicCmd } from './ticcmd';
 
 describe('Game', () => {
   it('runs at 35 tics per second (doomdef.h)', () => {
@@ -257,5 +258,69 @@ describe('Game: buttons (Lesson 38b)', () => {
     expect(side.midtexture).toBe('SW1COMP');
     // A thinker never sees it flipped back on the 35th tic: the buttons run after the thinkers.
     expect(seen.every((t) => t === 'SW2COMP')).toBe(true);
+  });
+});
+
+describe('Game: dying and starting the level again (G_DoReborn)', () => {
+  const use: TicCmd = { ...emptyTicCmd(), buttons: BT_USE };
+
+  /** A game whose player walked off the start, armed, and was killed. */
+  function deadGame(): Game {
+    const game = new Game();
+    game.levelLoader = twoRooms;
+    game.loadLevel(twoRooms());
+    for (let i = 0; i < 20; i++) game.tick({ ...emptyTicCmd(), forwardmove: 25 });
+    game.player!.weaponowned[2] = true;
+    game.player!.killcount = 3;
+    damageMobj(game.world!, game.player!.mo, 100);
+    return game;
+  }
+
+  it('stays dead until use is pressed', () => {
+    const game = deadGame();
+    for (let i = 0; i < 100; i++) game.tick(emptyTicCmd());
+    expect(game.player!.playerstate).toBe(PST_DEAD);
+  });
+
+  it('use asks for it; the next tic loads the level afresh and runs its first tic', () => {
+    const game = deadGame();
+    const { level, player, gametic } = game;
+    game.tick(use);
+    expect(player!.playerstate).toBe(PST_REBORN);
+    expect(game.level === level).toBe(true);
+    game.tick(use);
+    expect(game.level === level).toBe(false);
+    expect(game.player === player).toBe(false);
+    expect(game.leveltime).toBe(1);
+    expect(game.gametic).toBe(gametic + 2); // the game's own clock runs on
+    expect(game.player).toMatchObject({ playerstate: PST_LIVE, health: 100, killcount: 0, damagecount: 0 });
+    expect(game.player!.weaponowned[2]).toBe(false); // all you'd found is gone
+    expect(playerState(game.player!)).toMatchObject({ x: toFixed(64), y: toFixed(64) });
+  });
+
+  it('keeps the random numbers going, so the second try isn’t a replay of the first', () => {
+    const game = deadGame();
+    game.tick(use);
+    const { prndindex } = game.rng.state;
+    game.tick(use);
+    expect(game.rng.state.prndindex).not.toBe(0);
+    expect(game.rng.state.prndindex).toBeGreaterThanOrEqual(prndindex);
+  });
+
+  it('measures wall textures as the first load did', () => {
+    const game = new Game();
+    game.levelLoader = twoRooms;
+    game.loadLevel(twoRooms(), () => 7);
+    damageMobj(game.world!, game.player!.mo, 100);
+    game.tick(use);
+    game.tick(use);
+    expect(game.world!.textureheight('STARTAN3')).toBe(7);
+  });
+
+  it('with no levelLoader it can’t restart: an error that says so', () => {
+    const game = deadGame();
+    game.levelLoader = null;
+    game.tick(use);
+    expect(() => game.tick(use)).toThrow(/levelLoader/);
   });
 });

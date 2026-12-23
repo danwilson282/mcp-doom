@@ -47,6 +47,7 @@ test.describe('using a door on MAP01', () => {
     const level = loadLevel(wad!, 'MAP01');
     const game = new Game();
     game.loadLevel(level);
+    game.tick(new TicCmdBuilder().build(noKeys())); // a tic with no keys first: a new player's use counts as already held (Lesson 47)
     placePlayer(level, game.player!, SPOT.x * FRACUNIT, SPOT.y * FRACUNIT, SPOT.angle); // what setPlayer does
     const door = level.lines[165]!.backsector!;
     const builder = new TicCmdBuilder();
@@ -70,6 +71,7 @@ test.describe('using a door on MAP01', () => {
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard
+    await page.evaluate(() => window.__mcpDoom!.runTics(1)); // the tic with no keys
     await page.evaluate((a) => window.__mcpDoom!.setPlayer(a.x, a.y, a.angle), SPOT);
   }
 

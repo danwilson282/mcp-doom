@@ -117,6 +117,8 @@ export interface McpDoomDebugHook {
   monsters(): MonsterStatus[] | null;
   /** Give player 1 power-up `power` (`pw_*`), as picking it up would, and redraw: our IDBEHOLD cheat. Ignored for an unknown number or with no level. */
   givePower(power: number): void;
+  /** Turn god mode on (with 100 health) or off (Lesson 47). Ignored when dead. A new or restarted level turns it off. */
+  setGodMode(on: boolean): void;
   /**
    * Give player 1 weapon `weapon` (`wp_*`) as picking it up off the floor
    * would (2 clips of its ammo, and a switch to it if it's new), and redraw.

@@ -63,6 +63,7 @@ test.describe('MAP04’s blue door and the blue keycard', () => {
     };
     const place = (s: typeof DOOR) => placePlayer(level, player, s.x * FRACUNIT, s.y * FRACUNIT, s.angle); // what setPlayer does
 
+    tic(); // a tic with no keys first: a new player's use counts as already held (Lesson 47)
     place(DOOR);
     tic({ use: true });
     tic();
@@ -96,6 +97,7 @@ test.describe('MAP04’s blue door and the blue keycard', () => {
     await page.locator('canvas').click(); // focus the page for the keyboard
     await expect(page.locator('#tics')).toContainText('keys      none');
 
+    await runTics(page, 1); // the tic with no keys
     // Use the door with no key: it stays shut, and the player is told why.
     await page.evaluate((s) => window.__mcpDoom!.setPlayer(s.x, s.y, s.angle), DOOR);
     await press(page, 'Space');
