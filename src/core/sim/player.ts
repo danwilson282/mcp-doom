@@ -98,11 +98,11 @@ export interface Player {
    * and crushers. A dead player turns to look at them (`deathThink`).
    */
   attacker: Mobj | null;
-  /** Monsters killed this level (`killcount`): the end-of-level tally's kills % (Lesson 52). In single player that includes the ones other monsters killed. */
+  /** Monsters killed this level (`killcount`): the end-of-level tally's kills % (Lesson 52b). In single player that includes the ones other monsters killed. */
   killcount: number;
-  /** Items picked up this level that count towards the tally (`MF_COUNTITEM`): the end-of-level items % (Lesson 52). */
+  /** Items picked up this level that count towards the tally (`MF_COUNTITEM`): the end-of-level items % (Lesson 52b). */
   itemcount: number;
-  /** Secret sectors found this level (`secretcount`): the end-of-level tally's secrets (Lesson 52). */
+  /** Secret sectors found this level (`secretcount`): the end-of-level tally's secrets (Lesson 52b). */
   secretcount: number;
   /** How much of each ammo (`am_*`) is carried. */
   ammo: number[];
