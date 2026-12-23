@@ -129,7 +129,7 @@ A grin is 8, so a hit can't cut it short. A second hit is 7 and `7 < 8`, so it d
 ## Try it
 
 ```
-npm run dev                       # then play; Tab for the automap
+npm run dev                       # then play; V cycles the views, the automap among them
 npm test -- statusbar             # numbers, widgets, every face
 npm run test:e2e -- statusbar     # the script below, in Node and the browser
 ```

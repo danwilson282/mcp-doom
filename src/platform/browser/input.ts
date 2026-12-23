@@ -2,6 +2,7 @@
 // event handling (`gamekeydown[]` in g_game.c, fed by i_video.c's key events).
 // Core's TicCmdBuilder turns the held game keys into a TicCmd once per tic.
 import { type GameKeys, noKeys } from '../../core/game';
+import type { KeyEvent, NamedKey } from '../../core/ui/events';
 
 /** Physical key (`KeyboardEvent.code`) → the game key it presses. */
 export type Bindings = Readonly<Record<string, keyof GameKeys>>;
@@ -34,6 +35,30 @@ export const DEFAULT_BINDINGS: Bindings = {
   Digit7: 'weapon7',
   Digit8: 'weapon8',
 };
+
+/** `KeyboardEvent.key` → core's name for it. */
+const NAMED_KEYS: Readonly<Record<string, NamedKey>> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  Enter: 'enter',
+  Escape: 'escape',
+  Backspace: 'backspace',
+  Tab: 'tab',
+};
+
+/**
+ * A key press as the menus see it, or null for one that isn't theirs: a key
+ * on its own like Shift or F5, or a browser shortcut like Ctrl+R. By `key`,
+ * not `code`: "press y" means the letter, wherever the layout puts it.
+ */
+export function toKeyEvent(type: KeyEvent['type'], e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'>): KeyEvent | null {
+  const named = NAMED_KEYS[e.key];
+  if (named) return { type, key: named };
+  if (e.key.length !== 1 || e.ctrlKey || e.metaKey) return null;
+  return { type, key: e.key.toLowerCase() };
+}
 
 export class KeyboardInput {
   /** Physical keys held now. A set, so key repeat (keydown again) is harmless. */

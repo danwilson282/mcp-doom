@@ -513,3 +513,96 @@ describe('Game and the status bar', () => {
     expect(FACE_LUMPS[game.statusbar.faceindex]).toMatch(/^STFST0/);
   });
 });
+
+describe('Game: the title, the menu and who gets a key', () => {
+  const down = (key: string) => ({ type: 'keydown', key }) as const;
+  function atTitle(maps = ['MAP01']): Game {
+    const game = new Game();
+    game.levels = { maps, load: (map) => loadLevel(Wad.fromBuffer(buildWad(mapLumps(map, TWO_ROOM_MAP))), map) };
+    game.startTitle();
+    return game;
+  }
+  const press = (game: Game, ...keys: string[]): boolean[] => keys.map((key) => game.responder(down(key)));
+
+  it('the title shows with no level, and its pages take turns', () => {
+    const game = atTitle();
+    expect([game.gamestate, game.level, game.title.page]).toEqual(['demoscreen', null, 'TITLEPIC']);
+    for (let i = 0; i < 385; i++) game.tick(emptyTicCmd());
+    expect(game.title.page).toBe('CREDIT');
+  });
+
+  it('any key on the title opens the menu, but letting one go doesn’t', () => {
+    const game = atTitle();
+    expect(game.responder({ type: 'keyup', key: 'x' })).toBe(false);
+    expect(game.menu.active).toBe(false);
+    expect(press(game, 'x')).toEqual([true]);
+    expect(game.menu.active).toBe(true);
+  });
+
+  it('New Game → skill → the level starts, on the next tic', () => {
+    const game = atTitle();
+    game.rng.pRandom();
+    press(game, 'x', 'enter', 'down', 'enter');
+    expect([game.gamestate, game.starting, game.menu.active]).toEqual(['demoscreen', true, false]);
+    game.tick(emptyTicCmd());
+    expect([game.gamestate, game.starting, game.map, game.skill, game.leveltime]).toEqual(['level', false, 'MAP01', sk_hard, 1]);
+  });
+
+  it('with episodes, the game starts at the first map of the one chosen', () => {
+    const game = atTitle(['E1M1', 'E1M2', 'E2M1']);
+    press(game, 'x', 'enter', 'down', 'enter', 'enter');
+    game.tick(emptyTicCmd());
+    expect(game.map).toBe('E2M1');
+  });
+
+  it('a WAD without MAP01 starts at the first map it has', () => {
+    const game = atTitle(['MAP07']);
+    press(game, 'x', 'enter', 'enter');
+    game.tick(emptyTicCmd());
+    expect(game.map).toBe('MAP07');
+  });
+
+  it('the level waits while the menu is open, then carries on', () => {
+    const game = atTitle();
+    game.initNew(sk_medium, 'MAP01');
+    game.menu.open();
+    game.tick({ ...emptyTicCmd(), forwardmove: 25 });
+    expect(game.leveltime).toBe(1); // the first tic runs anyway: it sets the eyes' height
+    const before = [playerState(game.player!), game.rng.state.prndindex];
+    for (let i = 0; i < 10; i++) game.tick({ ...emptyTicCmd(), forwardmove: 25 });
+    expect([playerState(game.player!), game.rng.state.prndindex]).toEqual(before);
+    expect([game.leveltime, game.gametic]).toEqual([1, 11]);
+    press(game, 'escape');
+    game.tick(emptyTicCmd());
+    expect(game.leveltime).toBe(2);
+  });
+
+  it('in a level the menu gets keys first, then the HUD, then whoever is next', () => {
+    const game = atTitle();
+    game.initNew(sk_medium, 'MAP01');
+    expect(press(game, 'up', 'enter')).toEqual([false, false]); // no message yet to show again
+    game.player!.message = 'hello';
+    game.tick(emptyTicCmd());
+    for (let i = 0; i < 140; i++) game.tick(emptyTicCmd());
+    expect(game.hud.message).toBeNull();
+    expect(press(game, 'enter')).toEqual([true]);
+    expect(game.hud.message).toBe('hello');
+    press(game, 'escape');
+    expect(press(game, 'up', 'enter')).toEqual([true, true]); // the menu's now: up to Quit, and choose it
+    expect(game.menu.message).not.toBeNull();
+  });
+
+  it('Quit goes back to the title; the level stays behind it until a new game', () => {
+    const game = atTitle();
+    game.initNew(sk_medium, 'MAP01');
+    game.tick(emptyTicCmd());
+    press(game, 'escape', 'q', 'enter', 'y');
+    expect([game.gamestate, game.title.page, game.menu.active]).toEqual(['demoscreen', 'TITLEPIC', false]);
+    const { leveltime } = game;
+    game.tick(emptyTicCmd());
+    expect(game.leveltime).toBe(leveltime);
+    press(game, 'x', 'n', 'enter', 'enter');
+    game.tick(emptyTicCmd());
+    expect([game.gamestate, game.leveltime]).toEqual(['level', 1]);
+  });
+});

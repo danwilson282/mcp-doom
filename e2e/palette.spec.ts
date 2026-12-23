@@ -43,7 +43,7 @@ test('the swatch view draws the same 256 indices with or without a WAD', async (
 
 test('V cycles the views and [ ] step through the palettes, wrapping', async ({ page }) => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
-  await openShell(page);
+  await openShell(page, '?view=automap');
   const state = (): Promise<unknown> => page.evaluate(() => window.__mcpDoom!.view());
   expect(await state()).toEqual({ view: 'automap', palette: 0 });
   await page.keyboard.press('v');

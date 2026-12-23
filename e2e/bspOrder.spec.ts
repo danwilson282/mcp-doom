@@ -19,7 +19,7 @@ const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
 const TURN_TICS = 14;
 
 async function openPaused(page: Page): Promise<void> {
-  await page.goto('/?paused=1&hud=0');
+  await page.goto('/?paused=1&hud=0&view=automap');
   await page.waitForFunction(() => window.__mcpDoom !== undefined);
   await page.evaluate(() => window.__mcpDoom!.whenReady());
   await page.locator('canvas').click(); // focus the page for the keyboard
