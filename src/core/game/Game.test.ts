@@ -606,3 +606,36 @@ describe('Game: the title, the menu and who gets a key', () => {
     expect([game.gamestate, game.leveltime]).toEqual(['level', 1]);
   });
 });
+
+describe('Game: the options', () => {
+  function playing(): Game {
+    const game = new Game();
+    game.levels = { maps: ['MAP01'], load: twoRooms };
+    game.initNew(sk_medium, 'MAP01');
+    game.tick(emptyTicCmd());
+    return game;
+  }
+  const press = (game: Game, ...keys: string[]): void => keys.forEach((key) => game.responder({ type: 'keydown', key }));
+
+  it('turning messages off says so, then the pickups are silent', () => {
+    const game = playing();
+    press(game, 'escape', 'o', 'enter', 'm', 'enter');
+    game.tick(emptyTicCmd()); // the HUD's clock runs while the menu is open
+    expect(game.hud.message).toBe('Messages OFF');
+    for (let i = 0; i < 140; i++) game.tick(emptyTicCmd());
+    game.player!.message = 'a clip';
+    game.tick(emptyTicCmd());
+    expect(game.hud.message).toBeNull();
+    press(game, 'enter');
+    game.tick(emptyTicCmd());
+    expect(game.hud.message).toBe('Messages ON');
+  });
+
+  it('End Game goes back to the title', () => {
+    const game = playing();
+    press(game, 'escape', 'o', 'enter', 'e', 'enter', 'y');
+    expect(game.gamestate).toBe('demoscreen');
+    press(game, 'x', 'enter', 'enter'); // Options again, and End Game: nothing to end
+    expect([game.menu.message, game.menu.current]).toEqual([null, 'options']);
+  });
+});

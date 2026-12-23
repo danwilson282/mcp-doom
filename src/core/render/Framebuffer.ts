@@ -11,13 +11,21 @@ export const SCREENHEIGHT = 200;
  * job (our `I_FinishUpdate`), so a frame can be drawn and checked headless.
  */
 export class Framebuffer {
-  readonly pixels: Uint8Array<ArrayBuffer>;
-
   constructor(
     readonly width = SCREENWIDTH,
     readonly height = SCREENHEIGHT,
-  ) {
-    this.pixels = new Uint8Array(width * height);
+    readonly pixels: Uint8Array<ArrayBuffer> = new Uint8Array(width * height),
+  ) {}
+
+  /**
+   * The same pixels, with (0, 0) at this one's (x, y): what's drawn there
+   * shows here. The row length stays the same, so a drawer needs no changes
+   * to work in a part of the screen; but nothing stops it running past the
+   * right edge, so it must know its width. Vanilla does it with tables of
+   * where each row and column starts (`ylookup`, `columnofs` in r_draw.c).
+   */
+  subview(x: number, y: number): Framebuffer {
+    return new Framebuffer(this.width, this.height - y, this.pixels.subarray(y * this.width + x));
   }
 
   /** Fills the whole screen with one palette index. */

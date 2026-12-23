@@ -10,6 +10,7 @@ import { spawnSpecials, updateSpecials } from '../sim/specials/specials';
 import type { KeyEvent } from '../ui/events';
 import { Hud } from '../ui/hud';
 import { Menu } from '../ui/menu';
+import { defaultOptions, type Options } from '../ui/options';
 import { StatusBar } from '../ui/statusbar';
 import { Title } from '../ui/title';
 import { endsEpisode, mapNumber, nextMap } from './mapOrder';
@@ -95,11 +96,17 @@ export class Game {
   readonly statusbar = new StatusBar();
   /** The title and the pages it takes turns with, while the gamestate is `demoscreen`. */
   readonly title = new Title();
+  /** The player's settings. The platform reads the view's size and the mouse's sensitivity; the options menu changes them. */
+  readonly options: Options = defaultOptions();
   /** The menus. The platform draws them over everything else (`Menu#drawer`). */
   readonly menu = new Menu({
     episodes: () => this.episodes(),
     newGame: (skill, episode) => this.deferInitNew(skill, this.firstMap(episode)),
     quit: () => this.startTitle(),
+    options: this.options,
+    playing: () => this.gamestate !== 'demoscreen',
+    endGame: () => this.startTitle(),
+    toggleMessages: () => this.toggleMessages(),
   });
   /** The game the menu asked for, which the next tic starts (`d_skill`, `d_map`; `gameaction == ga_newgame`). */
   private newGame: { skill: Skill; map: string } | null = null;
@@ -139,6 +146,15 @@ export class Game {
     this.newGame = null; // gameaction = ga_nothing
     this.worldIsDone = false;
     this.title.start(this.episodes().length === 0);
+  }
+
+  /** Turns the messages off or back on, with a message that shows either way. The game half of `M_ChangeMessages` (m_menu.c). */
+  private toggleMessages(): void {
+    const { options, player } = this;
+    options.showMessages = !options.showMessages;
+    if (!player || this.gamestate !== 'level') return;
+    player.message = options.showMessages ? 'Messages ON' : 'Messages OFF';
+    this.hud.force();
   }
 
   /** The numbers of the WAD's episodes with a first map, or none if its maps are MAPxx. */
@@ -332,7 +348,7 @@ export class Game {
         // "Pause if in menu and at least one tic has been run."
         if (!this.menu.active || this.world.leveltime === 0) this.levelTicker(this.world, this.player);
         this.statusbar.ticker(this.player, this.rng.mRandom()); // ST_Ticker
-        this.hud.ticker(this.player); // HU_Ticker
+        this.hud.ticker(this.player, this.options.showMessages); // HU_Ticker
       } else if (this.gamestate === 'intermission') this.intermissionTicker(this.player, this.cmd);
     }
     this.gametic++;

@@ -72,15 +72,27 @@ export const SLOWTURNTICS = 6;
 /** The fastest a cmd may move in either axis: running speed. */
 export const MAXPLMOVE = FORWARDMOVE[1];
 
+/** How far the mouse has moved since the last tic: x to the right, y away from you. */
+export interface MouseMove {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Movement as the player's sensitivity (0 to 9) counts it: half at 0, all of it at 5. The mouse half of `G_Responder` (g_game.c). */
+export function scaleMouse({ x, y }: MouseMove, sensitivity: number): MouseMove {
+  const scale = (v: number): number => Math.trunc((v * (sensitivity + 5)) / 10) | 0;
+  return { x: scale(x), y: scale(y) };
+}
+
 /**
- * Builds one TicCmd per tic from the keys held that tic. It's a class, not a
+ * Builds one TicCmd per tic from the keys held that tic, and the mouse's movement. It's a class, not a
  * function, because of one piece of state: how long a turn key has been held
  * (`turnheld`), for vanilla's two-stage keyboard turning.
  */
 export class TicCmdBuilder {
   private turnheld = 0;
 
-  build(keys: GameKeys): TicCmd {
+  build(keys: GameKeys, mouse: MouseMove = { x: 0, y: 0 }): TicCmd {
     const cmd = emptyTicCmd();
     const speed = keys.speed ? 1 : 0;
     let forward = 0;
@@ -104,6 +116,12 @@ export class TicCmdBuilder {
     if (keys.backward) forward -= FORWARDMOVE[speed];
     if (keys.strafeRight) side += SIDEMOVE[speed];
     if (keys.strafeLeft) side -= SIDEMOVE[speed];
+
+    // The mouse: away from you walks forward, sideways turns (or, with the
+    // strafe key, steps). The turn is a short, as in the original's ticcmd_t.
+    forward += mouse.y;
+    if (keys.strafe) side += mouse.x * 2;
+    else cmd.angleturn = ((cmd.angleturn - mouse.x * 8) << 16) >> 16;
 
     if (keys.fire) cmd.buttons |= BT_ATTACK;
     if (keys.use) cmd.buttons |= BT_USE;

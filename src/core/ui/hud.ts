@@ -30,6 +30,9 @@ export class Hud {
   private last: string | null = null;
   /** Tics it has left (`message_counter`). */
   private counter = 0;
+  /** Show the next message whatever the options say (`message_dontfuckwithme`), and whether the one showing was such a one (`message_nottobefuckedwith`). */
+  private forced = false;
+  private held = false;
   /** The map's title, for the automap (`w_title`). */
   title = '';
 
@@ -38,6 +41,8 @@ export class Hud {
     this.message = null;
     this.last = null;
     this.counter = 0;
+    this.forced = false;
+    this.held = false;
     this.title = mapTitle(map);
   }
 
@@ -46,16 +51,26 @@ export class Hud {
    * the player's mailbox, if there is one. A new message replaces the old
    * at once. Our `HU_Ticker`.
    *
-   * Not built: turning messages off (`showMessages`, a menu option:
-   * Lesson 51b).
+   * With `showMessages` off, messages stay in the mailbox, but for a forced
+   * one (`force`), which nothing replaces until its time is up.
    */
-  ticker(player: Pick<Player, 'message'>): void {
-    if (this.counter && !--this.counter) this.message = null;
-    if (player.message) {
+  ticker(player: Pick<Player, 'message'>, showMessages = true): void {
+    if (this.counter && !--this.counter) {
+      this.message = null;
+      this.held = false;
+    }
+    if (player.message && (this.forced || (showMessages && !this.held))) {
+      this.held = this.forced;
+      this.forced = false;
       this.message = this.last = player.message;
       player.message = null;
       this.counter = HU_MSGTIMEOUT;
     }
+  }
+
+  /** The next message is about the messages themselves: show it even if they're off. */
+  force(): void {
+    this.forced = true;
   }
 
   /**

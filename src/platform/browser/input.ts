@@ -1,7 +1,8 @@
-// The keyboard: which keys are held right now. Our half of the original's
+// The keyboard and the mouse: which keys are held right now, and how far the
+// mouse has moved. Our half of the original's
 // event handling (`gamekeydown[]` in g_game.c, fed by i_video.c's key events).
 // Core's TicCmdBuilder turns the held game keys into a TicCmd once per tic.
-import { type GameKeys, noKeys } from '../../core/game';
+import { type GameKeys, type MouseMove, noKeys } from '../../core/game';
 import type { KeyEvent, NamedKey } from '../../core/ui/events';
 
 /** Physical key (`KeyboardEvent.code`) → the game key it presses. */
@@ -90,5 +91,58 @@ export class KeyboardInput {
     const keys = noKeys();
     for (const code of this.held) keys[this.bindings[code]!] = true;
     return keys;
+  }
+}
+
+/** Mouse button (`MouseEvent.button`) → the game key it presses: vanilla's defaults. */
+const BUTTONS: Readonly<Record<number, keyof GameKeys>> = { 0: 'fire', 1: 'forward', 2: 'strafe' };
+
+/** The mouse, while the page has hold of it. */
+export class MouseInput {
+  private x = 0;
+  private y = 0;
+  private readonly held = new Set<number>();
+
+  /**
+   * Adds a movement in pixels (`movementX`, `movementY`). A browser sends
+   * many per tic; vanilla's driver was asked once. Four counts a pixel, and
+   * up is positive, as in i_video.c.
+   */
+  move(dx: number, dy: number): void {
+    this.x += dx * 4;
+    this.y -= dy * 4;
+  }
+
+  down(button: number): void {
+    this.held.add(button);
+  }
+
+  up(button: number): void {
+    this.held.delete(button);
+  }
+
+  /** Forgets everything: the page has lost the mouse. */
+  clear(): void {
+    this.x = 0;
+    this.y = 0;
+    this.held.clear();
+  }
+
+  /** The movement since the last call. */
+  take(): MouseMove {
+    const move = { x: Math.trunc(this.x), y: Math.trunc(this.y) };
+    this.x = 0;
+    this.y = 0;
+    return move;
+  }
+
+  /** These keys, and the ones the buttons press. */
+  addTo(keys: GameKeys): GameKeys {
+    const all = { ...keys };
+    for (const button of this.held) {
+      const key = BUTTONS[button];
+      if (key) all[key] = true;
+    }
+    return all;
   }
 }

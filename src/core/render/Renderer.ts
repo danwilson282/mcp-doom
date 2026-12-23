@@ -197,6 +197,19 @@ export class Renderer {
     };
   }
 
+  /**
+   * A renderer for another size of view, with the same WAD's pictures and
+   * the same sky. Our `R_ExecuteSetViewSize` (r_main.c), which recalculates
+   * the tables in place.
+   */
+  resized(tables: ViewTables): Renderer {
+    const renderer = new Renderer(tables, this.textures, this.colormaps, this.flats);
+    renderer.sprites = this.sprites;
+    renderer.translation = this.translation;
+    renderer.skytexture = this.skytexture;
+    return renderer;
+  }
+
   /** The index of `sector` in `sectors` (vanilla works it out by pointer subtraction). */
   private sectorNum(sectors: readonly Sector[], sector: Sector): number {
     if (this.sectorsOf !== sectors) {

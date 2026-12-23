@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { noKeys } from '../../core/game';
-import { DEFAULT_BINDINGS, KeyboardInput, toKeyEvent } from './input';
+import { DEFAULT_BINDINGS, KeyboardInput, MouseInput, toKeyEvent } from './input';
 
 describe('DEFAULT_BINDINGS', () => {
   it('are vanilla’s default keys (m_misc.c defaults), by physical key code', () => {
@@ -85,5 +85,30 @@ describe('toKeyEvent', () => {
   it('leaves modifiers, function keys and browser shortcuts alone', () => {
     expect([press('Shift'), press('F5'), press('r', { metaKey: true }), press('r', { ctrlKey: true })]).toEqual([undefined, undefined, undefined, undefined]);
     expect(press('Escape', { ctrlKey: true })).toBe('escape'); // Ctrl is fire: it may well be held
+  });
+});
+
+describe('MouseInput', () => {
+  it('adds up the movement between tics, four counts a pixel, up positive; then starts again', () => {
+    const mouse = new MouseInput();
+    mouse.move(3, -2);
+    mouse.move(2, -1);
+    expect(mouse.take()).toEqual({ x: 20, y: 12 });
+    expect(mouse.take()).toEqual({ x: 0, y: 0 });
+  });
+
+  it('left fires, right strafes, middle walks, along with the keys held', () => {
+    const mouse = new MouseInput();
+    const keys = { ...noKeys(), forward: true };
+    expect(mouse.addTo(keys)).toEqual(keys);
+    mouse.down(0);
+    mouse.down(2);
+    expect(mouse.addTo(keys)).toEqual({ ...keys, fire: true, strafe: true });
+    mouse.up(0);
+    mouse.down(1);
+    expect(mouse.addTo(noKeys())).toEqual({ ...noKeys(), strafe: true, forward: true });
+    mouse.move(5, 5);
+    mouse.clear();
+    expect([mouse.addTo(noKeys()), mouse.take()]).toEqual([noKeys(), { x: 0, y: 0 }]);
   });
 });

@@ -1,6 +1,6 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
-import { Game, type Skill, SKILLS, TicCmdBuilder } from '../../core/game';
+import { Game, scaleMouse, type Skill, SKILLS, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
 import {
@@ -23,6 +23,7 @@ import { initSprites, type Sprites } from '../../core/render/sprites';
 import { drawTestPattern } from '../../core/render/testPattern';
 import { loadTextures, type Textures } from '../../core/render/textures';
 import { initViewTables, pointToX, setupFrame, type ViewSetup } from '../../core/render/view';
+import { drawViewBorder, loadViewBorder, type ViewBorder, viewWindow, type ViewWindow } from '../../core/render/viewWindow';
 import { CF_GODMODE, countMapThings, givePower, giveWeapon, isPowerType, isWeaponType, type MapThingCounts, monsterStatus, placePlayer, type Player, playerSpritesView, playerState, playerStats, PST_DEAD, pw_allmap, S_NULL, sprnames, states, thingLinks, toggleGodMode } from '../../core/sim';
 import { initPicAnimation } from '../../core/sim/specials/animations';
 import { FRACUNIT } from '../../core/math/fixed';
@@ -53,7 +54,7 @@ import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
 import { blit, buildPaletteLut, palette332 } from './blit';
 import { installDebugHook, type View, VIEWS, type WadSummary } from './debugHook';
-import { KeyboardInput, toKeyEvent } from './input';
+import { KeyboardInput, MouseInput, toKeyEvent } from './input';
 import { MainLoop } from './loop';
 import { fitCanvas } from './scale';
 import { overlayText, RateMeter } from './ticOverlay';
@@ -107,9 +108,38 @@ let skillCounts: MapThingCounts[] = [];
 let mapName: string | null = null;
 let automap: AutomapView | null = null;
 
-// --- The 3D view's projection tables: built once for the default screen size (R_ExecuteSetViewSize) ---
+// --- The 3D view's projection tables, for the default screen size: the debug views always use these ---
 const viewTables = initViewTables();
-const renderer = new Renderer(viewTables);
+let renderer = new Renderer(viewTables);
+
+// --- The size of the 3D view, from the options (Lesson 51b), and the border round a small one ---
+let border: ViewBorder | null = null;
+
+/** Picks up the border's pictures if the WAD has them (a PWAD often doesn't); without them it's plain grey. */
+function loadBorder(parsed: Wad): string {
+  try {
+    border = loadViewBorder(parsed, listMaps(parsed).some((map) => map.startsWith('MAP')));
+    return '';
+  } catch (err) {
+    border = null;
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
+/** Whether a debug overlay wants the rows under a full-width view. */
+const debugRows = (): boolean => view === '3d' && (clipOverlay || planesOn || mobjOverlay);
+
+/**
+ * Where the 3D view goes. If its size has changed, the renderer's tables are
+ * worked out again, here at the start of a frame and not in the menu, when a
+ * frame may be half drawn (vanilla's `setsizeneeded`).
+ */
+function sizeView(): ViewWindow {
+  const at = viewWindow(debugRows() ? 10 : game.options.screenblocks);
+  const { viewwidth, viewheight } = renderer.tables;
+  if (at.width !== viewwidth || at.height !== viewheight) renderer = renderer.resized(initViewTables(at.width, at.height));
+  return at;
+}
 
 // --- The 3D view's occlusion debugging (Lesson 20): C shows the overlay, - and = cut the walk short ---
 let clipOverlay = false;
@@ -273,7 +303,9 @@ function renderView(): void {
   }
   else if (view === 'projection') fb.clear(0); // no map loaded
   else if (view === '3d' && level && game.player) {
+    const at = sizeView();
     fb.clear(STATUS_BAR_COLOR); // the renderer draws only the view window above it
+    if (border) drawViewBorder(fb, border, at);
     const options = {
       ...(walkLimit === null ? {} : { maxSubsectors: walkLimit }),
       visplanes: planesOn,
@@ -281,7 +313,7 @@ function renderView(): void {
       extralight: game.player.extralight, // R_SetupFrame: the muzzle flash
       ...(weaponShown ? { player: playerSpritesView(game.player) } : {}),
     };
-    frameStats = renderer.renderFrame(level, viewFrom(game.player), fb, options);
+    frameStats = renderer.renderFrame(level, viewFrom(game.player), fb.subview(at.x, at.y), options);
     // One overlay at a time in the status-bar rows: occlusion wins, then visplanes.
     if (clipOverlay) {
       const totals = { subsectors: level.subsectors.length, segs: level.segs.length };
@@ -302,9 +334,9 @@ function renderView(): void {
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
   else if (view === 'colormap') fb.clear(0); // no COLORMAP to show
   else drawTestPattern(fb);
-  // ST_Drawer: under the 3D view or the automap. The 3D view's debug overlays use the same rows.
-  const debugRows = view === '3d' && (clipOverlay || planesOn || mobjOverlay);
-  if (barShown && barGraphics && level && game.player && !debugRows && (view === '3d' || view === 'automap')) {
+  // ST_Drawer: under the 3D view, unless it fills the screen, or the automap. The 3D view's debug overlays use the same rows.
+  const barRows = view === 'automap' || (view === '3d' && !debugRows() && game.options.screenblocks < 11);
+  if (barShown && barGraphics && level && game.player && barRows) {
     game.statusbar.drawer(fb, barGraphics, game.player);
   }
   // HU_Drawer, over the view.
@@ -537,7 +569,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed) + loadBorder(parsed);
     setLevelSource(parsed);
     level = null;
     automap = null;
@@ -585,6 +617,7 @@ mapSelect.addEventListener('change', () => {
 
 // --- Time and input: the game, fed one TicCmd per tic by the main loop ---
 const input = new KeyboardInput();
+const mouse = new MouseInput();
 const cmdBuilder = new TicCmdBuilder();
 const meter = new RateMeter();
 
@@ -618,7 +651,8 @@ function automapControls(): AutomapControls {
 function runTic(): void {
   const wasDead = game.player?.playerstate === PST_DEAD;
   const { gamestate, starting } = game;
-  game.tick(cmdBuilder.build(input.keys()));
+  const move = scaleMouse(mouse.take(), game.options.mouseSensitivity);
+  game.tick(cmdBuilder.build(mouse.addTo(input.keys()), move));
   if (game.level !== level) followLevel();
   else if (game.gamestate !== gamestate) showStatus();
   if (starting) setView('3d'); // G_InitNew: automapactive = false
@@ -737,6 +771,7 @@ window.addEventListener('keydown', (e) => {
   const event = e.repeat || !menuGraphics ? null : toKeyEvent('keydown', e);
   if (event && game.responder(event)) {
     e.preventDefault();
+    if (game.menu.active) releaseMouse();
     showStatus(); // it may have gone to the title
     render();
     return;
@@ -764,8 +799,52 @@ window.addEventListener('keyup', (e) => {
   automapKeys.delete(e.code);
   input.keyUp(e.code);
 });
+// --- The mouse (Lesson 51b): a click on the 3D view takes hold of it (pointer lock), so it can turn for ever without leaving the page ---
+/** Whether we have it. Set by the event, not read from the document, which changes a moment before the event comes. */
+let locked = false;
+const mouseLocked = (): boolean => locked;
+/** Whether we're the ones letting go, rather than the player pressing Escape. */
+let releasing = false;
+
+function releaseMouse(): void {
+  if (!mouseLocked()) return;
+  releasing = true;
+  document.exitPointerLock();
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  if (mouseLocked()) {
+    e.preventDefault();
+    mouse.down(e.button);
+  } else if (e.button === 0 && view === '3d' && level && game.gamestate === 'level' && !game.menu.active) {
+    // This click only takes hold: it doesn't fire. A refusal (too soon after Escape) means clicking again.
+    void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+  }
+});
+window.addEventListener('mouseup', (e) => mouse.up(e.button));
+window.addEventListener('mousemove', (e) => {
+  if (mouseLocked()) mouse.move(e.movementX, e.movementY);
+});
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  mouse.clear();
+  if (mouseLocked()) {
+    releasing = false;
+    if (game.menu.active) releaseMouse(); // opened while we were asking
+    return;
+  }
+  // The browser keeps the Escape that lets go of the mouse to itself, so
+  // losing hold is our Escape: open the menu.
+  if (!releasing && menuGraphics && game.gamestate === 'level') {
+    game.menu.open();
+    render();
+  }
+  releasing = false;
+});
+
 window.addEventListener('blur', () => {
   // keyups sent elsewhere never reach us
+  mouse.clear();
   automapKeys.clear();
   input.clear();
 });
@@ -788,6 +867,8 @@ installDebugHook({
   map: () => mapName,
   gamestate: () => ({ gamestate: game.gamestate, next: game.next }),
   menu: () => (game.menu.active ? { menu: game.menu.current, item: game.menu.itemOn, message: game.menu.message } : null),
+  options: () => ({ ...game.options }),
+  mouseLocked,
   loadMap,
   gametic: () => game.gametic,
   ticcmd: () => ({ ...game.cmd }),
@@ -820,7 +901,7 @@ installDebugHook({
   },
   columnOf: (x, y) => {
     if (!level || !game.player) return null;
-    return pointToX(viewTables, viewFrom(game.player), x * FRACUNIT, y * FRACUNIT);
+    return pointToX(renderer.tables, viewFrom(game.player), x * FRACUNIT, y * FRACUNIT);
   },
   setClipOverlay,
   setWalkLimit,

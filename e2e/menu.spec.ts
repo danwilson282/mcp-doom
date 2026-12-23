@@ -27,8 +27,7 @@ const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const hasFreedoom2 = existsSync(FREEDOOM2);
 const FREEDOOM1 = join(import.meta.dirname, '..', 'wads', 'freedoom1.wad');
 
-/** Screenshots hide the HTML overlays: their text depends on which WADs you have. */
-const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
+// Lesson 51a's pictures were taken by this spec before the menu had Options, and are kept as they were.
 
 test.use({ viewport: { width: 1600, height: 1200 } });
 
@@ -83,7 +82,7 @@ test.describe('the title and the menus', () => {
   }
 
   /** Runs `keys` then `tics` in both, and checks they show the same. */
-  async function step(page: Page, game: Game, name: string, keys: readonly (readonly [browser: string, core: string])[], tics: number, picture = false): Promise<void> {
+  async function step(page: Page, game: Game, name: string, keys: readonly (readonly [browser: string, core: string])[], tics: number): Promise<void> {
     for (const [browser, core] of keys) {
       await page.keyboard.press(browser);
       game.responder({ type: 'keydown', key: core });
@@ -92,7 +91,6 @@ test.describe('the title and the menus', () => {
     await page.evaluate((n) => window.__mcpDoom!.runTics(n), tics);
     expect(await page.evaluate(() => window.__mcpDoom!.gamestate().gamestate), name).toBe(game.gamestate);
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash()), name).toBe(frameHash(game));
-    if (picture) await page.locator('canvas').screenshot({ path: `docs/lessons/img/51a-${name}.png`, style: HIDE_OVERLAYS });
   }
   const ENTER = ['Enter', 'enter'] as const;
   const ESCAPE = ['Escape', 'escape'] as const;
@@ -101,15 +99,15 @@ test.describe('the title and the menus', () => {
   test('boots to the title; New Game → Ultra-violence plays; quit comes back', async ({ page }) => {
     const game = boot();
     await open(page);
-    await step(page, game, 'title', [], 1, true);
-    await step(page, game, 'main-menu', [['x', 'x']], 1, true);
-    await step(page, game, 'skill-menu', [ENTER, DOWN], 1, true);
+    await step(page, game, 'title', [], 1);
+    await step(page, game, 'main-menu', [['x', 'x']], 1);
+    await step(page, game, 'skill-menu', [ENTER, DOWN], 1);
     expect(await page.evaluate(() => window.__mcpDoom!.menu())).toEqual({ menu: 'skill', item: 3, message: null });
     await step(page, game, 'started', [ENTER], 20);
     expect(await page.evaluate(() => [window.__mcpDoom!.view().view, window.__mcpDoom!.map(), window.__mcpDoom!.world()!.skill])).toEqual(['3d', 'MAP01', 3]);
-    await step(page, game, 'paused', [ESCAPE], 30, true);
+    await step(page, game, 'paused', [ESCAPE], 30);
     expect(game.leveltime).toBe(20); // the level waited
-    await step(page, game, 'quit', [['q', 'q'], ENTER], 1, true);
+    await step(page, game, 'quit', [['q', 'q'], ENTER], 1);
     await step(page, game, 'title-again', [['y', 'y']], 1);
     expect(game.gamestate).toBe('demoscreen');
   });
@@ -117,7 +115,7 @@ test.describe('the title and the menus', () => {
   test('nightmare asks first, and n means no', async ({ page }) => {
     const game = boot();
     await open(page);
-    await step(page, game, 'nightmare', [['x', 'x'], ENTER, ['n', 'n'], ENTER], 1, true);
+    await step(page, game, 'nightmare', [['x', 'x'], ENTER, ['n', 'n'], ENTER], 1);
     await step(page, game, 'refused', [['n', 'n']], 1);
     await step(page, game, 'accepted', [['x', 'x'], ENTER, ENTER, ['y', 'y']], 1);
     expect(await page.evaluate(() => window.__mcpDoom!.world()!.skill)).toBe(4);
@@ -133,7 +131,7 @@ test.describe('the title and the menus', () => {
     await page.evaluate(() => window.__mcpDoom!.runTics(10));
     await page.keyboard.up('ArrowUp');
     expect(await player()).toEqual(before);
-    expect(await page.evaluate(() => window.__mcpDoom!.menu())).toMatchObject({ menu: 'main', item: 1 });
+    expect(await page.evaluate(() => window.__mcpDoom!.menu())).toMatchObject({ menu: 'main', item: 2 });
     await page.keyboard.press('v'); // no debug keys behind a menu
     await page.keyboard.press('Escape');
     const view = () => page.evaluate(() => window.__mcpDoom!.view().view);
@@ -149,7 +147,6 @@ test.describe('the title and the menus', () => {
     await open(page, '&wad=freedoom1.wad');
     for (const key of ['x', 'Enter', '2']) await page.keyboard.press(key);
     expect(await page.evaluate(() => window.__mcpDoom!.menu())).toEqual({ menu: 'episode', item: 1, message: null });
-    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/51a-episode-menu.png', style: HIDE_OVERLAYS });
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
     await page.evaluate(() => window.__mcpDoom!.runTics(1));

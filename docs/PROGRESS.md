@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 51b
+**Current lesson:** 52
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -79,7 +79,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 49 | Fonts & HUD messages | done | lesson/49-fonts-hud-messages | 2026-12-23 | skipped |
 | 50 | The status bar | done | lesson/50-status-bar | 2026-12-23 | skipped |
 | 51a | The title screen & menus | done | lesson/51a-title-menus | 2026-12-23 | skipped |
-| 51b | The options menu | todo | | | |
+| 51b | The options menu | done | lesson/51b-options-menu | 2026-12-23 | skipped |
 | 52 | Screen melt, intermission & finale | todo | | | |
 | 53 | Sound effects | todo | | | |
 | 54 | Positional sound & channels | todo | | | |
@@ -237,3 +237,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 51 split: 51a is the title screen, the menus and starting a game; 51b is the options page, which needs mouse input and a resizable 3D view first.
 - 2026-12-23 · Lesson 51a: the title and the menus. `ui/events.ts` (`KeyEvent`), `ui/menu.ts` (`Menu`, `loadMenuGraphics`), `ui/title.ts` (`Title`), `Game#responder`, `startTitle`, `deferInitNew`, `starting`, the `demoscreen` gamestate; an open menu pauses the level. The shell boots to the title unless the URL has `?map=` or `?view=`. Tab toggles the automap (Lesson 50's notes had claimed it already did; corrected). Load, save and help aren't built.
 - 2026-12-23 · Lesson 51a: quiz skipped; take it later with `/quiz 51a`.
+- 2026-12-23 · Lesson 51b: the options. `ui/options.ts` (`Options`, held by `Game#options`), sliders in `ui/menu.ts`, `render/viewWindow.ts` (`viewWindow`, `drawViewBorder`), `Framebuffer#subview`, `Renderer#resized`, `scaleMouse` and the mouse in `TicCmdBuilder#build`, `MouseInput` and pointer lock in the shell. `e2e/mouse.spec.ts` runs in full headless Chromium. Settings aren't saved. Not built: low detail, sound volumes.
+- 2026-12-23 · Lesson 51b: quiz skipped; take it later with `/quiz 51b`.
