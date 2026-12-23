@@ -46,6 +46,7 @@ import {
 } from '../../core/ui/automap';
 import { type Font, loadFont } from '../../core/ui/font';
 import { playerPalette } from '../../core/ui/screenFlash';
+import { loadStatusBar, ST_Y, type StatusBarGraphics } from '../../core/ui/statusbar';
 import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
 import { blit, buildPaletteLut, palette332 } from './blit';
@@ -128,9 +129,11 @@ function setAutomapReveal(on: boolean): void {
 // --- The weapon over the 3D view (Lesson 42a): on unless ?weapon=0, which the earlier specs use to compare frames with core's renders of the world alone ---
 const weaponShown = params.get('weapon') !== '0';
 
-// --- The HUD (Lesson 49): the game's messages and the automap's title, in the WAD's font. On unless ?hud=0, for the earlier specs, as ?weapon=0 ---
+// --- The HUD (Lesson 49): the game's messages and the automap's title, in the WAD's font, and the status bar (Lesson 50). ?hud=0 turns both off, for the earlier specs, as ?weapon=0; ?statusbar=0 only the bar ---
 const hudShown = params.get('hud') !== '0';
+const barShown = hudShown && params.get('statusbar') !== '0';
 let font: Font | null = null;
+let barGraphics: StatusBarGraphics | null = null;
 
 /** Picks up the font if the WAD has one (a PWAD often doesn't); without it, no text is drawn. */
 function loadHudFont(parsed: Wad): string {
@@ -139,6 +142,17 @@ function loadHudFont(parsed: Wad): string {
     return '';
   } catch (err) {
     font = null;
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
+/** Picks up the status bar's pictures if the WAD has them (a PWAD often doesn't); without them, there's no bar. */
+function loadBarGraphics(parsed: Wad): string {
+  try {
+    barGraphics = loadStatusBar(parsed);
+    return '';
+  } catch (err) {
+    barGraphics = null;
     return ` · ${err instanceof Error ? err.message : String(err)}`;
   }
 }
@@ -257,6 +271,11 @@ function render(): void {
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
   else if (view === 'colormap') fb.clear(0); // no COLORMAP to show
   else drawTestPattern(fb);
+  // ST_Drawer: under the 3D view or the automap. The 3D view's debug overlays use the same rows.
+  const debugRows = view === '3d' && (clipOverlay || planesOn || mobjOverlay);
+  if (barShown && barGraphics && level && game.player && !debugRows && (view === '3d' || view === 'automap')) {
+    game.statusbar.drawer(fb, barGraphics, game.player);
+  }
   // HU_Drawer, over the view.
   if (hudShown && font && level && game.gamestate === 'level' && (view === '3d' || view === 'automap')) {
     game.hud.drawer(fb, font, view === 'automap');
@@ -377,7 +396,8 @@ function followLevel(): void {
   skillCounts = thingsProblem ? [] : SKILLS.map((skill) => countMapThings(things, skill));
   // G_DoLoadLevel: the map's sky (Lesson 28); -1 (none) if the WAD lacks it.
   renderer.skytexture = textures ? skyTextureNum(textures, mapName) : -1;
-  automap = createAutomapView(level, fb.width, fb.height); // AM_LevelInit
+  // AM_LevelInit. The map ends where the status bar starts, if there is one.
+  automap = createAutomapView(level, fb.width, barShown && barGraphics ? ST_Y : fb.height);
   mapSelect.value = mapName;
   showStatus();
 }
@@ -482,7 +502,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed);
     level = null;
     automap = null;
     mapName = null;

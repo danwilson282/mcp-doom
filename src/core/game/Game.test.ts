@@ -5,6 +5,7 @@ import { playerState, PST_DEAD, PST_LIVE, PST_REBORN } from '../sim/player';
 import { damageMobj } from '../sim/interaction';
 import { mobjinfo, mobjType } from '../sim/info';
 import { ONFLOORZ, spawnMobj } from '../sim/spawn';
+import { FACE_LUMPS } from '../ui/statusbar';
 import { Game, type LevelSource, TICRATE } from './Game';
 import { DOOR_LINE, doorMap } from '../../../test/helpers/doorMap';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
@@ -487,5 +488,28 @@ describe('Game and the HUD', () => {
     expect(taken).toBeGreaterThan(0);
     expect([shown[0], shown.length]).toEqual([taken, 140]);
     expect(game.player!.message).toBeNull();
+  });
+});
+
+describe('Game and the status bar', () => {
+  it('ticks the face with M_Random, so it can’t shift the sim’s dice', () => {
+    const game = new Game();
+    game.loadLevel(twoRooms());
+    const { prndindex, rndindex } = game.rng.state;
+    for (let i = 0; i < 40; i++) game.tick(emptyTicCmd());
+    expect(game.rng.state).toEqual({ prndindex, rndindex: rndindex + 40 });
+  });
+
+  it('shows the dead face when the player dies, and a live one on the next try', () => {
+    const game = new Game();
+    game.levels = { maps: ['MAP01'], load: twoRooms };
+    game.initNew(sk_medium, 'MAP01');
+    game.tick(emptyTicCmd());
+    damageMobj(game.world!, game.player!.mo, 1000);
+    game.tick(emptyTicCmd());
+    expect(FACE_LUMPS[game.statusbar.faceindex]).toBe('STFDEAD0');
+    game.player!.playerstate = PST_REBORN;
+    game.tick(emptyTicCmd());
+    expect(FACE_LUMPS[game.statusbar.faceindex]).toMatch(/^STFST0/);
   });
 });

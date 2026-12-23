@@ -132,7 +132,7 @@ test.describe('leaving MAP01 for MAP02', () => {
 
   test('the browser goes the same way, and its views follow', async ({ page }) => {
     const run = simulate();
-    await page.goto('/?paused=1&map=MAP01&view=3d');
+    await page.goto('/?paused=1&hud=0&map=MAP01&view=3d');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

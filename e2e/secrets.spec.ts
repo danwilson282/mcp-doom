@@ -16,7 +16,7 @@ test.describe('MAP01’s secrets in the tic overlay', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   test('walking into a secret counts it, once, in the world and in the overlay', async ({ page }) => {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&hud=0&view=3d');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     const overlay = page.locator('#tics');

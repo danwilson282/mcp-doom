@@ -97,7 +97,7 @@ test.describe('the HUD’s message on MAP01', () => {
   }
 
   async function open(page: Page, query = ''): Promise<void> {
-    await page.goto(`/?paused=1&map=MAP01${query}`);
+    await page.goto(`/?paused=1&statusbar=0&map=MAP01${query}`);
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

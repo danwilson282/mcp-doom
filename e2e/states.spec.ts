@@ -77,7 +77,7 @@ test.describe('things animate through their states on MAP01', () => {
   }
 
   async function openAtSpot(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d&weapon=0');
+    await page.goto('/?paused=1&hud=0&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate((a) => window.__mcpDoom!.setPlayer(a.x, a.y, a.angle), SPOT);

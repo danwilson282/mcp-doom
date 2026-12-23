@@ -45,7 +45,7 @@ test.describe('the projection view on MAP01', () => {
 
   /** Opens the shell paused on the projection view, turning left for `turnTics` first. */
   async function play(page: Page, turnTics: number): Promise<void> {
-    await page.goto('/?paused=1&view=projection');
+    await page.goto('/?paused=1&hud=0&view=projection');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

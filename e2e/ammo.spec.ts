@@ -16,7 +16,7 @@ test.describe('picking up MAP01’s ammo and a weapon', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&hud=0&view=3d');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

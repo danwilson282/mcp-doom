@@ -8,6 +8,7 @@ import { type LevelExit, newWorld, spawnMapThings, type World } from '../sim/spa
 import type { PicAnimation } from '../sim/specials/animations';
 import { spawnSpecials, updateSpecials } from '../sim/specials/specials';
 import { Hud } from '../ui/hud';
+import { StatusBar } from '../ui/statusbar';
 import { endsEpisode, mapNumber, nextMap } from './mapOrder';
 import { type Skill, sk_medium } from './skill';
 import { BT_ATTACK, BT_USE, emptyTicCmd, type TicCmd } from './ticcmd';
@@ -86,6 +87,8 @@ export class Game {
   player: Player | null = null;
   /** The message line and the automap's title. The game runs its clock; the platform draws it (`Hud#drawer`). */
   readonly hud = new Hud();
+  /** The status bar's face, which has a clock of its own. The platform draws the bar (`StatusBar#drawer`). */
+  readonly statusbar = new StatusBar();
   /** Tics run in this level (`leveltime`, kept by the world): restarts at 0 for each level. */
   get leveltime(): number {
     return this.world?.leveltime ?? 0;
@@ -157,6 +160,7 @@ export class Game {
       this.player = this.world.playerstarts[0] ? (this.world.players[0] ?? null) : null;
     }
     if (!this.player) throw new Error('map has no player 1 start (THINGS type 1)');
+    this.statusbar.start(this.player); // ST_Start
   }
 
   /**
@@ -228,8 +232,8 @@ export class Game {
    * - in a level, `P_Ticker`: hand the player its cmd and let it think
    *   (turn, thrust, eyes, use), then run the thinker list, where every mobj
    *   moves, the player's body in its turn among them; then the level-wide
-   *   specials: animated pictures, scrolling walls, buttons; then the HUD
-   *   (`HU_Ticker`), so a message shows from the tic it's sent;
+   *   specials: animated pictures, scrolling walls, buttons; then the status bar's
+   *   face (`ST_Ticker`) and the HUD (`HU_Ticker`), so a message shows from the tic it's sent;
    * - in the intermission, wait for a press;
    * - in the finale, nothing yet (Lesson 52).
    */
@@ -249,6 +253,7 @@ export class Game {
         this.world.thinkers.run(); // P_RunThinkers
         updateSpecials(this.world, this.pics); // P_UpdateSpecials
         this.world.leveltime++; // P_Ticker, after the thinkers
+        this.statusbar.ticker(this.player, this.rng.mRandom()); // ST_Ticker
         this.hud.ticker(this.player); // HU_Ticker
       } else if (this.gamestate === 'intermission') this.intermissionTicker(this.player, this.cmd);
     }

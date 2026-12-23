@@ -124,7 +124,7 @@ test.describe('hitscan on MAP01', () => {
 
   async function open(page: Page, scene: SceneName): Promise<void> {
     const { at: { x, y, angle }, weapon } = SCENES[scene];
-    await page.goto(`/?paused=1&view=3d${weapon ? '' : '&weapon=0'}`);
+    await page.goto(`/?paused=1&hud=0&view=3d${weapon ? '' : '&weapon=0'}`);
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate(([x, y, angle]) => window.__mcpDoom!.setPlayer(x, y, angle), [x, y, angle] as const);
