@@ -114,7 +114,7 @@ test.describe('a stray shot starts a fight on MAP01', () => {
   }
 
   async function open(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&hud=0&view=3d');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate(([x, y, angle]) => window.__mcpDoom!.setPlayer(x, y, angle), [SPOT.x, SPOT.y, SPOT.angle] as const);

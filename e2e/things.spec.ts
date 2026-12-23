@@ -66,7 +66,7 @@ test.describe('things on MAP01', () => {
 
   /** Opens the shell paused on the 3D view, standing at `at`. */
   async function goTo(page: Page, at: Spot['at']): Promise<void> {
-    await page.goto('/?paused=1&view=3d&weapon=0');
+    await page.goto('/?paused=1&hud=0&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate((a) => window.__mcpDoom!.setPlayer(a.x, a.y, a.angle), at);

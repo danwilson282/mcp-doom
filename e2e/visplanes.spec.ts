@@ -71,7 +71,7 @@ test.describe('visplanes on MAP01', () => {
 
   /** Opens the shell paused on the 3D view, standing at the spot. */
   async function goTo(page: Page, spot: Spot, query = ''): Promise<void> {
-    await page.goto(`/?paused=1&view=3d&weapon=0${query}`);
+    await page.goto(`/?paused=1&hud=0&view=3d&weapon=0${query}`);
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate((at) => window.__mcpDoom!.setPlayer(at.x, at.y, at.angle), spot.at);

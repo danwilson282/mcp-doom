@@ -116,7 +116,7 @@ test.describe('missiles on MAP01', () => {
   }
 
   async function open(page: Page, scene: SceneName): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&hud=0&view=3d');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate(([x, y, angle]) => window.__mcpDoom!.setPlayer(x, y, angle), [START.x, START.y, START.angle] as const);

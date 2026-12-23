@@ -217,7 +217,7 @@ export function spawnMobj(world: MobjWorld, x: number, y: number, z: number, inf
  * bodies. The last one is steered; the others stand there as "voodoo
  * dolls", and hurting one hurts the player.
  *
- * Not built: the colour translations of players 2–4, the status bar's start (Lesson 50).
+ * Not built: the colour translations of players 2–4, the status bar's start (the game does it: `Game#startLevel`).
  */
 export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   const n = mthing.type - 1;

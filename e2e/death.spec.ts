@@ -127,7 +127,7 @@ test.describe('dying on MAP01 and starting again', () => {
   });
 
   async function open(page: Page, query: string): Promise<void> {
-    await page.goto(`/?paused=1&map=MAP01&${query}`);
+    await page.goto(`/?paused=1&hud=0&map=MAP01&${query}`);
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

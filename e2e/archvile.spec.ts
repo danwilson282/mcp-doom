@@ -122,7 +122,7 @@ test.describe('an arch-vile raises the dead on MAP23', () => {
   }
 
   async function open(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d&map=MAP23');
+    await page.goto('/?paused=1&hud=0&view=3d&map=MAP23');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate(([x, y, angle]) => window.__mcpDoom!.setPlayer(x, y, angle), [SPOT.x, SPOT.y, SPOT.angle] as const);

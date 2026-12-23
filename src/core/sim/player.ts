@@ -301,7 +301,7 @@ export function playerState({ mo, viewz, viewheight, deltaviewheight, bob }: Pla
   return { x, y, z, angle, momx, momy, momz, floorz, ceilingz, viewz, viewheight, deltaviewheight, bob };
 }
 
-/** What the status bar (Lesson 50) and, later, an agent see of a player's stats, as plain numbers. */
+/** What the status bar shows and, later, an agent sees of a player's stats, as plain numbers. */
 export interface PlayerStats {
   health: number;
   /** The body's health: the same as `health` while alive, below 0 once dead. */

@@ -100,7 +100,7 @@ test.describe('a gun-activated door on MAP08', () => {
   }
 
   async function open(page: Page): Promise<void> {
-    await page.goto(`/?paused=1&view=3d&map=${MAP}`);
+    await page.goto(`/?paused=1&hud=0&view=3d&map=${MAP}`);
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate(([x, y, angle]) => window.__mcpDoom!.setPlayer(x, y, angle), [AT.x, AT.y, AT.angle] as const);

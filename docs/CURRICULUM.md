@@ -779,7 +779,7 @@ Every lesson below uses these fields:
 ### Lesson 50: The status bar
 - **Goal:** A working status bar: ammo, health, armour, arms, keys and face.
 - **Concepts:** The `STBAR` background patch; big and small number widgets; key icons; the face state machine (look direction, pain, grin, ouch) driven by player state and `M_Random`; drawing only what changed (and why we don't need to).
-- **You'll build:** `src/core/ui/statusbar.ts` (`stTicker`, `stDrawer`); the 3D view height is reduced to 168.
+- **You'll build:** `src/core/ui/statusbar.ts` (`loadStatusBar`, `StatusBar`: `ticker`, `drawer`); the automap's height is reduced to 168, as the 3D view's already is.
 - **Tests:** Number widget rendering; face state transitions for damage directions; hash of the status bar with known player stats.
 - **Observable outcome:** 📸 The status bar shows live ammo, health, armour, keys and the face; screenshot with known player stats.
 - **Done when:** The status bar reflects live player state during play.

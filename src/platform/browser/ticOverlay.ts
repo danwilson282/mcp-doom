@@ -2,9 +2,8 @@
 // canvas. It shows
 // the sim clock, how fast it really runs, the cmd the keys produce, and the
 // player's health, armour, items and secrets found so far, their ammo,
-// weapons, running power-ups, keys and the HUD's message (the status bar
-// itself is Lesson 50's, the end-of-level tally
-// Lesson 52's).
+// weapons, running power-ups, keys and the HUD's message (the end-of-level
+// tally is Lesson 52's).
 import type { TicCmd } from '../../core/game';
 
 /**

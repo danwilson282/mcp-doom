@@ -7,7 +7,7 @@ import { drawText, type Font } from './font';
 /** How long a message stays (hu_stuff.h), in tics: 4 seconds. */
 export const HU_MSGTIMEOUT = 4 * 35;
 
-/** The row just below the automap title (`HU_TITLEY` is this less the font's height): the last above the status bar (Lesson 50). */
+/** The row just below the automap title (`HU_TITLEY` is this less the font's height): the last above the status bar. */
 const HU_TITLEBOTTOM = 167;
 
 /**

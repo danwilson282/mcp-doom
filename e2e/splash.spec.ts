@@ -125,7 +125,7 @@ test.describe('splash damage on MAP01: a rocket sets off the barrels', () => {
   }
 
   async function open(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d&nomonsters=1');
+    await page.goto('/?paused=1&hud=0&view=3d&nomonsters=1');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.evaluate(([x, y, angle]) => window.__mcpDoom!.setPlayer(x, y, angle), [START.x, START.y, START.angle] as const);

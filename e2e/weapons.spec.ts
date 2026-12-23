@@ -88,7 +88,7 @@ test.describe('the weapon in hand on MAP01', () => {
   }
 
   async function open(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d');
+    await page.goto('/?paused=1&hud=0&view=3d');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard
@@ -138,7 +138,7 @@ test.describe('the weapon in hand on MAP01', () => {
   });
 
   test('?weapon=0 hides the weapon: the frame is core’s render of the world alone', async ({ page }) => {
-    await page.goto('/?paused=1&view=3d&weapon=0');
+    await page.goto('/?paused=1&hud=0&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     const level = loadLevel(wad!, 'MAP01');

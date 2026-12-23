@@ -67,7 +67,7 @@ test.describe('using a switch on MAP01', () => {
   }
 
   async function openAtSpot(page: Page): Promise<void> {
-    await page.goto('/?paused=1&view=3d&weapon=0');
+    await page.goto('/?paused=1&hud=0&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

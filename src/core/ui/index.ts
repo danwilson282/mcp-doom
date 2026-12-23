@@ -7,7 +7,7 @@
  * finale and screen melt, all drawn into the same palette-index framebuffer.
  *
  * Built in: Lessons 13 (the automap), 40a (the pickup flash), 49 (the font and
- * the HUD's messages) and 50–52.
+ * the HUD's messages), 50 (the status bar) and 51–52.
  */
 
 export {
@@ -48,3 +48,4 @@ export {
 export { drawText, type Font, loadFont, textWidth } from './font';
 export { HU_MSGTIMEOUT, Hud, mapTitle } from './hud';
 export { playerPalette } from './screenFlash';
+export { FACE_LUMPS, loadStatusBar, ST_HEIGHT, ST_Y, StatusBar, type StatusBarGraphics } from './statusbar';
