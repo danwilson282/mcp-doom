@@ -1,7 +1,6 @@
 // Lifts: a sector whose floor sinks to the floor next to it, waits and
 // rises back. Our p_plats.c (plat_t, T_PlatRaise, EV_DoPlat).
-//
-// Not built yet: the lift sounds (Lesson 53b).
+import { type SfxName, startSound } from '../../audio/sounds';
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import type { World } from '../spawn';
@@ -76,14 +75,18 @@ export class Plat extends Thinker {
     switch (this.status) {
       case 'up': {
         const res = movePlane(this.world, this.sector, this.speed, this.high, this.crush, 'floor', 1);
+        // These two grind on the way instead of clunking at the start.
+        if ((this.type === 'raiseAndChange' || this.type === 'raiseToNearestAndChange') && !(this.world.leveltime & 7)) this.sound('stnmov');
         if (res === 'crushed' && !this.crush) {
           // Something doesn't fit under the ceiling: back down, and wait there again.
           this.count = this.wait;
           this.status = 'down';
+          this.sound('pstart');
         } else if (res === 'pastdest') {
           // At the top: wait there. A one-trip lift is done instead.
           this.count = this.wait;
           this.status = 'waiting';
+          this.sound('pstop');
           if (this.type !== 'perpetualRaise') removeActivePlat(this.world, this);
         }
         break;
@@ -94,6 +97,7 @@ export class Plat extends Thinker {
         if (res === 'pastdest') {
           this.count = this.wait;
           this.status = 'waiting';
+          this.sound('pstop');
         }
         break;
       }
@@ -102,12 +106,18 @@ export class Plat extends Thinker {
         if (!--this.count) {
           // Go whichever way it didn't just come from.
           this.status = this.sector.floorheight === this.low ? 'up' : 'down';
+          this.sound('pstart');
         }
         break;
 
       case 'inStasis':
         break;
     }
+  }
+
+  /** Makes a noise, from the middle of the sector. */
+  sound(sfx: SfxName): void {
+    startSound(this.world, this.sector.soundorg, sfx);
   }
 }
 
@@ -154,6 +164,7 @@ export function evDoPlat(world: PlatWorld, line: Pick<Line, 'tag' | 'frontsector
         plat.high = sec.floorheight;
         plat.wait = 35 * PLATWAIT;
         plat.status = 'down';
+        plat.sound('pstart');
         break;
 
       case 'perpetualRaise':
@@ -165,6 +176,7 @@ export function evDoPlat(world: PlatWorld, line: Pick<Line, 'tag' | 'frontsector
         plat.wait = 35 * PLATWAIT;
         // Up or down, by the dice: a roll the demo must replay identically.
         plat.status = PLAT_E[world.rng.pRandom() & 1]!;
+        plat.sound('pstart');
         break;
 
       case 'raiseToNearestAndChange':
@@ -176,6 +188,7 @@ export function evDoPlat(world: PlatWorld, line: Pick<Line, 'tag' | 'frontsector
         plat.low = sec.floorheight;
         plat.wait = 0;
         plat.status = 'up';
+        plat.sound('stnmov');
         // NO MORE DAMAGE, IF APPLICABLE (vanilla's comment)
         if (type === 'raiseToNearestAndChange') sec.special = 0;
         break;

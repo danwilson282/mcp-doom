@@ -363,3 +363,20 @@ describe('evDoDonut (EV_DoDonut)', () => {
     expect(sector(world, DONUT.ring).specialdata).not.toBe(busy);
   });
 });
+
+describe('the floors’ sounds', () => {
+  it('grind every 8 tics, and clunk when they arrive', () => {
+    const world = threeRooms(0, 20, 0);
+    start(world, 'lowerFloor');
+    const heard: string[] = [];
+    for (let tic = 1; tic <= 40; tic++) {
+      world.thinkers.run();
+      world.leveltime++;
+      for (const { sfx, origin } of world.sounds.splice(0)) {
+        expect(origin).toBe(middle(world).soundorg);
+        heard.push(`${tic} ${sfx}`);
+      }
+    }
+    expect(heard).toEqual(['1 stnmov', '9 stnmov', '17 stnmov', '21 pstop']);
+  });
+});

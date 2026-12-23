@@ -115,3 +115,42 @@ describe('buttons (P_StartButton, P_UpdateSpecials)', () => {
     expect(() => changeSwitchTexture(world, lines[MAXBUTTONS]!, true)).toThrow('P_StartButton: no button slots left!');
   });
 });
+
+describe('the switches’ sounds', () => {
+  const heard = (world: World) => world.sounds.splice(0);
+
+  it('VANILLA QUIRK: a switch clicks from the first lit button, or in your head if none is', () => {
+    const { world, line } = switchWorld({ midtexture: 'SW1COMP' });
+    changeSwitchTexture(world, line, true);
+    expect(heard(world)).toEqual([{ sfx: 'swtchn', origin: null }]);
+    const other = world.level.lines[DOOR_LINE.westFace]!;
+    world.level.sides[other.sidenum[0]]!.midtexture = 'SW1COMP';
+    changeSwitchTexture(world, other, true);
+    expect(heard(world)[0]!.origin).toBe(line.frontsector.soundorg); // the first switch's room
+  });
+
+  it('VANILLA QUIRK: the exit switch’s own sound only plays if the line keeps its special, which none does', () => {
+    const { world, line, side } = switchWorld({ midtexture: 'SW1COMP' });
+    line.special = 11;
+    changeSwitchTexture(world, line, false); // how exits are used
+    expect(heard(world).map(({ sfx }) => sfx)).toEqual(['swtchn']);
+    line.special = 11;
+    side.midtexture = 'SW1COMP';
+    changeSwitchTexture(world, line, true);
+    expect(heard(world).map(({ sfx }) => sfx)).toEqual(['swtchx']);
+  });
+
+  it('a wall with no switch texture works in silence', () => {
+    const { world, line } = switchWorld({ midtexture: 'STONE' });
+    changeSwitchTexture(world, line, true);
+    expect(heard(world)).toEqual([]);
+  });
+
+  it('VANILLA QUIRK: a button popping back out clicks from the map’s (0, 0)', () => {
+    const { world, line } = switchWorld({ midtexture: 'SW1COMP' });
+    changeSwitchTexture(world, line, true);
+    heard(world);
+    for (let tic = 0; tic < BUTTONTIME; tic++) updateButtons(world);
+    expect(heard(world)).toEqual([{ sfx: 'swtchn', origin: { x: 0, y: 0 } }]);
+  });
+});

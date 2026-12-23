@@ -327,3 +327,35 @@ describe('raise-and-change lifts (raiseAndChange, raiseToNearestAndChange)', () 
     expect(lift.specialdata).toBe(plat);
   });
 });
+
+describe('the lifts’ sounds', () => {
+  /** "tic sfx" for `tics` tics after starting a lift of `type`. */
+  function heard(world: World, type: PlatType, tics: number, amount = 0): string[] {
+    evDoPlat(world, switchLine(world), type, amount);
+    const out: string[] = [];
+    for (let tic = 0; tic <= tics; tic++) {
+      if (tic) {
+        world.thinkers.run();
+        world.leveltime++;
+      }
+      for (const { sfx, origin } of world.sounds.splice(0)) {
+        expect(origin).toBe(liftSector(world).soundorg);
+        out.push(`${tic} ${sfx}`);
+      }
+    }
+    return out;
+  }
+
+  it('a lift clunks as it starts and stops, both ways (printed)', () => {
+    const rows = heard(liftWorld(), 'downWaitUpStay', 300);
+    console.log(rows.join('\n'));
+    // 64 units at 4 a tic, and one more tic to notice it's there. 105 waiting.
+    expect(rows).toEqual(['0 pstart', '17 pstop', '122 pstart', '139 pstop']);
+  });
+
+  it('a raise-and-change lift grinds every 8 tics instead', () => {
+    const rows = heard(liftWorld(), 'raiseAndChange', 100, 24);
+    // Half a unit a tic: 48 tics, and one to notice. The first is as the switch is used.
+    expect(rows).toEqual(['0 stnmov', '1 stnmov', '9 stnmov', '17 stnmov', '25 stnmov', '33 stnmov', '41 stnmov', '49 stnmov', '49 pstop']);
+  });
+});

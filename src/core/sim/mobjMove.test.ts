@@ -267,13 +267,17 @@ describe('zMovement (P_ZMovement)', () => {
   it('squats the player’s view on a hard landing, but not stepping down a 24-unit step', () => {
     // From 100 the landing tic hits at −14 a tic: deltaviewheight = momz / 8.
     const hard = fallingPlayerAt(100);
+    hard.mo.world = newWorld(hard.mo.level, sk_medium, new Random());
     fall(hard.mo);
     expect(hard.deltaviewheight).toBe(toFixed(-14) >> 3);
     expect(hard.viewheight).toBe(VIEWHEIGHT); // calcHeight applies the squat, next tic
+    expect(hard.mo.world.sounds).toEqual([{ sfx: 'oof', origin: hard.mo }]);
     // Off a 24 step it lands at −7 a tic: not under −8 (GRAVITY × 8), so no squat.
     const soft = fallingPlayerAt(24);
+    soft.mo.world = newWorld(soft.mo.level, sk_medium, new Random());
     expect(fall(soft.mo).at(-2)).toEqual([4, -7]);
     expect(soft.deltaviewheight).toBe(0);
+    expect(soft.mo.world.sounds).toEqual([]);
   });
 
   it('does nothing to a view for a thing that isn’t a player', () => {

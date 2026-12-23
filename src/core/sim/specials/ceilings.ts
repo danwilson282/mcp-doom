@@ -2,9 +2,7 @@
 // sector or its neighbours; a crusher bounces between the two forever,
 // hurting what's underneath. Our p_ceilng.c (ceiling_t, T_MoveCeiling,
 // EV_DoCeiling, the activeceilings list).
-//
-// Not built yet: the ceiling sounds (the grinding every 8 tics, the
-// silent crusher's clank at each end: Lesson 53b).
+import { startSound } from '../../audio/sounds';
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import type { World } from '../spawn';
@@ -30,7 +28,7 @@ export type CeilingType =
   | 'crushAndRaise'
   /** `crushAndRaise` at twice the speed, and it doesn't slow down on things. */
   | 'fastCrushAndRaise'
-  /** `crushAndRaise`, but it only clanks at the ends instead of grinding (Lesson 53b). */
+  /** `crushAndRaise`, but it only clanks at the ends instead of grinding. */
   | 'silentCrushAndRaise';
 
 /** What a ceiling needs from the world: what any mover needs, and the active list to file itself in. */
@@ -75,6 +73,7 @@ export class Ceiling extends Thinker {
       case 1: {
         // Going up never crushes: it can only make more room.
         const res = movePlane(this.world, this.sector, this.speed, this.topheight, false, 'ceiling', 1);
+        this.grind();
         if (res === 'pastdest') {
           switch (this.type) {
             case 'raiseToHighest':
@@ -83,6 +82,7 @@ export class Ceiling extends Thinker {
             case 'silentCrushAndRaise':
             case 'fastCrushAndRaise':
             case 'crushAndRaise':
+              this.clank();
               this.direction = -1;
               break;
             default:
@@ -94,10 +94,12 @@ export class Ceiling extends Thinker {
 
       case -1: {
         const res = movePlane(this.world, this.sector, this.speed, this.bottomheight, this.crush, 'ceiling', -1);
+        this.grind();
         if (res === 'pastdest') {
           switch (this.type) {
             case 'silentCrushAndRaise':
             case 'crushAndRaise':
+              this.clank();
               this.speed = CEILSPEED; // back to full speed for the way up
               this.direction = 1;
               break;
@@ -126,6 +128,16 @@ export class Ceiling extends Thinker {
         break;
       }
     }
+  }
+
+  /** The sound of moving, every 8 tics. Not the silent crusher's. */
+  private grind(): void {
+    if (this.type !== 'silentCrushAndRaise' && !(this.world.leveltime & 7)) startSound(this.world, this.sector.soundorg, 'stnmov');
+  }
+
+  /** The silent crusher's only sound, at each end. */
+  private clank(): void {
+    if (this.type === 'silentCrushAndRaise') startSound(this.world, this.sector.soundorg, 'pstop');
   }
 }
 

@@ -265,3 +265,30 @@ describe('stopping and restarting crushers (EV_CeilingCrushStop, P_ActivateInSta
     expect(health[20]).toBe(70);
   });
 });
+
+describe('the ceilings’ sounds', () => {
+  function heard(type: CeilingType, tics: number, ceiling = 72): string[] {
+    const world = ceilingWorld(ceiling);
+    evDoCeiling(world, TAG, type);
+    const out: string[] = [];
+    for (let n = 1; n <= tics; n++) {
+      tic(world);
+      for (const { sfx, origin } of world.sounds.splice(0)) {
+        expect(origin).toBe(room(world).soundorg);
+        out.push(`${n} ${sfx}`);
+      }
+    }
+    return out;
+  }
+
+  it('grind every 8 tics while they move', () => {
+    expect(heard('crushAndRaise', 33)).toEqual(['1 stnmov', '9 stnmov', '17 stnmov', '25 stnmov', '33 stnmov']);
+    expect(heard('lowerToFloor', 100, 16)).toEqual(['1 stnmov', '9 stnmov', '17 stnmov']); // and no clunk at the end
+    expect(heard('raiseToHighest', 17)).toEqual(['1 stnmov', '9 stnmov', '17 stnmov']);
+  });
+
+  it('the silent crusher only clunks at each end', () => {
+    // 72 down to 8 at 1 a tic, plus one to notice; the same back up.
+    expect(heard('silentCrushAndRaise', 140)).toEqual(['65 pstop', '130 pstop']);
+  });
+});

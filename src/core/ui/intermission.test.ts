@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { patchLump, solidPatchLump } from '../../../test/helpers/patchBuilder';
 import { buildWad, type LumpSpec } from '../../../test/helpers/wadBuilder';
+import type { SoundEvent } from '../audio/sounds';
 import { Framebuffer } from '../render/Framebuffer';
 import { Wad } from '../wad/Wad';
 import { Intermission, type IntermissionGraphics, loadIntermission, type Tally } from './intermission';
@@ -219,5 +220,39 @@ describe('Intermission: the drawing (WI_Drawer)', () => {
     const bare = load(without(/WIMAP|WILV|WISPLAT|WIURH/));
     const wi = started({ last: 'E1M1', next: 'E1M2' });
     expect(draw(wi, bare).getPixel(0, 199)).toBe(1); // INTERPIC instead
+  });
+});
+
+describe('Intermission: the sounds', () => {
+  function listening(over: Partial<Tally> = {}) {
+    const sounds: SoundEvent[] = [];
+    const wi = new Intermission({ sounds });
+    wi.start({ ...TALLY, ...over });
+    const heard = (pressed = false): string => {
+      sounds.length = 0;
+      wi.ticker(pressed);
+      expect(sounds.every(({ origin }) => origin === null)).toBe(true);
+      return sounds.map(({ sfx }) => sfx).join(' ');
+    };
+    return { wi, heard };
+  }
+
+  it('a shot every 4 tics while a figure climbs, and a bang when it’s there', () => {
+    const { wi, heard } = listening();
+    const rows: string[] = [];
+    for (let tic = 1; wi.counts.stage < 4; tic++) {
+      const sfx = heard();
+      if (sfx) rows.push(`${tic} ${sfx}`);
+    }
+    // Kills climb on tics 36 to 73: 75% by 2s.
+    expect(rows).toEqual(['36 pistol', '40 pistol', '44 pistol', '48 pistol', '52 pistol', '56 pistol', '60 pistol', '64 pistol', '68 pistol', '72 pistol', '73 barexp']);
+  });
+
+  it('a press puts all the figures in with one bang; the next cocks the shotgun and moves on', () => {
+    const { wi, heard } = listening();
+    expect(heard(true)).toBe('barexp');
+    expect(heard()).toBe('');
+    expect(heard(true)).toBe('sgcock');
+    expect(wi.screen).toBe('leaving');
   });
 });

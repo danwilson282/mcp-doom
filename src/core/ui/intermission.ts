@@ -2,8 +2,8 @@
 // where you're going. Our wi_stuff.c, the single-player half.
 //
 // Not built: the episode maps' little animations (`WI_updateAnimatedBack`),
-// which are empty pictures in Freedoom, and the multiplayer tables. The
-// counting's sounds come with Lesson 53b.
+// which are empty pictures in Freedoom, and the multiplayer tables.
+import { type SoundEvent, startSound } from '../audio/sounds';
 import { type Framebuffer, SCREENHEIGHT, SCREENWIDTH } from '../render/Framebuffer';
 import { decodePatch, drawPatch, type Patch } from '../render/patch';
 import type { Wad } from '../wad/Wad';
@@ -150,6 +150,11 @@ export class Intermission {
   /** Tics left of a pause between figures (`cnt_pause`), and of a screen (`cnt`). */
   private pause = TICRATE;
   private left = 0;
+  /** Tics since the start (`bcnt`), which times the shots as the figures climb. */
+  private tics = 0;
+
+  /** `out` is where its sounds go. */
+  constructor(private readonly out: { readonly sounds: SoundEvent[] } = { sounds: [] }) {}
 
   /** A level has ended. Our `WI_Start`. */
   start(tally: Tally): void {
@@ -157,6 +162,7 @@ export class Intermission {
     this.screen = 'stats';
     this.counts = { stage: 1, kills: -1, items: -1, secrets: -1, time: -1, par: -1 };
     this.pause = TICRATE;
+    this.tics = 0;
   }
 
   /** Whether "you are here" is showing: it blinks, then stays on (`snl_pointeron`). */
@@ -166,6 +172,7 @@ export class Intermission {
 
   /** One tic; `pressed` if fire or use has just gone down. Returns whether it's over. Our `WI_Ticker`. */
   ticker(pressed: boolean): boolean {
+    this.tics++;
     if (this.screen === 'stats') this.updateStats(pressed);
     else if (this.screen === 'map') {
       if (!--this.left || pressed) this.leave();
@@ -179,7 +186,7 @@ export class Intermission {
     this.left = LEAVING_TICS;
   }
 
-  /** The figures climb one after another, or a press puts them all in. Our `WI_updateStats`. */
+  /** The figures climb one after another to the sound of gunfire, or a press puts them all in. Our `WI_updateStats`. */
   private updateStats(pressed: boolean): void {
     const { counts, tally } = this;
     const final = {
@@ -196,13 +203,16 @@ export class Intermission {
     };
     if (counts.stage === DONE) {
       if (!pressed) return;
+      startSound(this.out, null, 'sgcock');
       if (!episodeMap(tally.last)) this.leave();
       else {
         this.screen = 'map'; // WI_initShowNextLoc
         this.left = MAP_TICS;
       }
-    } else if (pressed) Object.assign(counts, final, { stage: DONE });
-    else if (counts.stage & 1) {
+    } else if (pressed) {
+      Object.assign(counts, final, { stage: DONE });
+      startSound(this.out, null, 'barexp');
+    } else if (counts.stage & 1) {
       if (--this.pause) return;
       counts.stage++;
       this.pause = TICRATE;
@@ -213,7 +223,10 @@ export class Intermission {
         () => count('secrets', 2),
         () => [count('time', 3), count('par', 3)].every(Boolean), // both at once
       ][counts.stage / 2 - 1]!();
-      if (there) counts.stage++;
+      if (!(this.tics & 3)) startSound(this.out, null, 'pistol');
+      if (!there) return;
+      startSound(this.out, null, 'barexp');
+      counts.stage++;
     }
   }
 

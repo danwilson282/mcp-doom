@@ -2,6 +2,7 @@
 // (P_NoiseAlert, P_RecursiveSound, P_LookForPlayers, A_Look, P_Move,
 // P_TryWalk, P_NewChaseDir, A_Chase, A_FaceTarget), the attacks, and the
 // pain and death actions (A_Pain, A_Scream, A_XScream, A_PlayerScream, A_Fall).
+import { type SfxName, startSound } from '../audio/sounds';
 import { sk_nightmare } from '../game/skill';
 import { MAXRADIUS } from '../map/groupLines';
 import type { Level } from '../map/Level';
@@ -180,11 +181,26 @@ export function lookForPlayers(world: LookWorld, actor: Mobj, allaround: boolean
   }
 }
 
+/** The see and death sounds that come in sets: the zombies' in threes, the imps' in twos. */
+const SOUND_SETS: readonly (readonly SfxName[])[] = [
+  ['posit1', 'posit2', 'posit3'],
+  ['bgsit1', 'bgsit2'],
+  ['podth1', 'podth2', 'podth3'],
+  ['bgdth1', 'bgdth2'],
+];
+
 /**
- * The see sounds that come in sets: vanilla picks one of the set at random
- * (`P_Random() % n`). The zombies' three "posit"s, the imps' two "bgsit"s.
+ * A monster's see or death sound. One from a set is swapped for any of the
+ * set (`P_Random() % n`), so a crowd doesn't all sound the same. That's the
+ * sim's own roll: which shout you hear is part of what a demo replays.
+ * The two big bosses' have no origin, so they're heard at full volume
+ * wherever you are.
  */
-const SEESOUND_SETS: Readonly<Record<string, number>> = { posit1: 3, posit2: 3, posit3: 3, bgsit1: 2, bgsit2: 2 };
+function voice(actor: Mobj, sfx: SfxName): void {
+  const set = SOUND_SETS.find((s) => s.includes(sfx));
+  const chosen = set ? set[actor.world.rng.pRandom() % set.length]! : sfx;
+  startSound(actor.world, actor.type === MT_SPIDER || actor.type === MT_CYBORG ? null : actor, chosen);
+}
 
 /**
  * A sleeping monster looks around: the action in every monster's spawn
@@ -200,14 +216,8 @@ const SEESOUND_SETS: Readonly<Record<string, number>> = { posit1: 3, posit2: 3, 
  * Awake, it gives its see sound and goes to its see state (its walk,
  * whose `A_Chase` runs at once).
  *
- * The sound isn't played yet (Lesson 53b), but a monster whose see sound
- * comes in a set still rolls P_Random to pick one, as vanilla does: the
- * roll is part of every later number.
- *
  * Any grudge is forgotten first (`threshold` 0), so the next to hurt it
  * becomes its target.
- *
- * Not built: the big bosses' see sound heard everywhere (Lesson 54).
  */
 export function A_Look(actor: Mobj): void {
   const world = actor.world;
@@ -222,7 +232,7 @@ export function A_Look(actor: Mobj): void {
 
   // Go into chase state.
   const { seesound } = actor.info;
-  if (seesound && SEESOUND_SETS[seesound]) world.rng.pRandom();
+  if (seesound) voice(actor, seesound);
   setMobjState(actor, actor.info.seestate);
 }
 
@@ -429,7 +439,7 @@ export function newChaseDir(actor: Mobj): void {
  * 7. one step on: if `movecount` has run out (counted down every call) or
  *    the step is blocked (`move`), choose again (`newChaseDir`), which steps
  *    too;
- * 8. P_Random < 3: its active sound (the mutter, Lesson 53b). The roll is
+ * 8. P_Random < 3: its active sound (the mutter). The roll is
  *    made every call, sound or no sound.
  *
  * Between 1 and 2 the grudge wears off: `threshold` goes down by 1, or
@@ -475,7 +485,7 @@ export function A_Chase(actor: Mobj): void {
 
   // Check for melee attack.
   if (actor.info.meleestate !== S_NULL && checkMeleeRange(actor)) {
-    // The attack sound (`attacksound`): Lesson 53b.
+    if (actor.info.attacksound) startSound(world, actor, actor.info.attacksound);
     setMobjState(actor, actor.info.meleestate);
     return;
   }
@@ -497,9 +507,7 @@ export function A_Chase(actor: Mobj): void {
   if (--actor.movecount < 0 || !move(actor)) newChaseDir(actor);
 
   // Make active sound.
-  if (actor.info.activesound && world.rng.pRandom() < 3) {
-    // The sound itself: Lesson 53b.
-  }
+  if (actor.info.activesound && world.rng.pRandom() < 3) startSound(world, actor, actor.info.activesound);
 }
 
 /**
@@ -541,20 +549,26 @@ function monsterBullet(actor: Mobj, angle: number, slope: number): void {
 
 /**
  * A zombie's shot: face the target, autoaim along that (`aimLineAttack`),
- * then one bullet, sprayed. Our `A_PosAttack` (p_enemy.c). The chaingunner
- * fires the same (`A_CPosAttack`). The pistol sound: Lesson 53b.
+ * then one bullet, sprayed. Our `A_PosAttack` (p_enemy.c).
  */
 export function A_PosAttack(actor: Mobj): void {
   if (!actor.target) return;
+  zombieShot(actor, 'pistol');
+}
+
+/** The one bullet of a zombie or a chaingunner, with its bang. */
+function zombieShot(actor: Mobj, sfx: SfxName): void {
+  startSound(actor.world, actor, sfx);
   A_FaceTarget(actor);
   const angle = actor.angle;
   const { slope } = aimLineAttack(actor.level, actor, angle, MISSILERANGE);
   monsterBullet(actor, angle + bulletSpread(actor), slope);
 }
 
-/** A chaingunner's shot, one of its burst: the same as a zombie's. Our `A_CPosAttack` (p_enemy.c). */
+/** A chaingunner's shot, one of its burst: a zombie's bullet with a shotgun's bang. Our `A_CPosAttack` (p_enemy.c). */
 export function A_CPosAttack(actor: Mobj): void {
-  A_PosAttack(actor);
+  if (!actor.target) return;
+  zombieShot(actor, 'shotgn');
 }
 
 /**
@@ -564,6 +578,7 @@ export function A_CPosAttack(actor: Mobj): void {
  */
 export function A_SPosAttack(actor: Mobj): void {
   if (!actor.target) return;
+  startSound(actor.world, actor, 'shotgn');
   A_FaceTarget(actor);
   const bangle = actor.angle;
   const { slope } = aimLineAttack(actor.level, actor, bangle, MISSILERANGE);
@@ -621,10 +636,11 @@ const MT_SMOKE = mobjinfo[mobjType('MT_SMOKE')]!;
  * Claw if in reach, otherwise throw: the shared shape of the imp's,
  * cacodemon's and baron's attacks. In reach (`checkMeleeRange`), `damage`
  * rolled and dealt; otherwise a missile of type `shot` at the target.
+ * VANILLA QUIRK: the cacodemon's bite is silent (no `sfx`).
  */
-function clawOrThrow(actor: Mobj, target: Mobj, damage: () => number, shot: MobjInfo): void {
+function clawOrThrow(actor: Mobj, target: Mobj, damage: () => number, shot: MobjInfo, sfx: SfxName | null): void {
   if (checkMeleeRange(actor)) {
-    // The claw sound: Lesson 53b.
+    if (sfx) startSound(actor.world, actor, sfx);
     damageMobj(actor.world, target, damage(), actor, actor);
     return;
   }
@@ -637,7 +653,7 @@ export function A_TroopAttack(actor: Mobj): void {
   const { target } = actor;
   if (!target) return;
   A_FaceTarget(actor);
-  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 8) + 1) * 3, MT_TROOPSHOT);
+  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 8) + 1) * 3, MT_TROOPSHOT, 'claw');
 }
 
 /** A cacodemon: bite for ((P_Random % 6) + 1) × 10, or a ball of lightning. Our `A_HeadAttack` (p_enemy.c). */
@@ -645,7 +661,7 @@ export function A_HeadAttack(actor: Mobj): void {
   const { target } = actor;
   if (!target) return;
   A_FaceTarget(actor);
-  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 6) + 1) * 10, MT_HEADSHOT);
+  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 6) + 1) * 10, MT_HEADSHOT, null);
 }
 
 /**
@@ -657,7 +673,7 @@ export function A_HeadAttack(actor: Mobj): void {
 export function A_BruisAttack(actor: Mobj): void {
   const { target } = actor;
   if (!target) return;
-  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 8) + 1) * 10, MT_BRUISERSHOT);
+  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 8) + 1) * 10, MT_BRUISERSHOT, 'claw');
 }
 
 /** An arachnotron: face and fire a plasma ball. Our `A_BspiAttack` (p_enemy.c). */
@@ -685,9 +701,10 @@ function veer(mo: Mobj, delta: number): void {
   mo.momy = FixedMul(mo.info.speed, finesine[an]!);
 }
 
-/** A mancubus raises its guns: it faces the target (and roars, Lesson 53b). Our `A_FatRaise` (p_enemy.c). */
+/** A mancubus raises its guns: it faces the target, and roars. Our `A_FatRaise` (p_enemy.c). */
 export function A_FatRaise(actor: Mobj): void {
   A_FaceTarget(actor);
+  startSound(actor.world, actor, 'manatk');
 }
 
 // The mancubus's three volleys. Each throws two fireballs: `spawnMissile`
@@ -721,10 +738,11 @@ export function A_FatAttack3(actor: Mobj): void {
   veer(spawnMissile(actor.world, actor, actor.target!, MT_FATSHOT), FATSPREAD / 2);
 }
 
-/** A revenant winds up a punch: it faces the target (and swings, Lesson 53b). Our `A_SkelWhoosh` (p_enemy.c). */
+/** A revenant winds up a punch: it faces the target, and swings. Our `A_SkelWhoosh` (p_enemy.c). */
 export function A_SkelWhoosh(actor: Mobj): void {
   if (!actor.target) return;
   A_FaceTarget(actor);
+  startSound(actor.world, actor, 'skeswg');
 }
 
 /** A revenant's punch: if still in reach, ((P_Random % 10) + 1) × 6. Our `A_SkelFist` (p_enemy.c). */
@@ -734,6 +752,7 @@ export function A_SkelFist(actor: Mobj): void {
   A_FaceTarget(actor);
   if (checkMeleeRange(actor)) {
     const damage = ((actor.world.rng.pRandom() % 10) + 1) * 6;
+    startSound(actor.world, actor, 'skepch');
     damageMobj(actor.world, target, damage, actor, actor);
   }
 }
@@ -827,12 +846,13 @@ export const SKULLSPEED = 20 * FRACUNIT;
  * facing at SKULLSPEED, climbing so as to arrive level with the target's
  * middle. MF_SKULLFLY then makes the movement code treat it as a missile: no
  * friction, no steering, until it hits something (`checkThing`,
- * `xyMovement`). The sound (`attacksound`): Lesson 53b.
+ * `xyMovement`).
  */
 export function A_SkullAttack(actor: Mobj): void {
   const dest = actor.target;
   if (!dest) return;
   actor.flags |= MF_SKULLFLY;
+  if (actor.info.attacksound) startSound(actor.world, actor, actor.info.attacksound);
   A_FaceTarget(actor);
   const an = toFineIndex(actor.angle);
   actor.momx = FixedMul(SKULLSPEED, finecosine[an]!);
@@ -975,7 +995,7 @@ export function A_VileChase(actor: Mobj): void {
       actor.target = temp;
       setMobjState(actor, S_VILE_HEAL1);
 
-      // The squelch: Lesson 53b.
+      startSound(actor.world, corpse, 'slop');
       const { info } = corpse;
       setMobjState(corpse, info.raisestate);
       corpse.height <<= 2;
@@ -989,8 +1009,10 @@ export function A_VileChase(actor: Mobj): void {
   A_Chase(actor);
 }
 
-/** An arch-vile begins its attack: only its chant (Lesson 53b). Our `A_VileStart` (p_enemy.c). */
-export function A_VileStart(_actor: Mobj): void {}
+/** An arch-vile begins its attack: only its chant. Our `A_VileStart` (p_enemy.c). */
+export function A_VileStart(actor: Mobj): void {
+  startSound(actor.world, actor, 'vilatk');
+}
 
 /** How far from its victim the arch-vile's fire stands (p_enemy.c's `24*FRACUNIT`). */
 const FIRE_DISTANCE = 24 * FRACUNIT;
@@ -1016,13 +1038,15 @@ export function A_Fire(actor: Mobj): void {
   setThingPosition(actor.level, actor);
 }
 
-/** The fire's first frame: a whoosh (Lesson 53b), and `A_Fire`. Our `A_StartFire` (p_enemy.c). */
+/** The fire's first frame: a whoosh, and `A_Fire`. Our `A_StartFire` (p_enemy.c). */
 export function A_StartFire(actor: Mobj): void {
+  startSound(actor.world, actor, 'flamst');
   A_Fire(actor);
 }
 
-/** A crackle (Lesson 53b), and `A_Fire`. Our `A_FireCrackle` (p_enemy.c). */
+/** A crackle, and `A_Fire`. Our `A_FireCrackle` (p_enemy.c). */
 export function A_FireCrackle(actor: Mobj): void {
+  startSound(actor.world, actor, 'flame');
   A_Fire(actor);
 }
 
@@ -1061,7 +1085,7 @@ export function A_VileAttack(actor: Mobj): void {
   A_FaceTarget(actor);
   if (!checkSight(actor.level, actor, target)) return;
 
-  // The bang: Lesson 53b.
+  startSound(actor.world, actor, 'barexp');
   damageMobj(actor.world, target, 20, actor, actor);
   target.momz = Math.trunc((1000 * FRACUNIT) / target.info.mass);
 
@@ -1074,46 +1098,55 @@ export function A_VileAttack(actor: Mobj): void {
   radiusAttack(actor.world, fire, actor, 70);
 }
 
-/** The cyberdemon's hoof lands (Lesson 53b's sound), and it walks on. Our `A_Hoof` (p_enemy.c). */
+/** The cyberdemon's hoof lands, and it walks on. Our `A_Hoof` (p_enemy.c). */
 export function A_Hoof(actor: Mobj): void {
+  startSound(actor.world, actor, 'hoof');
   A_Chase(actor);
 }
 
 /** The cyberdemon's and spider mastermind's metal foot lands, and it walks on. Our `A_Metal` (p_enemy.c). */
 export function A_Metal(actor: Mobj): void {
+  startSound(actor.world, actor, 'metal');
   A_Chase(actor);
 }
 
 /** The arachnotron's small metal feet land, and it walks on. Our `A_BabyMetal` (p_enemy.c). */
 export function A_BabyMetal(actor: Mobj): void {
+  startSound(actor.world, actor, 'bspwlk');
   A_Chase(actor);
 }
 
-/** The death sounds that come in sets, as `SEESOUND_SETS`: the zombies' three "podth"s, the imps' two "bgdth"s. */
-const DEATHSOUND_SETS: Readonly<Record<string, number>> = { podth1: 3, podth2: 3, podth3: 3, bgdth1: 2, bgdth2: 2 };
-
 /**
  * A flinching monster yelps (`painsound`), on its second pain frame. Our
- * `A_Pain` (p_enemy.c). Only a sound, so nothing to do until Lesson 53b.
+ * `A_Pain` (p_enemy.c). The player's too.
  */
-export function A_Pain(_actor: Mobj): void {}
+export function A_Pain(actor: Mobj): void {
+  if (actor.info.painsound) startSound(actor.world, actor, actor.info.painsound);
+}
 
 /**
  * A dying monster screams, usually on its second death frame. Our
- * `A_Scream` (p_enemy.c). The sound itself is Lesson 53b's, but a zombie's or
- * an imp's is picked from a set with a P_Random roll, and that has to
- * happen now or every later number would shift.
+ * `A_Scream` (p_enemy.c).
  */
 export function A_Scream(actor: Mobj): void {
   const { deathsound } = actor.info;
-  if (deathsound && DEATHSOUND_SETS[deathsound]) actor.world.rng.pRandom();
+  if (deathsound) voice(actor, deathsound);
 }
 
-/** A gibbed monster's squelch, instead of a scream: `A_XScream` (p_enemy.c). The same sound for all, no roll (Lesson 53b). */
-export function A_XScream(_actor: Mobj): void {}
+/** A gibbed monster's squelch, instead of a scream: `A_XScream` (p_enemy.c). The same sound for all, no roll. */
+export function A_XScream(actor: Mobj): void {
+  startSound(actor.world, actor, 'slop');
+}
 
-/** The player's death cry: `A_PlayerScream` (p_enemy.c). Only a sound, no roll (Lesson 53b). */
-export function A_PlayerScream(_actor: Mobj): void {}
+/**
+ * The player's death cry: `A_PlayerScream` (p_enemy.c). A worse one for a
+ * death below -50 health that didn't gib them, in Doom II only (a WAD with
+ * MAPxx maps: vanilla's `gamemode == commercial`), whose WAD has the sound.
+ */
+export function A_PlayerScream(actor: Mobj): void {
+  const worse = actor.level.name.startsWith('MAP') && actor.health < -50;
+  startSound(actor.world, actor, worse ? 'pdiehi' : 'pldeth');
+}
 
 /**
  * A dying monster hits the ground: it's not solid any more, so it can be

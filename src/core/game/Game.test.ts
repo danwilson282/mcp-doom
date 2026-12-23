@@ -794,4 +794,27 @@ describe('Game: the sounds', () => {
     }
     expect(heard).toEqual(['25 pistol', '39 pistol']);
   });
+
+  it('the menu’s wait for the next tic, and the intermission’s come from its own', () => {
+    const game = new Game();
+    game.levels = { maps: ['MAP01'], load: (map) => loadLevel(Wad.fromBuffer(buildWad(mapLumps(map, TWO_ROOM_MAP))), map) };
+    game.loadLevel(twoRooms());
+    const press = (key: string) => game.responder({ type: 'keydown', key });
+    const heard = (buttons = 0): string[] => {
+      game.tick({ ...emptyTicCmd(), buttons });
+      return game.sounds.map(({ sfx }) => sfx);
+    };
+    heard();
+    press('escape');
+    press('down');
+    expect(game.sounds).toEqual([]);
+    expect(heard()).toEqual(['swtchn', 'pstop']);
+    expect(heard()).toEqual([]);
+    press('escape');
+    expect(heard()).toEqual(['swtchx']);
+    game.world!.exit = 'normal';
+    heard();
+    expect(game.gamestate).toBe('intermission');
+    expect(heard(BT_ATTACK)).toEqual(['barexp']);
+  });
 });

@@ -434,7 +434,9 @@ describe('nightmare respawning (P_MobjThinker, P_NightmareRespawn)', () => {
 
   it('comes back whole where the map put it, facing as it did, in a flash at both ends', () => {
     const { w, body } = deadImp();
+    w.sounds.length = 0;
     expect(waitFor(w, body)).not.toBeNull();
+    expect(w.sounds.map(({ sfx, origin }) => [sfx, origin!.x / F])).toEqual([['telept', 64], ['telept', 200]]);
     const [imp, ...others] = imps(w);
     expect(others).toEqual([]);
     expect([imp!.x / F, imp!.y / F, imp!.health, imp!.reactiontime]).toEqual([200, 64, 60, 18]);

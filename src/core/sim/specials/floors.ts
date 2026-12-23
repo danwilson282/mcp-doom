@@ -1,8 +1,7 @@
 // Moving floors: a sector's floor goes to a height picked from its
 // neighbours, and stays there. Our p_floor.c (floormove_t, T_MoveFloor,
 // EV_DoFloor, EV_BuildStairs).
-//
-// Not built yet: the floor sounds (Lesson 53b).
+import { startSound } from '../../audio/sounds';
 import { type Line, ML_TWOSIDED, type Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import type { World } from '../spawn';
@@ -91,6 +90,7 @@ export class FloorMove extends Thinker {
   /** One tic: `T_MoveFloor`. */
   override think(): void {
     const res = movePlane(this.world, this.sector, this.speed, this.floordestheight, this.crush, 'floor', this.direction);
+    if (!(this.world.leveltime & 7)) startSound(this.world, this.sector.soundorg, 'stnmov');
     // A floor that's blocked (`crushed`) just tries again next tic: no
     // reversing, unlike a door or a lift.
     if (res !== 'pastdest') return;
@@ -104,6 +104,7 @@ export class FloorMove extends Thinker {
       this.sector.floorpic = this.texture;
     }
     this.removed = true;
+    startSound(this.world, this.sector.soundorg, 'pstop');
   }
 }
 
