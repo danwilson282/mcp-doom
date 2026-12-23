@@ -3,6 +3,8 @@ import { it_bluecard, pw_strength, wp_shotgun } from '../sim/items';
 import { MF_DROPOFF } from '../sim/mobjFlags';
 import { playerState, PST_DEAD, PST_LIVE, PST_REBORN } from '../sim/player';
 import { damageMobj } from '../sim/interaction';
+import { mobjinfo, mobjType } from '../sim/info';
+import { ONFLOORZ, spawnMobj } from '../sim/spawn';
 import { Game, type LevelSource, TICRATE } from './Game';
 import { DOOR_LINE, doorMap } from '../../../test/helpers/doorMap';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
@@ -467,5 +469,23 @@ describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
     const game = gameOn('E1M8');
     exit(game);
     expect(game.gamestate).toBe('finale');
+  });
+});
+
+describe('Game and the HUD', () => {
+  it('shows a pickup’s message from the tic it happens, for 140 tics, and empties the player’s mailbox', () => {
+    const game = new Game();
+    game.loadLevel(twoRooms());
+    const armour = spawnMobj(game.world!, toFixed(64), toFixed(100), ONFLOORZ, mobjinfo[mobjType('MT_MISC0')]!);
+    const shown: number[] = [];
+    let taken = 0;
+    for (let t = 1; t <= 250; t++) {
+      game.tick({ ...emptyTicCmd(), forwardmove: t < 20 ? 25 : 0 });
+      if (!taken && armour.removed) taken = t;
+      if (game.hud.message === 'Picked up the armor.') shown.push(t);
+    }
+    expect(taken).toBeGreaterThan(0);
+    expect([shown[0], shown.length]).toEqual([taken, 140]);
+    expect(game.player!.message).toBeNull();
   });
 });

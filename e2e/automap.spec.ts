@@ -17,7 +17,7 @@ const hasFreedoom2 = existsSync(FREEDOOM2);
  * window (follow mode), so the view is only fixed while no tics run.
  */
 async function openShell(page: Page, query = ''): Promise<void> {
-  await page.goto(`/?paused=1${query}`);
+  await page.goto(`/?paused=1&hud=0${query}`);
   await page.waitForFunction(() => window.__mcpDoom !== undefined);
   await page.evaluate(() => window.__mcpDoom!.whenReady());
 }

@@ -91,7 +91,7 @@ test.describe('MAP04’s blue door and the blue keycard', () => {
 
   test('refused without the key, open with it: the same frames as core', async ({ page }) => {
     const { shut, open } = simulate();
-    await page.goto('/?paused=1&view=3d&weapon=0&map=MAP04');
+    await page.goto('/?paused=1&hud=0&view=3d&weapon=0&map=MAP04');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard
@@ -102,7 +102,7 @@ test.describe('MAP04’s blue door and the blue keycard', () => {
     await page.evaluate((s) => window.__mcpDoom!.setPlayer(s.x, s.y, s.angle), DOOR);
     await press(page, 'Space');
     await runTics(page, 1);
-    expect(await page.evaluate(() => window.__mcpDoom!.stats()!.message)).toBe('You need a blue key to open this door');
+    expect(await page.evaluate(() => window.__mcpDoom!.message())).toBe('You need a blue key to open this door');
     await expect(page.locator('#tics')).toContainText('message   You need a blue key to open this door');
     await page.evaluate((s) => window.__mcpDoom!.setPlayer(s.x, s.y, s.angle), VIEW);
     expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(shut);

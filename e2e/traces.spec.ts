@@ -64,7 +64,7 @@ test.describe('the trace overlay on MAP01', () => {
   }
 
   async function open(page: Page): Promise<void> {
-    await page.goto('/?paused=1&map=MAP01');
+    await page.goto('/?paused=1&hud=0&map=MAP01');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
   }

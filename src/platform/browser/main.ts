@@ -44,6 +44,7 @@ import {
   traceAhead,
   zoomOutFull,
 } from '../../core/ui/automap';
+import { type Font, loadFont } from '../../core/ui/font';
 import { playerPalette } from '../../core/ui/screenFlash';
 import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
@@ -126,6 +127,21 @@ function setAutomapReveal(on: boolean): void {
 
 // --- The weapon over the 3D view (Lesson 42a): on unless ?weapon=0, which the earlier specs use to compare frames with core's renders of the world alone ---
 const weaponShown = params.get('weapon') !== '0';
+
+// --- The HUD (Lesson 49): the game's messages and the automap's title, in the WAD's font. On unless ?hud=0, for the earlier specs, as ?weapon=0 ---
+const hudShown = params.get('hud') !== '0';
+let font: Font | null = null;
+
+/** Picks up the font if the WAD has one (a PWAD often doesn't); without it, no text is drawn. */
+function loadHudFont(parsed: Wad): string {
+  try {
+    font = loadFont(parsed);
+    return '';
+  } catch (err) {
+    font = null;
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
 
 // --- The 3D view's map-things overlay (Lesson 35a): N shows the counts per skill, K changes skill ---
 let mobjOverlay = params.get('mobjs') === '1';
@@ -241,6 +257,10 @@ function render(): void {
   else if (view === 'colormap' && colormaps) drawColormapGrid(fb, colormaps);
   else if (view === 'colormap') fb.clear(0); // no COLORMAP to show
   else drawTestPattern(fb);
+  // HU_Drawer, over the view.
+  if (hudShown && font && level && game.gamestate === 'level' && (view === '3d' || view === 'automap')) {
+    game.hud.drawer(fb, font, view === 'automap');
+  }
   present();
 }
 
@@ -462,7 +482,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed);
     level = null;
     automap = null;
     mapName = null;
@@ -585,7 +605,7 @@ function draw(ticsRun: number): void {
         ? { health: game.player.health, armor: game.player.armorpoints, items: game.player.itemcount, totalitems: game.world.totalitems }
         : null,
     secrets: game.world && game.player ? { found: game.player.secretcount, total: game.world.totalsecret } : null,
-    kit: game.player,
+    kit: game.player ? { ...game.player, message: game.hud.message } : null,
   });
 }
 
@@ -700,6 +720,7 @@ installDebugHook({
   },
   runTics: (n) => loop.runTics(n),
   player: () => (game.player ? playerState(game.player) : null),
+  message: () => game.hud.message,
   stats: () => (game.player ? playerStats(game.player) : null),
   setPlayer: (x, y, angle) => {
     if (!level || !game.player) return;

@@ -1,0 +1,62 @@
+// The heads-up display: the message line, and the map's title on the
+// automap. Our hu_stuff.c. The chat line of network games isn't built.
+import type { Framebuffer } from '../render/Framebuffer';
+import type { Player } from '../sim/player';
+import { drawText, type Font } from './font';
+
+/** How long a message stays (hu_stuff.h), in tics: 4 seconds. */
+export const HU_MSGTIMEOUT = 4 * 35;
+
+/** The row just below the automap title (`HU_TITLEY` is this less the font's height): the last above the status bar (Lesson 50). */
+const HU_TITLEBOTTOM = 167;
+
+/**
+ * What the automap calls a map: "level 7" for MAP07, "E1M3" for E1M3.
+ *
+ * Vanilla goes on with the map's name ("level 7: …"), from a list in the
+ * program. Those are the names of the commercial game's maps, so they'd be
+ * wrong for any other WAD's, and we leave them off.
+ */
+export function mapTitle(map: string): string {
+  const n = /^MAP(\d\d)$/.exec(map)?.[1];
+  return n ? `level ${Number(n)}` : map;
+}
+
+export class Hud {
+  /** The message on screen, or null. */
+  message: string | null = null;
+  /** Tics it has left (`message_counter`). */
+  private counter = 0;
+  /** The map's title, for the automap (`w_title`). */
+  title = '';
+
+  /** A level starts: no message, and a new title. Our `HU_Start`. */
+  start(map: string): void {
+    this.message = null;
+    this.counter = 0;
+    this.title = mapTitle(map);
+  }
+
+  /**
+   * One tic: counts down the message on screen, then takes a new one from
+   * the player's mailbox, if there is one. A new message replaces the old
+   * at once. Our `HU_Ticker`.
+   *
+   * Not built: turning messages off (`showMessages`, a menu option:
+   * Lesson 51).
+   */
+  ticker(player: Pick<Player, 'message'>): void {
+    if (this.counter && !--this.counter) this.message = null;
+    if (player.message) {
+      this.message = player.message;
+      player.message = null;
+      this.counter = HU_MSGTIMEOUT;
+    }
+  }
+
+  /** Draws the message over the view, and the title if the view is the automap. Our `HU_Drawer`. */
+  drawer(fb: Framebuffer, font: Font, automapactive: boolean): void {
+    if (this.message) drawText(fb, font, 0, 0, this.message);
+    if (automapactive) drawText(fb, font, 0, HU_TITLEBOTTOM - font.height, this.title);
+  }
+}

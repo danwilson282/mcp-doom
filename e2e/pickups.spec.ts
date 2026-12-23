@@ -25,7 +25,7 @@ test.describe('picking up MAP01’s armour bonuses', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   test('walking into two at once: both counted, the overlay updated, the screen flashed gold', async ({ page }) => {
-    await page.goto('/?paused=1&view=3d&weapon=0');
+    await page.goto('/?paused=1&hud=0&view=3d&weapon=0');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

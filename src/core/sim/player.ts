@@ -145,7 +145,7 @@ export interface Player {
   /**
    * The last thing the game had to say to this player ("You need a blue key
    * to open this door"), or null. Set by the sim; the HUD shows and clears
-   * it (Lesson 49).
+   * it (`Hud#ticker`), in the same tic.
    */
   message: string | null;
   /**

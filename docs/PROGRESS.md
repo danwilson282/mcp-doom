@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 49
+**Current lesson:** 50
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -76,7 +76,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 48a | Level flow | done | lesson/48a-level-flow | 2026-12-23 | skipped |
 | 48b | Skill levels | done | lesson/48b-skill-levels | 2026-12-23 | skipped |
 | 48c | Boss deaths | done | lesson/48c-boss-deaths | 2026-12-23 | skipped |
-| 49 | Fonts & HUD messages | todo | | | |
+| 49 | Fonts & HUD messages | done | lesson/49-fonts-hud-messages | 2026-12-23 | skipped |
 | 50 | The status bar | todo | | | |
 | 51 | The menu system | todo | | | |
 | 52 | Screen melt, intermission & finale | todo | | | |
@@ -229,3 +229,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 48b: quiz skipped; take it later with `/quiz 48b`.
 - 2026-12-23 · Lesson 48c: boss deaths. `sim/bosses.ts`: `BOSS_DEATHS` (a table by map name and monster), `A_BossDeath`, `A_KeenDie`; `MobjWorld` gains `textureheight` and `exit`. The only action stubs left are the MAP30 brain's (no lesson yet). Freedoom's MAP07 has no sector 667; its Keens are on MAP11 and MAP27. Phase 11 is finished.
 - 2026-12-23 · Lesson 48c: quiz skipped; take it later with `/quiz 48c`.
+- 2026-12-23 · Lesson 49: the font and the HUD's messages. `ui/font.ts` (`loadFont`, `textWidth`, `drawText`), `ui/hud.ts` (`Hud`: `start`, `ticker`, `drawer`; `mapTitle`), `Game#hud`, `PICKUP_MESSAGES` in `interaction.ts`. The HUD empties `player.message` every tic, so read `game.hud.message` (hook: `message()`). Map titles leave out the map's name: the original's belong to the commercial maps. `?hud=0` turns the text off; the older specs that compare frames with core's view alone use it.
+- 2026-12-23 · Lesson 49: quiz skipped; take it later with `/quiz 49`.

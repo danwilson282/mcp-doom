@@ -7,6 +7,7 @@ import { finishLevel, type Player, playerThink, PST_LIVE, PST_REBORN } from '../
 import { type LevelExit, newWorld, spawnMapThings, type World } from '../sim/spawn';
 import type { PicAnimation } from '../sim/specials/animations';
 import { spawnSpecials, updateSpecials } from '../sim/specials/specials';
+import { Hud } from '../ui/hud';
 import { endsEpisode, mapNumber, nextMap } from './mapOrder';
 import { type Skill, sk_medium } from './skill';
 import { BT_ATTACK, BT_USE, emptyTicCmd, type TicCmd } from './ticcmd';
@@ -83,6 +84,8 @@ export class Game {
   world: World | null = null;
   /** Player 1, spawned when a level loads (its body is `player.mo`, in the world's thinker list). */
   player: Player | null = null;
+  /** The message line and the automap's title. The game runs its clock; the platform draws it (`Hud#drawer`). */
+  readonly hud = new Hud();
   /** Tics run in this level (`leveltime`, kept by the world): restarts at 0 for each level. */
   get leveltime(): number {
     return this.world?.leveltime ?? 0;
@@ -138,6 +141,7 @@ export class Game {
     this.worldIsDone = false;
     this.problem = null;
     this.level = level;
+    this.hud.start(level.name);
     this.player = null; // nothing of the last level survives a failed spawn
     this.world = newWorld(level, this.skill, this.rng);
     this.world.gamemap = mapNumber(level.name);
@@ -224,7 +228,8 @@ export class Game {
    * - in a level, `P_Ticker`: hand the player its cmd and let it think
    *   (turn, thrust, eyes, use), then run the thinker list, where every mobj
    *   moves, the player's body in its turn among them; then the level-wide
-   *   specials: animated pictures, scrolling walls, buttons;
+   *   specials: animated pictures, scrolling walls, buttons; then the HUD
+   *   (`HU_Ticker`), so a message shows from the tic it's sent;
    * - in the intermission, wait for a press;
    * - in the finale, nothing yet (Lesson 52).
    */
@@ -244,6 +249,7 @@ export class Game {
         this.world.thinkers.run(); // P_RunThinkers
         updateSpecials(this.world, this.pics); // P_UpdateSpecials
         this.world.leveltime++; // P_Ticker, after the thinkers
+        this.hud.ticker(this.player); // HU_Ticker
       } else if (this.gamestate === 'intermission') this.intermissionTicker(this.player, this.cmd);
     }
     this.gametic++;
