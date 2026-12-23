@@ -2,8 +2,8 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 58
-**Status:** not started
+**Current lesson:** none: the curriculum is complete. Next is the MCP phase (see the end of CURRICULUM)
+**Status:** complete
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
 
@@ -91,7 +91,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 56a | FM synthesis with GENMIDI *(stretch)* | done | lesson/56a-fm-synthesis | 2026-12-23 | skipped |
 | 56b | The OPL2 sound chip *(stretch)* | done | lesson/56b-the-sound-chip | 2026-12-23 | skipped |
 | 57 | Demo playback: the determinism test | done | lesson/57-demo-playback | 2026-12-23 | skipped |
-| 58 | Headless runner: hand-off to the MCP phase | todo | | | |
+| 58 | Headless runner: hand-off to the MCP phase | done | lesson/58-headless-runner | 2026-12-23 | skipped |
 
 ## Quiz log
 
@@ -270,3 +270,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 56b: quiz skipped; take it later with `/quiz 56b`.
 - 2026-12-23 · Lesson 57: all three single-player demos in the Freedoom WADs play to the end with no desync found; each stops just after its player dies. The other five are co-op recordings, which we don't play, so the title skips them. New command: `npm run demo-trace`.
 - 2026-12-23 · Lesson 57: quiz skipped; take it later with `/quiz 57`.
+- 2026-12-23 · Lesson 58: `createSession` in `src/platform/node/Session.ts` is what the MCP server will wrap. A snapshot is the inputs so far (plain JSON), restored by replaying. Open question for the MCP phase: `things` lists monsters too dark to see on screen.
+- 2026-12-23 · Lesson 58: quiz skipped; take it later with `/quiz 58`.

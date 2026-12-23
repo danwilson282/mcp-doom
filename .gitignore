@@ -38,6 +38,9 @@ playwright-report/
 playwright/.cache/
 .playwright-mcp/
 
+# Pictures from tools/headless-demo.ts
+/headless/
+
 # WAD files (user-supplied game data — never commit)
 wads/*
 !wads/README.md
