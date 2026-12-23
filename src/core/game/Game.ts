@@ -1,6 +1,7 @@
 // The game: owns time (gametic), the level, the player and the world of
 // thinkers, and which level comes next. Our g_game.c. Platforms call `tick` once per tic; they decide
 // when a tic is due, the game never asks the clock.
+import { levelMusic } from '../audio/music';
 import { type SoundEvent, startSound } from '../audio/sounds';
 import type { Level } from '../map/Level';
 import { Random } from '../math/random';
@@ -45,6 +46,12 @@ export interface LevelSource {
   readonly textureheight?: World['textureheight'];
 }
 
+/** A song the game wants playing: its lump, and whether it starts again at the end. */
+export interface GameMusic {
+  readonly lump: string;
+  readonly looping: boolean;
+}
+
 export class Game {
   /** Tics run since the game started: the sim's only clock (`gametic`). */
   gametic = 0;
@@ -79,6 +86,12 @@ export class Game {
    * game with no speakers ignores them.
    */
   readonly sounds: SoundEvent[] = [];
+  /**
+   * The song that should be playing, or null for none (`mus_playing`). A
+   * different object means start again; the same one, carry on. The platform
+   * plays it, and like the sounds, nothing in the game depends on it.
+   */
+  music: GameMusic | null = null;
   /** The menu's sounds: keys come between tics, so these wait for the next. */
   private readonly waiting = { sounds: [] as SoundEvent[] };
   /** What the game is showing: a level, the wait between two, the end, or the title. */
@@ -182,7 +195,19 @@ export class Game {
     this.gamestate = 'demoscreen';
     this.newGame = null; // gameaction = ga_nothing
     this.worldIsDone = false;
-    this.title.start(this.episodes().length === 0);
+    const mapxx = this.episodes().length === 0;
+    this.title.start(mapxx);
+    this.changeMusic(mapxx ? 'D_DM2TTL' : 'D_INTRO', false);
+  }
+
+  /**
+   * Asks for another song. Asking for the one that's on does nothing, so it
+   * carries on: dying and starting the level again doesn't restart its
+   * music. Our `S_ChangeMusic` (s_sound.c), and `S_StartMusic`, which plays
+   * a song once.
+   */
+  private changeMusic(lump: string | null, looping = true): void {
+    if (lump !== (this.music?.lump ?? null)) this.music = lump === null ? null : { lump, looping };
   }
 
   /** Turns the messages off or back on, with a message that shows either way. The game half of `M_ChangeMessages` (m_menu.c). */
@@ -265,6 +290,7 @@ export class Game {
     this.problem = null;
     this.level = level;
     this.hud.start(level.name);
+    this.changeMusic(levelMusic(level.name)); // S_Start
     this.player = null; // nothing of the last level survives a failed spawn
     this.world = newWorld(level, this.skill, this.rng);
     this.world.sounds = this.sounds;
@@ -323,6 +349,7 @@ export class Game {
     // Not vanilla, which quits with an error: after the last map a WAD has, the title.
     this.next = next && maps.includes(next) ? next : null;
     this.gamestate = 'intermission';
+    this.changeMusic(map.startsWith('MAP') ? 'D_DM2INT' : 'D_INTER'); // WI_Ticker's first tic
     this.intermission.start({
       last: map,
       next: this.next,
@@ -370,13 +397,17 @@ export class Game {
   private startFinale(story: Story): void {
     this.gamestate = 'finale';
     this.finale.start(story);
+    this.changeMusic(this.map?.startsWith('MAP') ? 'D_READ_M' : 'D_VICTOR');
   }
 
   /** One tic of the finale. */
   private finaleTicker({ buttons }: TicCmd): void {
     const event = this.finale.ticker(buttons !== 0);
     if (event === 'done') this.worldIsDone = true;
-    if (event === 'picture') this.wipegamestate = null; // "force a wipe"
+    if (event === 'picture') {
+      this.wipegamestate = null; // "force a wipe"
+      if (this.map?.startsWith('E3')) this.changeMusic('D_BUNNY', false);
+    }
   }
 
   /** One tic of a level that isn't paused. Our `P_Ticker` (p_tick.c). */

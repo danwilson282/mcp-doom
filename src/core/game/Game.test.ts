@@ -818,3 +818,67 @@ describe('Game: the sounds', () => {
     expect(heard(BT_ATTACK)).toEqual(['barexp']);
   });
 });
+
+describe('Game: the music (S_ChangeMusic)', () => {
+  const use: TicCmd = { ...emptyTicCmd(), buttons: BT_USE };
+  function gameWith(maps: string[]): Game {
+    const game = new Game();
+    game.levels = { maps, load: (map) => loadLevel(Wad.fromBuffer(buildWad(mapLumps(map, TWO_ROOM_MAP))), map) };
+    return game;
+  }
+  /** Ends the level and runs the tic that acts on it. */
+  function finish(game: Game): void {
+    game.world!.exit = 'normal';
+    game.tick(emptyTicCmd());
+  }
+  /** Presses use, on and off, until the game shows something else. */
+  function pressOn(game: Game): void {
+    const { gamestate } = game;
+    for (let i = 0; i < 500 && game.gamestate === gamestate; i++) game.tick(i % 2 ? use : emptyTicCmd());
+  }
+
+  it('none to start with; the title’s plays once, and depends on the kind of WAD', () => {
+    const [mapxx, exmy] = [gameWith(['MAP01']), gameWith(['E1M1'])];
+    expect(mapxx.music).toBeNull();
+    mapxx.startTitle();
+    exmy.startTitle();
+    expect([mapxx.music, exmy.music]).toEqual([{ lump: 'D_DM2TTL', looping: false }, { lump: 'D_INTRO', looping: false }]);
+  });
+
+  it('MAPxx: the level’s, the intermission’s, the story’s, then the next level’s, over and over', () => {
+    const game = gameWith(['MAP06', 'MAP07']);
+    game.initNew(sk_medium, 'MAP06');
+    const heard = [game.music];
+    finish(game);
+    heard.push(game.music);
+    pressOn(game);
+    heard.push(game.music);
+    for (let i = 0; i < 60; i++) game.tick(emptyTicCmd());
+    pressOn(game);
+    heard.push(game.music);
+    expect(heard).toEqual(['D_THE_DA', 'D_DM2INT', 'D_READ_M', 'D_SHAWN'].map((lump) => ({ lump, looping: true })));
+  });
+
+  it('ExMy has its own for the intermission and the end; episode 3’s picture changes it once more', () => {
+    const [one, three] = [gameWith(['E1M1', 'E1M2']), gameWith(['E3M8'])];
+    one.initNew(sk_medium, 'E1M1');
+    finish(one);
+    expect(one.music).toEqual({ lump: 'D_INTER', looping: true });
+    three.initNew(sk_medium, 'E3M8');
+    finish(three);
+    expect(three.music).toEqual({ lump: 'D_VICTOR', looping: true });
+    for (let i = 0; i < 5000 && three.finale.stage === 'text'; i++) three.tick(emptyTicCmd());
+    expect(three.music).toEqual({ lump: 'D_BUNNY', looping: false });
+  });
+
+  it('a song that’s already on carries on: dying doesn’t start it again', () => {
+    const game = gameWith(['MAP01']);
+    game.initNew(sk_medium, 'MAP01');
+    const { music } = game;
+    expect(music?.lump).toBe('D_RUNNIN');
+    game.player!.playerstate = PST_REBORN;
+    game.tick(emptyTicCmd());
+    expect(game.leveltime).toBe(1);
+    expect(game.music).toBe(music); // the very same object: that's how a player can tell
+  });
+});
