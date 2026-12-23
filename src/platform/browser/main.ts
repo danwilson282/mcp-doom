@@ -1,6 +1,6 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
-import { loadSound, SoundChannels, type SfxName } from '../../core/audio';
+import { loadSong, loadSound, SoundChannels, type SfxName } from '../../core/audio';
 import { Game, scaleMouse, type Skill, SKILLS, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
@@ -61,7 +61,10 @@ import { blit, buildPaletteLut, palette332 } from './blit';
 import { installDebugHook, type View, VIEWS, type WadSummary } from './debugHook';
 import { KeyboardInput, MouseInput, toKeyEvent } from './input';
 import { MainLoop } from './loop';
+import { MusicPlayer } from './music';
 import { fitCanvas } from './scale';
+import { Sequencer } from './sequencer';
+import { SimpleSynth } from './simpleSynth';
 import { overlayText, RateMeter } from './ticOverlay';
 
 const DEFAULT_WAD = 'freedoom2.wad';
@@ -102,11 +105,19 @@ const game = new Game();
 game.skill = SKILLS[Number(params.get('skill')) - 1] ?? game.skill;
 // ?nomonsters=1: vanilla's -nomonsters, a level with no monsters in it.
 game.nomonsters = params.get('nomonsters') === '1';
+/** The browser's audio, once the page may use it. */
+let audioContext: AudioContext | null = null;
 /** The speakers. `?sound=0` never turns them on. */
-const speakers = new SoundPlayer(() => new AudioContext());
+const speakers = new SoundPlayer(() => (audioContext = new AudioContext()));
 /** What's playing on them, and how loud. */
 const channels = new SoundChannels(speakers);
 const soundOn = params.get('sound') !== '0';
+/** The music, on the same speakers. `?music=0` leaves it out. */
+const musicPlayer = new MusicPlayer(() => {
+  const ctx = audioContext;
+  if (!ctx || speakers.state === 'locked') return null;
+  return new Sequencer(new SimpleSynth(ctx, ctx.destination), () => ctx.currentTime);
+});
 /** The last sounds asked for and played, for the debug hook. */
 const asked: SfxName[] = [];
 const played: SfxName[] = [];
@@ -629,6 +640,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     setLevelSource(parsed);
     channels.stopAll();
     speakers.load((sfx) => loadSound(parsed, sfx));
+    musicPlayer.load((lump) => loadSong(parsed, lump));
     level = null;
     automap = null;
     mapName = null;
@@ -778,6 +790,13 @@ const loop = new MainLoop({
   draw,
   paused: params.has('paused'),
 });
+
+// The music has a timer of its own, since it carries on through a melt or a
+// slow frame. A hidden tab gets no frames, so the game stands still, and the
+// music waits with it.
+if (params.get('music') !== '0') {
+  setInterval(() => musicPlayer.follow(game.music, loop.isPaused() || document.hidden), 100);
+}
 
 function togglePause(): void {
   if (loop.isPaused()) {
@@ -955,6 +974,7 @@ installDebugHook({
     played: [...played],
     channels: channels.playing.map((c) => c && { sfx: c.sfx, volume: c.volume, sep: c.sep }),
   }),
+  music: () => ({ wanted: game.music?.lump ?? null, playing: musicPlayer.song }),
   melting: () => wipe !== null,
   loadMap,
   gametic: () => game.gametic,

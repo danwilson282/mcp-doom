@@ -11,7 +11,7 @@
  * Built in: Lessons 14, 35a (skill levels), 47, 48a, 51a, 52b, 52c and 57.
  */
 
-export { Game, type GameState, type LevelSource, TICRATE } from './Game';
+export { Game, type GameMusic, type GameState, type LevelSource, TICRATE } from './Game';
 export { mapNumber, nextMap } from './mapOrder';
 export { parTime } from './parTimes';
 export { sk_baby, sk_easy, sk_hard, sk_medium, sk_nightmare, type Skill, SKILLS } from './skill';

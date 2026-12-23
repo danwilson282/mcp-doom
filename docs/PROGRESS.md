@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 55b
+**Current lesson:** 56
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -87,7 +87,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 53b | Giving everything a voice | done | lesson/53b-giving-everything-a-voice | 2026-12-23 | skipped |
 | 54 | Positional sound & channels | done | lesson/54-positional-sound | 2026-12-23 | skipped |
 | 55a | Reading the music: MUS & MIDI | done | lesson/55a-mus-and-midi | 2026-12-23 | skipped |
-| 55b | Playing the music | todo | | | |
+| 55b | Playing the music | done | lesson/55b-playing-the-music | 2026-12-23 | skipped |
 | 56 | OPL2 FM synthesis with GENMIDI *(stretch)* | todo | | | |
 | 57 | Demo playback: the determinism test | todo | | | |
 | 58 | Headless runner: hand-off to the MCP phase | todo | | | |
@@ -260,3 +260,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 55 split in two: 55a reads the music, 55b plays it. Freedoom's music lumps are all MIDI files, not MUS, so 55a reads both.
 - 2026-12-23 · Lesson 55a: MUS and MIDI lumps both become one list of events timed in seconds (`loadSong`); `levelMusic` says which lump a level plays. Nothing is heard yet.
 - 2026-12-23 · Lesson 55a: quiz skipped; take it later with `/quiz 55a`.
+- 2026-12-23 · Lesson 55b: `Game#music` names the song, a look-ahead sequencer schedules it on the audio clock, and a simple synth plays it. `?music=0` turns it off.
+- 2026-12-23 · Lesson 55b: quiz skipped; take it later with `/quiz 55b`.
