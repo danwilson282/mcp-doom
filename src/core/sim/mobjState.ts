@@ -45,8 +45,10 @@ export function setMobjState(mo: Mobj, statenum: number): boolean {
  * (p_mobj.c). Marking is all `P_RemoveThinker` does, so the mobj's own
  * flag is set directly.
  *
- * Not built: the item respawn queue for deathmatch and
- * stopping the thing's sounds (Lesson 54).
+ * Vanilla stops the thing's sound here too. Ours falls silent when the
+ * platform next looks and finds it `removed` (`SoundChannels#update`).
+ *
+ * Not built: the item respawn queue for deathmatch.
  */
 export function removeMobj(mo: Mobj): void {
   unsetThingPosition(mo.level, mo);

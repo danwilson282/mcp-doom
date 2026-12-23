@@ -1,6 +1,6 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
-import { loadSound, type SfxName, type SoundEvent } from '../../core/audio';
+import { loadSound, SoundChannels, type SfxName } from '../../core/audio';
 import { Game, scaleMouse, type Skill, SKILLS, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
@@ -104,14 +104,18 @@ game.skill = SKILLS[Number(params.get('skill')) - 1] ?? game.skill;
 game.nomonsters = params.get('nomonsters') === '1';
 /** The speakers. `?sound=0` never turns them on. */
 const speakers = new SoundPlayer(() => new AudioContext());
+/** What's playing on them, and how loud. */
+const channels = new SoundChannels(speakers);
 const soundOn = params.get('sound') !== '0';
-/** The last sounds played, for the debug hook. */
+/** The last sounds asked for and played, for the debug hook. */
+const asked: SfxName[] = [];
 const played: SfxName[] = [];
 
-/** Plays what the last tic asked for. Where each came from makes no difference until Lesson 54. */
-function playSounds(events: readonly SoundEvent[]): void {
-  for (const { sfx } of events) if (speakers.play(sfx)) played.push(sfx);
-  if (played.length > 100) played.splice(0, played.length - 100);
+/** Plays what the last tic asked for, and moves what's playing. */
+function playSounds(): void {
+  asked.push(...game.sounds.map(({ sfx }) => sfx));
+  played.push(...channels.hear(game));
+  for (const list of [asked, played]) if (list.length > 100) list.splice(0, list.length - 100);
 }
 
 let view: View = VIEWS.find((v) => v === params.get('view')) ?? 'automap';
@@ -623,6 +627,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
     const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed) + loadBorder(parsed) + loadEndScreens(parsed);
     setLevelSource(parsed);
+    channels.stopAll();
     speakers.load((sfx) => loadSound(parsed, sfx));
     level = null;
     automap = null;
@@ -713,7 +718,7 @@ function runTic(): void {
   const { gamestate, starting } = game;
   const move = scaleMouse(mouse.take(), game.options.mouseSensitivity);
   game.tick(cmdBuilder.build(mouse.addTo(input.keys()), move));
-  playSounds(game.sounds);
+  playSounds();
   if (game.level !== level) followLevel();
   else if (game.gamestate !== gamestate) showStatus();
   if (starting) setView('3d'); // G_InitNew: automapactive = false
@@ -944,7 +949,12 @@ installDebugHook({
   menu: () => (game.menu.active ? { menu: game.menu.current, item: game.menu.itemOn, message: game.menu.message } : null),
   options: () => ({ ...game.options }),
   mouseLocked,
-  audio: () => ({ state: speakers.state, played: [...played] }),
+  audio: () => ({
+    state: speakers.state,
+    asked: [...asked],
+    played: [...played],
+    channels: channels.playing.map((c) => c && { sfx: c.sfx, volume: c.volume, sep: c.sep }),
+  }),
   melting: () => wipe !== null,
   loadMap,
   gametic: () => game.gametic,

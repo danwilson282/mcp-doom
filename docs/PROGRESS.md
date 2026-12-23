@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 54
+**Current lesson:** 55
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -85,7 +85,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 52c | The finale | done | lesson/52c-finale | 2026-12-23 | skipped |
 | 53a | Sound effects | done | lesson/53a-sound-effects | 2026-12-23 | skipped |
 | 53b | Giving everything a voice | done | lesson/53b-giving-everything-a-voice | 2026-12-23 | skipped |
-| 54 | Positional sound & channels | todo | | | |
+| 54 | Positional sound & channels | done | lesson/54-positional-sound | 2026-12-23 | skipped |
 | 55 | MUS music: parsing & sequencing | todo | | | |
 | 56 | OPL2 FM synthesis with GENMIDI *(stretch)* | todo | | | |
 | 57 | Demo playback: the determinism test | todo | | | |
@@ -254,3 +254,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 53a: quiz skipped; take it later with `/quiz 53a`.
 - 2026-12-23 · Lesson 53b: monsters, the player, lifts, floors, ceilings, switches, teleports, the menu and the intermission make their sounds. The random picks use rolls the sim already made, so no game plays out differently.
 - 2026-12-23 · Lesson 53b: quiz skipped; take it later with `/quiz 53b`.
+- 2026-12-23 · Lesson 54: sounds have a volume and a side, worked out again every tic, on 8 channels with vanilla's priorities (`SoundChannels`). It all stays out of the sim.
+- 2026-12-23 · Lesson 54: quiz skipped; take it later with `/quiz 54`.

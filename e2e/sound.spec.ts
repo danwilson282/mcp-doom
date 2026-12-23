@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Game, noKeys, TicCmdBuilder } from '../src/core/game';
 import { loadLevel } from '../src/core/map/Level';
-import { ANG180, ANG90 } from '../src/core/math/angle';
+import { ANG180, ANG270, ANG90 } from '../src/core/math/angle';
 import { FRACUNIT } from '../src/core/math/fixed';
 import { placePlayer } from '../src/core/sim';
 import { Wad } from '../src/core/wad/Wad';
@@ -53,7 +53,7 @@ test.describe('sound effects', () => {
     await page.goto('/?paused=1&map=MAP01&view=3d&nomonsters=1'); // or the shot would wake one
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
-    expect(await audio()).toEqual({ state: 'locked', played: [] });
+    expect(await audio()).toMatchObject({ state: 'locked', played: [], channels: Array(8).fill(null) });
     await page.keyboard.press('Shift');
     await expect.poll(async () => (await audio()).state).toBe('running');
     expect(await loudest()).toBe(0);
@@ -73,7 +73,7 @@ test.describe('sound effects', () => {
     // A shot on tic 20 wakes some zombies, and one comes round the corner and shoots.
     { name: 'monsters', spot: [1680, -80, 0], wait: 20, press: 'fire', hold: 1, tics: 420, expected: ['posit3', 'posact', 'plpain'] },
   ] as const) {
-    test(`${name}: the browser plays what the same game in Node asks for`, async ({ page }) => {
+    test(`${name}: the browser asks for the same sounds as the same game in Node`, async ({ page }) => {
       const level = loadLevel(Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer), 'MAP01');
       const game = new Game();
       game.loadLevel(level);
@@ -101,9 +101,78 @@ test.describe('sound effects', () => {
       await run(hold);
       await page.keyboard.up(key);
       await run(tics - wait - hold);
-      expect(await page.evaluate(() => window.__mcpDoom!.audio().played)).toEqual(asked);
+      expect(await page.evaluate(() => window.__mcpDoom!.audio().asked)).toEqual(asked);
     });
   }
+
+  test('a door on your left is heard on the left, and on the right once you turn round; quieter far away', async ({ page }) => {
+    // Listen to each side of what's connected to the speakers.
+    await page.addInitScript(() => {
+      const connect = Reflect.get(AudioNode.prototype, 'connect') as (this: AudioNode, to: AudioNode, output?: number) => AudioNode;
+      Object.defineProperty(AudioNode.prototype, 'connect', {
+        value(this: AudioNode, to: AudioNode) {
+          if (to instanceof AudioDestinationNode) {
+            const splitter = to.context.createChannelSplitter(2);
+            connect.call(this, splitter);
+            const sides = [0, 1].map((side) => {
+              const analyser = to.context.createAnalyser();
+              analyser.fftSize = 4096; // about a tenth of a second
+              connect.call(splitter, analyser, side);
+              return analyser;
+            });
+            Object.assign(globalThis, {
+              sides: () =>
+                sides.map((analyser) => {
+                  const data = new Float32Array(analyser.fftSize);
+                  analyser.getFloatTimeDomainData(data);
+                  return data.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+                }),
+            });
+          }
+          return connect.call(this, to);
+        },
+      });
+    });
+    await page.goto('/?paused=1&map=MAP01&view=3d&nomonsters=1');
+    await page.waitForFunction(() => window.__mcpDoom !== undefined);
+    await page.evaluate(() => window.__mcpDoom!.whenReady());
+    await page.keyboard.press('Shift');
+    await expect.poll(() => page.evaluate(() => window.__mcpDoom!.audio().state)).toBe('running');
+
+    /** Opens the blazing door to the west, then stands at `x` facing `angle`: how it sounds, and how loud each side is. */
+    const listen = async (x: number, angle: number) => {
+      await page.evaluate(() => {
+        window.__mcpDoom!.loadMap('MAP01');
+        window.__mcpDoom!.runTics(1); // a new player's use counts as already held
+        window.__mcpDoom!.setPlayer(760, -160, 0x80000000);
+      });
+      await page.keyboard.down('Space');
+      const heard = await page.evaluate(
+        async ([at, facing]) => {
+          window.__mcpDoom!.runTics(1);
+          window.__mcpDoom!.setPlayer(at, -160, facing);
+          window.__mcpDoom!.runTics(1);
+          await new Promise((resolve) => setTimeout(resolve, 150)); // so all it hears is from there
+          const [left, right] = (Reflect.get(globalThis, 'sides') as () => [number, number])();
+          return { left, right, channel: window.__mcpDoom!.audio().channels.find((c) => c?.sfx === 'bdopn') };
+        },
+        [x, angle] as const,
+      );
+      await page.keyboard.up('Space');
+      return heard;
+    };
+
+    const onLeft = await listen(760, ANG90); // facing north
+    expect(onLeft.channel).toMatchObject({ volume: 127, sep: 33 });
+    expect(onLeft.left).toBeGreaterThan(onLeft.right * 2);
+    const onRight = await listen(760, ANG270);
+    expect(onRight.channel).toMatchObject({ volume: 127, sep: 224 });
+    expect(onRight.right).toBeGreaterThan(onRight.left * 2);
+    const far = await listen(1200, ANG90);
+    console.log(JSON.stringify({ onLeft, onRight, far }));
+    expect(far.channel!.volume).toBeLessThan(100);
+    expect(far.left).toBeLessThan(onLeft.left);
+  });
 
   test('the menu blips', async ({ page }) => {
     await page.goto('/?paused=1&map=MAP01&view=3d');
@@ -124,6 +193,6 @@ test.describe('sound effects', () => {
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.keyboard.press('Shift');
     await page.evaluate(() => window.__mcpDoom!.runTics(20));
-    expect(await page.evaluate(() => window.__mcpDoom!.audio())).toEqual({ state: 'locked', played: [] });
+    expect(await page.evaluate(() => window.__mcpDoom!.audio())).toMatchObject({ state: 'locked', played: [] });
   });
 });
