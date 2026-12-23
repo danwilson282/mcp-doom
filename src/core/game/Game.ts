@@ -1,6 +1,7 @@
 // The game: owns time (gametic), the level, the player and the world of
 // thinkers, and which level comes next. Our g_game.c. Platforms call `tick` once per tic; they decide
 // when a tic is due, the game never asks the clock.
+import type { SoundEvent } from '../audio/sounds';
 import type { Level } from '../map/Level';
 import { Random } from '../math/random';
 import { finishLevel, type Player, playerThink, PST_LIVE, PST_REBORN } from '../sim/player';
@@ -72,6 +73,12 @@ export class Game {
   pics: PicAnimation | null = null;
   /** Where levels come from, set by the platform. Needed to change level or restart one; without it, that's an error. */
   levels: LevelSource | null = null;
+  /**
+   * The sounds the last tic asked for, in order. The platform plays them
+   * after each `tick`; the next one starts the list again. Nobody has to: a
+   * game with no speakers ignores them.
+   */
+  readonly sounds: SoundEvent[] = [];
   /** What the game is showing: a level, the wait between two, the end, or the title. */
   gamestate: GameState = 'level';
   /**
@@ -257,6 +264,7 @@ export class Game {
     this.hud.start(level.name);
     this.player = null; // nothing of the last level survives a failed spawn
     this.world = newWorld(level, this.skill, this.rng);
+    this.world.sounds = this.sounds;
     this.world.gamemap = mapNumber(level.name);
     this.world.players[0] = carried; // spawnPlayer gives them a new body
     this.world.nomonsters = this.nomonsters;
@@ -395,6 +403,7 @@ export class Game {
    * An open menu holds the level still, but not its face or messages.
    */
   tick(cmd: TicCmd): void {
+    this.sounds.length = 0;
     this.menu.ticker(); // M_Ticker
     if (this.newGame) this.initNew(this.newGame.skill, this.newGame.map); // G_DoNewGame
     // Do player reborns if needed. (Before an exit used in the same tic:

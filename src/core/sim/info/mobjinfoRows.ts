@@ -6,7 +6,7 @@
 // One entry per `mobjinfo_t`, in `mobjtype_t` order (info.h): a type's
 // number is its index. States are by name and `mobjinfo.ts` turns them into
 // numbers. Sounds are by name without vanilla's `sfx_` (the lump is
-// DS<name>), null for `sfx_None`; Lesson 53 plays them.
+// DS<name>), null for `sfx_None`; played since Lesson 53a.
 // VANILLA: 14 fields are written 0 in info.c rather than S_NULL (the same
 // number); they are S_NULL here:
 //   MT_POSSESSED.meleestate, MT_SHOTGUY.meleestate, MT_VILE.meleestate
@@ -14,6 +14,7 @@
 //   MT_SHADOWS.missilestate, MT_HEAD.meleestate, MT_SKULL.meleestate
 //   MT_SPIDER.meleestate, MT_BABY.meleestate, MT_CYBORG.meleestate
 //   MT_PAIN.meleestate, MT_WOLFSS.meleestate.
+import type { SfxName } from '../../audio/sounds';
 import { FRACUNIT } from '../../math/fixed';
 import { MF_COUNTITEM, MF_COUNTKILL, MF_DROPOFF, MF_FLOAT, MF_MISSILE, MF_NOBLOCKMAP, MF_NOBLOOD, MF_NOCLIP, MF_NOGRAVITY, MF_NOSECTOR, MF_NOTDMATCH, MF_PICKUP, MF_SHADOW, MF_SHOOTABLE, MF_SOLID, MF_SPAWNCEILING, MF_SPECIAL } from '../mobjFlags';
 
@@ -25,23 +26,23 @@ export interface MobjInfoRow {
   readonly spawnstate: string;
   readonly spawnhealth: number;
   readonly seestate: string;
-  readonly seesound: string | null;
+  readonly seesound: SfxName | null;
   readonly reactiontime: number;
-  readonly attacksound: string | null;
+  readonly attacksound: SfxName | null;
   readonly painstate: string;
   readonly painchance: number;
-  readonly painsound: string | null;
+  readonly painsound: SfxName | null;
   readonly meleestate: string;
   readonly missilestate: string;
   readonly deathstate: string;
   readonly xdeathstate: string;
-  readonly deathsound: string | null;
+  readonly deathsound: SfxName | null;
   readonly speed: number;
   readonly radius: number;
   readonly height: number;
   readonly mass: number;
   readonly damage: number;
-  readonly activesound: string | null;
+  readonly activesound: SfxName | null;
   readonly flags: number;
   readonly raisestate: string;
 }
@@ -107,7 +108,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_SPOS_RUN1',
     seesound: 'posit2',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_SPOS_PAIN',
     painchance: 170,
     painsound: 'popain',
@@ -133,7 +134,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_VILE_RUN1',
     seesound: 'vilsit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_VILE_PAIN',
     painchance: 10,
     painsound: 'vipain',
@@ -185,7 +186,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_SKEL_RUN1',
     seesound: 'skesit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_SKEL_PAIN',
     painchance: 100,
     painsound: 'popain',
@@ -263,7 +264,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_FATT_RUN1',
     seesound: 'mansit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_FATT_PAIN',
     painchance: 80,
     painsound: 'mnpain',
@@ -315,7 +316,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_CPOS_RUN1',
     seesound: 'posit2',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_CPOS_PAIN',
     painchance: 170,
     painsound: 'popain',
@@ -341,7 +342,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_TROO_RUN1',
     seesound: 'bgsit1',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_TROO_PAIN',
     painchance: 200,
     painsound: 'popain',
@@ -419,7 +420,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_HEAD_RUN1',
     seesound: 'cacsit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_HEAD_PAIN',
     painchance: 128,
     painsound: 'dmpain',
@@ -445,7 +446,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_BOSS_RUN1',
     seesound: 'brssit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_BOSS_PAIN',
     painchance: 50,
     painsound: 'dmpain',
@@ -497,7 +498,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_BOS2_RUN1',
     seesound: 'kntsit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_BOS2_PAIN',
     painchance: 50,
     painsound: 'dmpain',
@@ -521,7 +522,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     spawnstate: 'S_SKULL_STND',
     spawnhealth: 100,
     seestate: 'S_SKULL_RUN1',
-    seesound: '0',
+    seesound: null,
     reactiontime: 8,
     attacksound: 'sklatk',
     painstate: 'S_SKULL_PAIN',
@@ -575,7 +576,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_BSPI_SIGHT',
     seesound: 'bspsit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_BSPI_PAIN',
     painchance: 128,
     painsound: 'dmpain',
@@ -601,7 +602,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_CYBER_RUN1',
     seesound: 'cybsit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_CYBER_PAIN',
     painchance: 20,
     painsound: 'dmpain',
@@ -627,7 +628,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_PAIN_RUN1',
     seesound: 'pesit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_PAIN_PAIN',
     painchance: 128,
     painsound: 'pepain',
@@ -653,7 +654,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     seestate: 'S_SSWV_RUN1',
     seesound: 'sssit',
     reactiontime: 8,
-    attacksound: '0',
+    attacksound: null,
     painstate: 'S_SSWV_PAIN',
     painchance: 170,
     painsound: 'popain',
@@ -963,7 +964,7 @@ export const MOBJINFO_ROWS: readonly MobjInfoRow[] = [
     spawnstate: 'S_BFGSHOT',
     spawnhealth: 1000,
     seestate: 'S_NULL',
-    seesound: '0',
+    seesound: null,
     reactiontime: 8,
     attacksound: null,
     painstate: 'S_NULL',

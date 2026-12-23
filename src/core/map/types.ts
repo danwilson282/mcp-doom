@@ -1,3 +1,4 @@
+import type { SoundOrigin } from '../audio/sounds';
 import type { BBox } from '../math/bbox';
 // Type only: like r_defs.h, the level's structures point at the playsim's map objects.
 import type { Mobj } from '../sim/Mobj';
@@ -74,6 +75,8 @@ export interface Sector {
    * straight through open lines, 2 past one sound-blocking line.
    */
   soundtraversed: number;
+  /** Where its door's or lift's sounds come from: the middle of its box (`soundorg`). Set by `groupLines`. */
+  soundorg: SoundOrigin;
   /**
    * The `Level#validcount` of the last noise that flooded this sector, so a
    * flood doesn't go round in circles. Scratch space, like `Line.validcount`.

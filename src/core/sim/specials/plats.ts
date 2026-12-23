@@ -1,7 +1,7 @@
 // Lifts: a sector whose floor sinks to the floor next to it, waits and
 // rises back. Our p_plats.c (plat_t, T_PlatRaise, EV_DoPlat).
 //
-// Not built yet: the lift sounds (Lesson 53).
+// Not built yet: the lift sounds (Lesson 53b).
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import type { World } from '../spawn';

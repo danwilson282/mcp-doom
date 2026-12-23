@@ -6,7 +6,7 @@
 // SWITCH_LIST is alphSwitchList from linuxdoom-1.10 p_switch.c,
 // Copyright (C) 1993-1996 id Software, Inc., GPL-2.0 (see LICENSE).
 //
-// Not built yet: the click sounds (Lesson 53).
+// Not built yet: the click sounds (Lesson 53b).
 import type { Line, Side } from '../../map/types';
 import type { World } from '../spawn';
 
@@ -112,7 +112,7 @@ const PART: Record<ButtonWhere, keyof Pick<Side, 'toptexture' | 'midtexture' | '
  * and bottom against each entry in turn, so a side with two switch
  * textures flips the one earlier in the *list*, not the top one.
  *
- * VANILLA QUIRK (for Lesson 53): the exit switch's own sound is chosen by
+ * VANILLA QUIRK (for Lesson 53b): the exit switch's own sound is chosen by
  * `line->special == 11`, checked after a once-only switch has cleared it,
  * so it never plays from S1 exit switches.
  */

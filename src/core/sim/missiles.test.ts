@@ -4,7 +4,7 @@ import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
 import { sk_medium } from '../game/skill';
 import { loadLevel } from '../map/Level';
-import { thingAt } from '../../../test/helpers/thingAt';
+import { playerAt, thingAt } from '../../../test/helpers/thingAt';
 import { ANG180, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
@@ -198,5 +198,16 @@ describe('spawnMissile (P_SpawnMissile): a monster throws at its target', () => 
     const ball = spawnMissile(world, imp, target, TROOPSHOT);
     // Rolls: the imp's spawn (1), the ball's spawn (2), then the two for the aim.
     expect(ball.angle).toBe(((rndtable[3]! - rndtable[4]!) << 20) >>> 0);
+  });
+});
+
+describe('missiles’ sounds', () => {
+  it('one at launch and one when it bursts, both from the missile', () => {
+    const world = twoRooms();
+    const { mo } = playerAt(world.level, 64, 64);
+    const rocket = spawnPlayerMissile(world, mo, mobjinfo[mobjType('MT_ROCKET')]!);
+    explodeMissile(rocket);
+    expect(world.sounds.map(({ sfx }) => sfx)).toEqual(['rlaunc', 'barexp']);
+    expect(world.sounds.every(({ origin }) => origin === rocket)).toBe(true);
   });
 });

@@ -3,7 +3,7 @@
 //
 // Not built: the episode maps' little animations (`WI_updateAnimatedBack`),
 // which are empty pictures in Freedoom, and the multiplayer tables. The
-// counting's sounds come with Lesson 53.
+// counting's sounds come with Lesson 53b.
 import { type Framebuffer, SCREENHEIGHT, SCREENWIDTH } from '../render/Framebuffer';
 import { decodePatch, drawPatch, type Patch } from '../render/patch';
 import type { Wad } from '../wad/Wad';

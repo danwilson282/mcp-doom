@@ -782,3 +782,16 @@ describe('Game: when the screen should melt (wipegamestate)', () => {
     expect([game.gamestate, melts(game)]).toEqual(['intermission', true]);
   });
 });
+
+describe('Game: the sounds', () => {
+  it('are the last tic’s: a new tic starts with none', () => {
+    const game = new Game();
+    game.loadLevel(twoRooms());
+    const heard: string[] = [];
+    for (let tic = 1; tic <= 40; tic++) {
+      game.tick({ ...emptyTicCmd(), buttons: tic > 20 ? BT_ATTACK : 0 });
+      heard.push(...game.sounds.map(({ sfx }) => `${tic} ${sfx}`));
+    }
+    expect(heard).toEqual(['25 pistol', '39 pistol']);
+  });
+});

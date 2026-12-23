@@ -5,10 +5,11 @@
 // A psprite runs states from the same table as the mobjs, but its actions
 // get the player and the psprite (`PspActionFn`, weapons.ts) instead of a
 // mobj, and its position is on the screen (`sx`, `sy`), not on the map.
+import { startSound } from '../audio/sounds';
 import { FRACUNIT } from '../math/fixed';
 import { S_NULL, states } from './info';
 import type { PlayerSpritesView } from '../render/playerSprites';
-import { pw_invisibility, weaponinfo, wp_nochange } from './items';
+import { pw_invisibility, weaponinfo, wp_chainsaw, wp_nochange } from './items';
 import type { Player } from './player';
 import type { AttackWorld } from './attack';
 import type { World } from './spawn';
@@ -132,11 +133,11 @@ export function movePsprites(world: WeaponWorld, player: Player): void {
  * the bottom of the screen: its up state, from WEAPONBOTTOM. Our
  * `P_BringUpWeapon` (p_pspr.c). The weapon only becomes `readyweapon` once
  * the old one is down (`A_Lower`); this just shows it rising.
- *
- * Not built: the chainsaw's starting sound (Lesson 53).
+ * The chainsaw starts up with a roar.
  */
 export function bringUpWeapon(world: WeaponWorld, player: Player): void {
   if (player.pendingweapon === wp_nochange) player.pendingweapon = player.readyweapon;
+  if (player.pendingweapon === wp_chainsaw) startSound(world, player.mo, 'sawup');
   const newstate = weaponinfo[player.pendingweapon]!.upstate;
   player.pendingweapon = wp_nochange;
   player.psprites[ps_weapon]!.sy = WEAPONBOTTOM;

@@ -12,10 +12,9 @@ import type { MapGeometry } from './types';
 export const MAXRADIUS = 32 * FRACUNIT;
 
 /**
- * Fills in each sector's `lines` and `blockbox`. Our `P_GroupLines`
+ * Fills in each sector's `lines`, `blockbox` and `soundorg`. Our `P_GroupLines`
  * (p_setup.c), the sector half: vanilla also sets each subsector's sector
- * here (our `loadSubsectors` does) and the sector's sound origin, the
- * middle of its box (Lesson 54).
+ * here (our `loadSubsectors` does).
  *
  * Doors and lifts read `lines` to find their neighbours' heights;
  * `changeSector` reads `blockbox` to find the things a moving plane might
@@ -36,6 +35,8 @@ export function groupLines(geometry: Pick<MapGeometry, 'lines' | 'sectors'>, blo
       addToBox(bbox, line.v1.x, line.v1.y);
       addToBox(bbox, line.v2.x, line.v2.y);
     }
+    // The middle of the box. (A sector with no lines has none.)
+    if (sector.lines.length) sector.soundorg = { x: Math.trunc((bbox[BOXRIGHT] + bbox[BOXLEFT]) / 2), y: Math.trunc((bbox[BOXTOP] + bbox[BOXBOTTOM]) / 2) };
     // Widened by MAXRADIUS and turned into block numbers, clamped to the grid.
     const top = (bbox[BOXTOP] - bmaporgy + MAXRADIUS) >> MAPBLOCKSHIFT;
     const bottom = (bbox[BOXBOTTOM] - bmaporgy - MAXRADIUS) >> MAPBLOCKSHIFT;

@@ -2,6 +2,7 @@
 // P_SpawnPlayer, P_SpawnMapThing). Filing them where they can be found is
 // in map.ts.
 import { sk_baby, sk_nightmare, type Skill } from '../game/skill';
+import type { SoundEvent } from '../audio/sounds';
 import type { Level } from '../map/Level';
 import { MTF_AMBUSH, MTF_NOTSINGLE } from '../map/loadThings';
 import type { Line, MapThing } from '../map/types';
@@ -120,6 +121,8 @@ export interface World {
    * every tic.
    */
   linespeciallist: Line[];
+  /** The sounds asked for (`startSound`), in order. The game empties it each tic; the platform plays them. */
+  sounds: SoundEvent[];
 }
 
 /**
@@ -156,6 +159,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     gamemap: 0,
     exit: null,
     linespeciallist: [],
+    sounds: [],
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
   level.touchSpecialThing = (special, toucher) => touchSpecialThing(world, special, toucher);

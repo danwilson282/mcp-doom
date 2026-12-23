@@ -322,3 +322,48 @@ describe('evDoLockedDoor (EV_DoLockedDoor): locked switches', () => {
     expect(doors(world)).toEqual([]);
   });
 });
+
+describe('the doors’ sounds', () => {
+  /** Uses the west face of a door with this special, then runs it: "tic sfx" for each sound. */
+  function heard(special: number, tics = 300, cards: CardType[] = []): string[] {
+    const world = doorWorld(doorMap({ [DOOR_LINE.westFace]: { special } }));
+    const player = world.players[0]!;
+    for (const card of cards) player.cards[card] = true;
+    world.sounds.length = 0;
+    evVerticalDoor(world, world.level.lines[DOOR_LINE.westFace]!, player.mo);
+    const out: string[] = [];
+    for (let tic = 0; tic <= tics; tic++) {
+      if (tic) world.thinkers.run();
+      for (const { sfx, origin } of world.sounds.splice(0)) out.push(`${tic} ${sfx}${origin === doorSector(world).soundorg ? '' : ' in your head'}`);
+    }
+    return out;
+  }
+
+  it('opens and closes, from the middle of the door', () => {
+    expect(heard(1)).toEqual(['0 doropn', '205 dorcls']);
+    expect(heard(31)).toEqual(['0 doropn']);
+  });
+
+  it('VANILLA QUIRK: a blazing door sounds as it starts to close, and again when it has', () => {
+    expect(heard(117).map((s) => s.split(' ')[1])).toEqual(['bdopn', 'bdcls', 'bdcls']);
+  });
+
+  it('a locked door grunts, unless you have the key', () => {
+    expect(heard(26)).toEqual(['0 oof in your head']);
+    expect(heard(26, 10, [it_bluecard])).toEqual(['0 doropn']);
+  });
+
+  it('by a switch: silent if it’s already as open as it goes', () => {
+    const world = doorWorld();
+    const sector = doorSector(world);
+    const line = { tag: sector.tag };
+    const start = (type: Parameters<typeof evDoDoor>[2]): string[] => {
+      sector.specialdata = null;
+      evDoDoor(world, line, type);
+      return world.sounds.splice(0).map(({ sfx }) => sfx);
+    };
+    expect([start('open'), start('blazeOpen'), start('close'), start('blazeClose'), start('close30ThenOpen')]).toEqual([['doropn'], ['bdopn'], ['dorcls'], ['bdcls'], ['dorcls']]);
+    sector.ceilingheight = toFixed(108);
+    expect([start('open'), start('blazeRaise')]).toEqual([[], []]);
+  });
+});

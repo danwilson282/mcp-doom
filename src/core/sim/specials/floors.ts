@@ -2,7 +2,7 @@
 // neighbours, and stays there. Our p_floor.c (floormove_t, T_MoveFloor,
 // EV_DoFloor, EV_BuildStairs).
 //
-// Not built yet: the floor sounds (Lesson 53).
+// Not built yet: the floor sounds (Lesson 53b).
 import { type Line, ML_TWOSIDED, type Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import type { World } from '../spawn';

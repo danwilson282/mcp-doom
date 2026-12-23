@@ -3,6 +3,7 @@
 // psprites (pspr.ts), so unlike a mobj's actions (actions.ts) they get the
 // player and the psprite: vanilla's `actionf_p2`.
 import { ANG180, ANG90, FINEANGLES, FINEMASK } from '../math/angle';
+import { startSound } from '../audio/sounds';
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
@@ -99,6 +100,8 @@ export function fireWeapon(world: WeaponWorld, player: Player): void {
   noiseAlert(world.level, player.mo, player.mo);
 }
 
+const S_SAW = stateNum('S_SAW');
+
 /**
  * The weapon is ready: called every tic of a weapon's ready state. Our
  * `A_WeaponReady` (p_pspr.c). In order:
@@ -112,11 +115,13 @@ export function fireWeapon(world: WeaponWorld, player: Player): void {
  *   down along a half-sine (so it only ever dips below WEAPONTOP), at 128
  *   fine angles a tic: across and back every 64 tics, a dip every 32.
  *
- * Not built: the chainsaw's idle sound (Lesson 53).
+ * A chainsaw putters, once every time round its two ready states.
  */
 export function A_WeaponReady(world: WeaponWorld, player: Player, psp: PspDef): void {
   // Get out of attack state.
   if (player.mo.state === S_PLAY_ATK1 || player.mo.state === S_PLAY_ATK2) setMobjState(player.mo, S_PLAY);
+
+  if (player.readyweapon === wp_chainsaw && psp.state === S_SAW) startSound(world, player.mo, 'sawidl');
 
   // Check for change; if player is dead, put the weapon away.
   if (player.pendingweapon !== wp_nochange || !player.health) {
@@ -293,15 +298,16 @@ function spread(world: Pick<WeaponWorld, 'rng'>, shift: number): number {
 /**
  * A pistol shot: a bullet spent, the flash, and the bullet, accurate unless
  * fire has been held since the last shot. Our `A_FirePistol` (p_pspr.c).
- * Not built yet: its sound (Lesson 53).
  */
 export function A_FirePistol(world: WeaponWorld, player: Player): void {
+  startSound(world, player.mo, 'pistol');
   shoot(world, player, 1, weaponinfo[player.readyweapon]!.flashstate);
   gunShot(world, player.mo, !player.refire, bulletSlope(world, player.mo).slope);
 }
 
 /** A shotgun shot: a shell, the flash, and 7 pellets, all spread, along one aim. Our `A_FireShotgun`. */
 export function A_FireShotgun(world: WeaponWorld, player: Player): void {
+  startSound(world, player.mo, 'shotgn');
   shoot(world, player, 1, weaponinfo[player.readyweapon]!.flashstate);
   const { slope } = bulletSlope(world, player.mo);
   for (let i = 0; i < 7; i++) gunShot(world, player.mo, false, slope);
@@ -314,6 +320,7 @@ export function A_FireShotgun(world: WeaponWorld, player: Player): void {
  * rather than calling `P_GunShot`: same damage, different spread.
  */
 export function A_FireShotgun2(world: WeaponWorld, player: Player): void {
+  startSound(world, player.mo, 'dshtgn');
   shoot(world, player, 2, weaponinfo[player.readyweapon]!.flashstate);
   const { slope } = bulletSlope(world, player.mo);
   for (let i = 0; i < 20; i++) {
@@ -331,9 +338,12 @@ const S_CHAIN1 = stateNum('S_CHAIN1');
  * S_CHAIN1, the second for S_CHAIN2), and the bullet, accurate on the first
  * of a burst like the pistol's. With no bullets left, nothing: the second
  * frame of the last bullet's pair fires blank. Our `A_FireCGun` (p_pspr.c).
- * Not built yet: its sound.
+ *
+ * VANILLA QUIRK: the bang (the pistol's) comes before the check for ammo,
+ * so the blank bangs too.
  */
 export function A_FireCGun(world: WeaponWorld, player: Player, psp: PspDef): void {
+  startSound(world, player.mo, 'pistol');
   if (!player.ammo[weaponinfo[player.readyweapon]!.ammo]) return;
   shoot(world, player, 1, weaponinfo[player.readyweapon]!.flashstate + psp.state - S_CHAIN1);
   gunShot(world, player.mo, !player.refire, bulletSlope(world, player.mo).slope);
@@ -343,7 +353,7 @@ export function A_FireCGun(world: WeaponWorld, player: Player, psp: PspDef): voi
  * The fist: 2–20 damage ((P_Random % 10 + 1) × 2), 10× with berserk, a
  * spread like a bullet's, and only MELEERANGE (64 units) of reach, aimed by
  * its own autoaim at that range. A hit turns you to face the target. Our
- * `A_Punch` (p_pspr.c). Not built yet: the punch sound (Lesson 53).
+ * `A_Punch` (p_pspr.c). A miss is silent.
  */
 export function A_Punch(world: WeaponWorld, player: Player): void {
   let damage = ((world.rng.pRandom() % 10) + 1) << 1;
@@ -353,7 +363,9 @@ export function A_Punch(world: WeaponWorld, player: Player): void {
   const aim = aimLineAttack(world.level, mo, angle, MELEERANGE);
   lineAttack(world, mo, angle, MELEERANGE, aim.slope, damage);
   // Turn to face target.
-  if (aim.linetarget) mo.angle = pointToAngle2(mo.x, mo.y, aim.linetarget.x, aim.linetarget.y);
+  if (!aim.linetarget) return;
+  startSound(world, mo, 'punch');
+  mo.angle = pointToAngle2(mo.x, mo.y, aim.linetarget.x, aim.linetarget.y);
 }
 
 const MT_ROCKET = mobjinfo[mobjType('MT_ROCKET')]!;
@@ -399,17 +411,24 @@ export function A_FireBFG(world: WeaponWorld, player: Player): void {
   spawnPlayerMissile(world, player.mo, MT_BFG);
 }
 
-/** The BFG starts to charge: only a sound (Lesson 53). Our `A_BFGsound`. */
-export function A_BFGsound(): void {}
+/** The BFG starts to charge: only a sound. Our `A_BFGsound`. */
+export function A_BFGsound(world: WeaponWorld, player: Player): void {
+  startSound(world, player.mo, 'bfg');
+}
 
-/** The super shotgun breaks open: only a sound (Lesson 53). Our `A_OpenShotgun2`. */
-export function A_OpenShotgun2(): void {}
+/** The super shotgun breaks open: only a sound. Our `A_OpenShotgun2`. */
+export function A_OpenShotgun2(world: WeaponWorld, player: Player): void {
+  startSound(world, player.mo, 'dbopn');
+}
 
-/** The super shotgun loads: only a sound (Lesson 53). Our `A_LoadShotgun2`. */
-export function A_LoadShotgun2(): void {}
+/** The super shotgun loads: only a sound. Our `A_LoadShotgun2`. */
+export function A_LoadShotgun2(world: WeaponWorld, player: Player): void {
+  startSound(world, player.mo, 'dbload');
+}
 
-/** The super shotgun snaps shut (a sound, Lesson 53), then fires again if fire is held. Our `A_CloseShotgun2`. */
+/** The super shotgun snaps shut, then fires again if fire is held. Our `A_CloseShotgun2`. */
 export function A_CloseShotgun2(world: WeaponWorld, player: Player): void {
+  startSound(world, player.mo, 'dbcls');
   A_ReFire(world, player);
 }
 
@@ -428,7 +447,7 @@ const SAW_MARGIN = Math.floor(ANG90 / 21);
  * so the view wobbles across a target held dead ahead. It also sets
  * MF_JUSTATTACKED on you (read only by monsters). There's no kickback:
  * `damageMobj` skips it for a player holding the chainsaw. Our `A_Saw`
- * (p_pspr.c). Not built yet: its sounds, a hit and a miss (Lesson 53).
+ * (p_pspr.c). It sounds different on a hit and a miss.
  */
 export function A_Saw(world: WeaponWorld, player: Player): void {
   const damage = 2 * ((world.rng.pRandom() % 10) + 1);
@@ -438,6 +457,7 @@ export function A_Saw(world: WeaponWorld, player: Player): void {
   // Use meleerange + 1 so the puff doesn't skip the flash.
   const aim = aimLineAttack(world.level, mo, angle, MELEERANGE + 1);
   lineAttack(world, mo, angle, MELEERANGE + 1, aim.slope, damage);
+  startSound(world, mo, aim.linetarget ? 'sawhit' : 'sawful');
   if (!aim.linetarget) return;
 
   // Turn to face target. The differences are unsigned: over ANG180 means it's to the right.

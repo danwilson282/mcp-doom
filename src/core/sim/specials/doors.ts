@@ -7,8 +7,8 @@
 // Locked doors check the player's keys first (EV_VerticalDoor's switch,
 // EV_DoLockedDoor).
 //
-// Not built yet: the door sounds and the *oof* of a locked door (Lesson 53).
 // Walk-over door lines are in crossing.ts.
+import { startSound } from '../../audio/sounds';
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import { type CardType, it_bluecard, it_blueskull, it_redcard, it_redskull, it_yellowcard, it_yellowskull } from '../items';
@@ -82,16 +82,16 @@ export class VerticalDoor extends Thinker {
         // Waiting: at the top, or shut for 30 seconds.
         if (!--this.topcountdown) {
           // Time to go back down (`open` doors never wait), or back up.
-          if (this.type === 'blazeRaise' || this.type === 'normal') this.direction = -1;
-          else if (this.type === 'close30ThenOpen') this.direction = 1;
+          if (this.type === 'blazeRaise' || this.type === 'normal') this.go(-1);
+          else if (this.type === 'close30ThenOpen') this.go(1);
         }
         break;
 
       case 2:
         // Initial wait: five minutes, then an ordinary door, opening.
         if (!--this.topcountdown && this.type === 'raiseIn5Mins') {
-          this.direction = 1;
           this.type = 'normal';
+          this.go(1);
         }
         break;
 
@@ -101,6 +101,8 @@ export class VerticalDoor extends Thinker {
           // Closed.
           if (this.type === 'blazeRaise' || this.type === 'blazeClose' || this.type === 'normal' || this.type === 'close') {
             this.finish();
+            // VANILLA QUIRK: a blazing door has already made this sound, as it started down.
+            if (this.blazing) startSound(this.world, this.sector.soundorg, 'bdcls');
           } else if (this.type === 'close30ThenOpen') {
             // Shut: stay shut for 30 seconds.
             this.direction = 0;
@@ -108,7 +110,10 @@ export class VerticalDoor extends Thinker {
           }
         } else if (res === 'crushed') {
           // Something's in the way: back up, unless it's a door that only closes.
-          if (this.type !== 'blazeClose' && this.type !== 'close') this.direction = 1;
+          if (this.type !== 'blazeClose' && this.type !== 'close') {
+            this.direction = 1;
+            startSound(this.world, this.sector.soundorg, 'doropn'); // blazing or not
+          }
         }
         break;
       }
@@ -128,6 +133,16 @@ export class VerticalDoor extends Thinker {
         break;
       }
     }
+  }
+
+  private get blazing(): boolean {
+    return this.type === 'blazeRaise' || this.type === 'blazeClose' || this.type === 'blazeOpen';
+  }
+
+  /** Starts up (1) or down (−1) after a wait, with the sound for it. */
+  private go(direction: 1 | -1): void {
+    this.direction = direction;
+    startSound(this.world, this.sector.soundorg, direction === 1 ? 'doropn' : this.blazing ? 'bdcls' : 'dorcls');
   }
 
   /** Done: free the sector for the next mover and leave the thinker list (`P_RemoveThinker`, which only marks). */
@@ -160,26 +175,32 @@ export function evDoDoor(world: DoorWorld, line: Pick<Line, 'tag'>, type: DoorTy
     // Where it opens to. (Vanilla works it out for closing doors too: it's
     // the height a door reopens to if something gets in the way.)
     door.topheight = (findLowestCeilingSurrounding(sec) - 4 * FRACUNIT) | 0;
+    const willMove = door.topheight !== sec.ceilingheight; // a door already open to the top opens silently
     switch (type) {
       case 'blazeClose':
+        startSound(world, sec.soundorg, 'bdcls');
         door.direction = -1;
         door.speed = VDOORSPEED * 4;
         break;
       case 'close':
+        startSound(world, sec.soundorg, 'dorcls');
         door.direction = -1;
         break;
       case 'close30ThenOpen':
         // It reopens to where its ceiling is now.
         door.topheight = sec.ceilingheight;
+        startSound(world, sec.soundorg, 'dorcls');
         door.direction = -1;
         break;
       case 'blazeRaise':
       case 'blazeOpen':
+        if (willMove) startSound(world, sec.soundorg, 'bdopn');
         door.direction = 1;
         door.speed = VDOORSPEED * 4;
         break;
       case 'normal':
       case 'open':
+        if (willMove) startSound(world, sec.soundorg, 'doropn');
         door.direction = 1;
         break;
       case 'raiseIn5Mins':
@@ -246,13 +267,14 @@ const DOOR_LOCKS: ReadonlyMap<number, Lock> = new Map([
 /**
  * Whether `player` may get past `lock`: either key of its colour will do.
  * If not, the player is told (`message`, `what` being "open this door" or
- * "activate this object"); vanilla also plays the *oof* sound (Lesson 53).
+ * "activate this object"), and grunts.
  * A monster (no player) never has a key.
  */
-function unlocks(player: Player | null, lock: Lock, what: string): boolean {
+function unlocks(world: DoorWorld, player: Player | null, lock: Lock, what: string): boolean {
   if (!player) return false;
   if (player.cards[lock.card] || player.cards[lock.skull]) return true;
   player.message = `You need a ${lock.colour} key to ${what}`;
+  startSound(world, null, 'oof');
   return false;
 }
 
@@ -275,7 +297,7 @@ const SWITCH_LOCKS: ReadonlyMap<number, Lock> = new Map([
 export function evDoLockedDoor(world: DoorWorld, line: Line, type: DoorType, thing: Mobj): boolean {
   const lock = SWITCH_LOCKS.get(line.special);
   if (!thing.player) return false;
-  if (lock && !unlocks(thing.player, lock, 'activate this object')) return false;
+  if (lock && !unlocks(world, thing.player, lock, 'activate this object')) return false;
   return evDoDoor(world, line, type);
 }
 
@@ -302,7 +324,7 @@ const RAISE_DOORS = new Set([1, 26, 27, 28, 117]);
 export function evVerticalDoor(world: DoorWorld, line: Line, thing: Mobj): void {
   // Check for locks.
   const lock = DOOR_LOCKS.get(line.special);
-  if (lock && !unlocks(thing.player, lock, 'open this door')) return;
+  if (lock && !unlocks(world, thing.player, lock, 'open this door')) return;
 
   // Only front sides can be used, so the door is the sector on the back.
   // (Vanilla reads `sides[-1]` for a one-sided line here; a map that puts a
@@ -329,6 +351,7 @@ export function evVerticalDoor(world: DoorWorld, line: Line, thing: Mobj): void 
   // a second line) starts a second thinker on the same ceiling, and
   // `specialdata` only remembers the newest.
 
+  startSound(world, sec.soundorg, line.special === 117 || line.special === 118 ? 'bdopn' : 'doropn');
   const door = newDoor(world, sec, 'normal');
   switch (line.special) {
     case 1:

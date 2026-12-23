@@ -4,7 +4,7 @@
 // EV_DoCeiling, the activeceilings list).
 //
 // Not built yet: the ceiling sounds (the grinding every 8 tics, the
-// silent crusher's clank at each end: Lesson 53).
+// silent crusher's clank at each end: Lesson 53b).
 import type { Line, Sector } from '../../map/types';
 import { FRACUNIT } from '../../math/fixed';
 import type { World } from '../spawn';
@@ -30,7 +30,7 @@ export type CeilingType =
   | 'crushAndRaise'
   /** `crushAndRaise` at twice the speed, and it doesn't slow down on things. */
   | 'fastCrushAndRaise'
-  /** `crushAndRaise`, but it only clanks at the ends instead of grinding (Lesson 53). */
+  /** `crushAndRaise`, but it only clanks at the ends instead of grinding (Lesson 53b). */
   | 'silentCrushAndRaise';
 
 /** What a ceiling needs from the world: what any mover needs, and the active list to file itself in. */

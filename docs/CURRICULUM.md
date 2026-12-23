@@ -836,14 +836,24 @@ Every lesson below uses these fields:
 - **Original refs:** `f_finale.c` (`F_StartFinale`, `F_TextWrite`, `F_Ticker`).
 - **Size:** S
 
-### Lesson 53: Sound effects
+### Lesson 53a: Sound effects
 - **Goal:** Decode DMX sound lumps and play them through WebAudio when the sim emits sound events.
-- **Concepts:** DMX format (`DS*` lumps: format 3, sample rate, sample count, 8-bit unsigned PCM with padding); the sound table (`sfxinfo`); core emits *events* (`{sfx, origin}`) and never plays audio itself; WebAudio `AudioBuffer` creation and resampling; the browser autoplay unlock.
-- **You'll build:** `src/core/audio/dmx.ts` (decoder), `src/core/audio/sounds.ts` (sfx table, event queue) and `src/platform/browser/audio.ts` (WebAudio player).
-- **Tests:** Decoder on a synthetic DMX lump; sfx name → lump mapping; the sim emits the expected sound events for a pistol shot; Playwright: the audio context unlocks on first input.
+- **Concepts:** DMX format (`DS*` lumps: format 3, sample rate, sample count, 8-bit unsigned PCM with padding); core emits *events* (`{sfx, origin}`) and never plays audio itself; WebAudio `AudioBuffer` creation and resampling; the browser autoplay unlock.
+- **You'll build:** `src/core/audio/dmx.ts` (decoder), `src/core/audio/sounds.ts` (the sounds' names, `startSound`), `Game#sounds`, and `src/platform/browser/audio.ts` (WebAudio player); the sounds of doors, weapons, missiles and pickups.
+- **Tests:** Decoder on a synthetic DMX lump; every sound in Freedoom decodes; the sim emits the expected sound events for a pistol shot; Playwright: the audio context unlocks on first input, and a shot reaches the speakers.
 - **Observable outcome:** Doors, weapons and pickups make sounds you can hear. A test prints the sound events emitted by a pistol shot.
 - **Done when:** Doors, weapons and pickups make sounds.
 - **Original refs:** `s_sound.c` (`S_StartSound`), `sounds.c`/`sounds.h` (`S_sfx`), `i_sound.c`.
+- **Size:** M
+
+### Lesson 53b: Giving everything a voice
+- **Goal:** Everything else that makes a sound makes it.
+- **Concepts:** Sound sets picked at random (`posit1`–`3`) and what that does to demo sync; sounds that repeat while something moves (`leveltime & 7`); sounds made outside a level (menus, the intermission).
+- **You'll build:** The missing `startSound` calls: monsters (sight, attack, pain, death, active), the player's cries, lifts, floors, ceilings, switches, teleports, the menu and the intermission.
+- **Tests:** The events of a monster waking, attacking and dying; a lift's start and stop; the menu's sounds.
+- **Observable outcome:** Play a level with your eyes shut and know what's going on. A test prints a zombie's life in sounds.
+- **Done when:** Monsters, movers, switches and menus make sounds.
+- **Original refs:** `p_enemy.c`, `p_floor.c`, `p_plats.c`, `p_ceilng.c`, `p_switch.c`, `m_menu.c`, `wi_stuff.c`.
 - **Size:** M
 
 ### Lesson 54: Positional sound & channels

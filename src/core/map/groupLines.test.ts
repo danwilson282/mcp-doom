@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
+import { toFixed } from '../math/fixed';
 import { Wad } from '../wad/Wad';
 import { loadLevel } from './Level';
 
@@ -19,6 +20,10 @@ describe('groupLines (P_GroupLines)', () => {
     expect(west!.blockbox).toEqual([1, 0, 0, 1]); // [top, bottom, left, right]
     // East room x 128..256 → (104 .. 296) → blocks 0..2.
     expect(east!.blockbox).toEqual([1, 0, 0, 2]);
+  });
+
+  it('puts each sector’s sound origin in the middle of its box', () => {
+    expect([west!.soundorg, east!.soundorg]).toEqual([{ x: toFixed(64), y: toFixed(64) }, { x: toFixed(192), y: toFixed(64) }]);
   });
 
   it('starts every sector with no mover (specialdata)', () => {

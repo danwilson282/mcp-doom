@@ -1026,3 +1026,28 @@ describe('touchSpecialThing: what it tells the player', () => {
     expect(told('BKEY', { cards: [true, false, false, false, false, false] })).toBeNull();
   });
 });
+
+describe('pickups’ sounds', () => {
+  it.each([
+    ['MT_MISC2', 'itemup'], // a health bonus
+    ['MT_CLIP', 'itemup'],
+    ['MT_MISC4', 'itemup'], // a key
+    ['MT_MISC12', 'getpow'], // a soulsphere
+    ['MT_MEGA', 'getpow'],
+    ['MT_INS', 'getpow'],
+    ['MT_SHOTGUN', 'wpnup'],
+  ])('%s: %s, in your head', (name, sfx) => {
+    const w = world();
+    const player = playerAt(w.level, 64, 64);
+    w.sounds.length = 0;
+    touchSpecialThing(w, spawn(w, name), player.mo);
+    expect(w.sounds).toEqual([{ sfx, origin: null }]);
+  });
+
+  it('nothing for one left on the floor', () => {
+    const w = world();
+    const player = playerAt(w.level, 64, 64); // in full health
+    touchSpecialThing(w, spawn(w, 'MT_MISC10'), player.mo);
+    expect(w.sounds).toEqual([]);
+  });
+});

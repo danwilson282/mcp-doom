@@ -3,6 +3,7 @@
 // P_CheckMissileSpawn, P_SpawnMissile, P_SpawnPlayerMissile). The flying itself is ordinary
 // movement (mobjMove.ts); what a missile does when it bumps into a thing or
 // a line is in map.ts's checks.
+import { startSound } from '../audio/sounds';
 import { toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
@@ -21,8 +22,7 @@ import { spawnMobj } from './spawn';
  * fireball), 0–3 tics short so a volley doesn't burst in lockstep, and is
  * no longer a missile, so nothing it touches from now on is hit again. Our
  * `P_ExplodeMissile` (p_mobj.c).
- *
- * Not built yet: its death sound (Lesson 53).
+ * With its death sound: the bang.
  */
 export function explodeMissile(mo: Mobj): void {
   mo.momx = mo.momy = mo.momz = 0;
@@ -30,6 +30,7 @@ export function explodeMissile(mo: Mobj): void {
   mo.tics -= mo.world.rng.pRandom() & 3;
   if (mo.tics < 1) mo.tics = 1;
   mo.flags &= ~MF_MISSILE;
+  if (mo.info.deathsound) startSound(mo.world, mo, mo.info.deathsound);
 }
 
 /**
@@ -69,10 +70,11 @@ export function checkMissileSpawn(th: Mobj): void {
  *
  * VANILLA QUIRK: `(P_Random() - P_Random())`, the left roll first.
  *
- * Not built yet: its launch sound (`seesound`, Lesson 53).
+ * Its type's `seesound` is its launch sound.
  */
 export function spawnMissile(world: MobjWorld, source: Mobj, dest: Mobj, info: MobjInfo): Mobj {
   const th = spawnMobj(world, source.x, source.y, (source.z + 4 * 8 * FRACUNIT) | 0, info);
+  if (info.seesound) startSound(world, th, info.seesound);
   th.target = source; // where it came from
   let an = pointToAngle2(source.x, source.y, dest.x, dest.y);
   // Fuzzy player.
@@ -111,8 +113,6 @@ const AIM_NUDGE = 1 << 26;
  * ahead and level. It starts 32 units above the shooter's feet, moving at
  * its type's `speed` along that angle and slope, blamed on `source`
  * (`target`), and steps half a move out (`checkMissileSpawn`).
- *
- * Not built yet: its launch sound (Lesson 53).
  */
 export function spawnPlayerMissile(world: MobjWorld, source: Mobj, info: MobjInfo): Mobj {
   // See which target is to be aimed at.
@@ -129,6 +129,7 @@ export function spawnPlayerMissile(world: MobjWorld, source: Mobj, info: MobjInf
   }
 
   const th = spawnMobj(world, source.x, source.y, (source.z + 4 * 8 * FRACUNIT) | 0, info);
+  if (info.seesound) startSound(world, th, info.seesound);
   th.target = source;
   th.angle = an;
   const fine = toFineIndex(an);

@@ -2,6 +2,7 @@
 // special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
 // P_UseSpecialLine (p_switch.c), the door, locked door, lift, floor,
 // stairs, ceiling, donut, light and exit specials.
+import { startSound } from '../../audio/sounds';
 import type { Line } from '../../map/types';
 import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
@@ -33,8 +34,7 @@ export const USERANGE = 64 * FRACUNIT;
  *
  * The lines crossed are looked at nearest first:
  * - no special, and no gap to see through (a wall, a shut door): the reach
- *   stops there ("can't use through a wall"; vanilla plays the *oof* sound,
- *   Lesson 53);
+ *   stops there ("can't use through a wall"), with a grunt (`noway`);
  * - no special, but a gap: keep going;
  * - a special: use it (only from its front: see `useSpecialLine`) and stop.
  *   Only one special line is ever used per press.
@@ -56,7 +56,10 @@ export function useLines(world: UseWorld, player: Player): void {
     if (!line.special) {
       const opening = lineOpening(line);
       // Can't use through a wall: a one-sided line has no opening at all.
-      if (!opening || opening.openrange <= 0) return false;
+      if (!opening || opening.openrange <= 0) {
+        startSound(world, usething, 'noway');
+        return false;
+      }
       return true; // not a special line, but keep checking
     }
     useSpecialLine(world, usething, line, pointOnLineSide(usething.x, usething.y, line));
