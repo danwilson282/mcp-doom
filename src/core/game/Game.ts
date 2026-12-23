@@ -7,8 +7,11 @@ import { finishLevel, type Player, playerThink, PST_LIVE, PST_REBORN } from '../
 import { type LevelExit, newWorld, spawnMapThings, type World } from '../sim/spawn';
 import type { PicAnimation } from '../sim/specials/animations';
 import { spawnSpecials, updateSpecials } from '../sim/specials/specials';
+import type { KeyEvent } from '../ui/events';
 import { Hud } from '../ui/hud';
+import { Menu } from '../ui/menu';
 import { StatusBar } from '../ui/statusbar';
+import { Title } from '../ui/title';
 import { endsEpisode, mapNumber, nextMap } from './mapOrder';
 import { type Skill, sk_medium } from './skill';
 import { BT_ATTACK, BT_USE, emptyTicCmd, type TicCmd } from './ticcmd';
@@ -19,9 +22,10 @@ export const TICRATE = 35;
 /**
  * What the game is showing (`gamestate_t`, doomdef.h), which decides what a
  * tic does: play the level (GS_LEVEL), wait between two (GS_INTERMISSION),
- * or sit at the end (GS_FINALE). The title screen comes with Lesson 51.
+ * sit at the end (GS_FINALE), or show the title until somebody plays
+ * (GS_DEMOSCREEN).
  */
-export type GameState = 'level' | 'intermission' | 'finale';
+export type GameState = 'level' | 'intermission' | 'finale' | 'demoscreen';
 
 /**
  * Where levels come from. The platform provides it, since the game doesn't
@@ -64,7 +68,7 @@ export class Game {
   pics: PicAnimation | null = null;
   /** Where levels come from, set by the platform. Needed to change level or restart one; without it, that's an error. */
   levels: LevelSource | null = null;
-  /** What the game is showing: a level, the wait between two, or the end. */
+  /** What the game is showing: a level, the wait between two, the end, or the title. */
   gamestate: GameState = 'level';
   /** During an intermission, the map to play next, or null if the game ends here (`wminfo.next`). */
   next: string | null = null;
@@ -89,6 +93,20 @@ export class Game {
   readonly hud = new Hud();
   /** The status bar's face, which has a clock of its own. The platform draws the bar (`StatusBar#drawer`). */
   readonly statusbar = new StatusBar();
+  /** The title and the pages it takes turns with, while the gamestate is `demoscreen`. */
+  readonly title = new Title();
+  /** The menus. The platform draws them over everything else (`Menu#drawer`). */
+  readonly menu = new Menu({
+    episodes: () => this.episodes(),
+    newGame: (skill, episode) => this.deferInitNew(skill, this.firstMap(episode)),
+    quit: () => this.startTitle(),
+  });
+  /** The game the menu asked for, which the next tic starts (`d_skill`, `d_map`; `gameaction == ga_newgame`). */
+  private newGame: { skill: Skill; map: string } | null = null;
+  /** Whether the next tic starts a new game. */
+  get starting(): boolean {
+    return this.newGame !== null;
+  }
   /** Tics run in this level (`leveltime`, kept by the world): restarts at 0 for each level. */
   get leveltime(): number {
     return this.world?.leveltime ?? 0;
@@ -100,9 +118,57 @@ export class Game {
    * its tables here for nightmare's fast monsters: see sim/fast.ts.)
    */
   initNew(skill: Skill, map: string): void {
+    this.newGame = null;
     this.skill = skill;
     this.rng.clear(); // M_ClearRandom
     this.playMap(map, null);
+  }
+
+  /**
+   * Asks for a new game, which the next tic starts: "can be called by the
+   * startup code or M_Responder", when a tic may be half run. Our
+   * `G_DeferedInitNew` (g_game.c).
+   */
+  deferInitNew(skill: Skill, map: string): void {
+    this.newGame = { skill, map };
+  }
+
+  /** Shows the title, from its first page. A level that was being played stays behind it, stopped. Our `D_StartTitle` (d_main.c). */
+  startTitle(): void {
+    this.gamestate = 'demoscreen';
+    this.newGame = null; // gameaction = ga_nothing
+    this.worldIsDone = false;
+    this.title.start(this.episodes().length === 0);
+  }
+
+  /** The numbers of the WAD's episodes with a first map, or none if its maps are MAPxx. */
+  private episodes(): number[] {
+    return (this.levels?.maps ?? []).flatMap((map) => /^E(\d)M1$/.exec(map)?.[1] ?? []).map(Number);
+  }
+
+  /** Where a new game starts. Not vanilla: a WAD without that map starts at the first it has. */
+  private firstMap(episode: number): string {
+    const maps = this.levels?.maps ?? [];
+    const first = this.episodes().length ? `E${episode}M1` : 'MAP01';
+    return maps.includes(first) ? first : (maps[0] ?? first);
+  }
+
+  /**
+   * Offers a key to each thing that might want it, in order, until one takes
+   * it: the menu, the title, the HUD. Returns whether one did. If not, it's
+   * the platform's: the automap (whose view it owns), then the held keys
+   * that make the TicCmd. Our `D_ProcessEvents` (d_main.c) and
+   * `G_Responder` (g_game.c).
+   */
+  responder(event: KeyEvent): boolean {
+    if (this.menu.responder(event)) return true;
+    if (this.gamestate === 'demoscreen') {
+      // Any other key pops up the menu.
+      if (event.type !== 'keydown') return false;
+      this.menu.open();
+      return true;
+    }
+    return this.gamestate === 'level' && this.hud.responder(event);
   }
 
   /**
@@ -224,10 +290,20 @@ export class Game {
     else this.gamestate = 'finale';
   }
 
+  /** One tic of a level that isn't paused. Our `P_Ticker` (p_tick.c). */
+  private levelTicker(world: World, player: Player): void {
+    world.gametic = this.gametic; // the thinkers see this tic's number
+    player.cmd = this.cmd;
+    playerThink(world, player, world.leveltime);
+    world.thinkers.run(); // P_RunThinkers
+    updateSpecials(world, this.pics); // P_UpdateSpecials
+    world.leveltime++; // after the thinkers
+  }
+
   /**
    * Runs one tic with this input. Our `G_Ticker` (g_game.c): first anything
-   * the last tic asked for (restart after a death, end the level, start the
-   * next), now that nothing is running; then, by `gamestate`:
+   * the last tic asked for (a new game, restart after a death, end the level,
+   * start the next), now that nothing is running; then, by `gamestate`:
    *
    * - in a level, `P_Ticker`: hand the player its cmd and let it think
    *   (turn, thrust, eyes, use), then run the thinker list, where every mobj
@@ -235,24 +311,26 @@ export class Game {
    *   specials: animated pictures, scrolling walls, buttons; then the status bar's
    *   face (`ST_Ticker`) and the HUD (`HU_Ticker`), so a message shows from the tic it's sent;
    * - in the intermission, wait for a press;
-   * - in the finale, nothing yet (Lesson 52).
+   * - in the finale, nothing yet (Lesson 52);
+   * - on the title, turn its pages.
+   *
+   * An open menu holds the level still, but not its face or messages.
    */
   tick(cmd: TicCmd): void {
+    this.menu.ticker(); // M_Ticker
+    if (this.newGame) this.initNew(this.newGame.skill, this.newGame.map); // G_DoNewGame
     // Do player reborns if needed. (Before an exit used in the same tic:
     // vanilla's reborn overwrites the `gameaction` the exit set.)
-    if (this.gamestate === 'level' && this.player?.playerstate === PST_REBORN) this.doReborn();
+    else if (this.gamestate === 'level' && this.player?.playerstate === PST_REBORN) this.doReborn();
     else if (this.gamestate === 'level' && this.world?.exit) this.doCompleted(this.world.exit);
     else if (this.worldIsDone) this.doWorldDone();
 
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
-    if (this.player && this.world) {
+    if (this.gamestate === 'demoscreen') this.title.ticker();
+    else if (this.player && this.world) {
       if (this.gamestate === 'level') {
-        this.world.gametic = this.gametic; // the thinkers see this tic's number
-        this.player.cmd = this.cmd;
-        playerThink(this.world, this.player, this.world.leveltime);
-        this.world.thinkers.run(); // P_RunThinkers
-        updateSpecials(this.world, this.pics); // P_UpdateSpecials
-        this.world.leveltime++; // P_Ticker, after the thinkers
+        // "Pause if in menu and at least one tic has been run."
+        if (!this.menu.active || this.world.leveltime === 0) this.levelTicker(this.world, this.player);
         this.statusbar.ticker(this.player, this.rng.mRandom()); // ST_Ticker
         this.hud.ticker(this.player); // HU_Ticker
       } else if (this.gamestate === 'intermission') this.intermissionTicker(this.player, this.cmd);

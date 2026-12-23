@@ -45,13 +45,15 @@ import {
   zoomOutFull,
 } from '../../core/ui/automap';
 import { type Font, loadFont } from '../../core/ui/font';
+import { loadMenuGraphics, type MenuGraphics } from '../../core/ui/menu';
 import { playerPalette } from '../../core/ui/screenFlash';
 import { loadStatusBar, ST_Y, type StatusBarGraphics } from '../../core/ui/statusbar';
+import { loadTitlePictures, type TitlePictures } from '../../core/ui/title';
 import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
 import { blit, buildPaletteLut, palette332 } from './blit';
 import { installDebugHook, type View, VIEWS, type WadSummary } from './debugHook';
-import { KeyboardInput } from './input';
+import { KeyboardInput, toKeyEvent } from './input';
 import { MainLoop } from './loop';
 import { fitCanvas } from './scale';
 import { overlayText, RateMeter } from './ticOverlay';
@@ -157,6 +159,24 @@ function loadBarGraphics(parsed: Wad): string {
   }
 }
 
+// --- The title and the menus (Lesson 51a). A URL that asks for a ?map or a ?view goes straight to a level, as the earlier specs do ---
+const titleWanted = !params.has('map') && !params.has('view');
+let titlePictures: TitlePictures | null = null;
+let menuGraphics: MenuGraphics | null = null;
+
+/** Picks up the title and the menus' pictures if the WAD has them (a PWAD often doesn't); without them there's neither. */
+function loadFrontEnd(parsed: Wad): string {
+  try {
+    titlePictures = loadTitlePictures(parsed);
+    menuGraphics = loadMenuGraphics(parsed);
+    return '';
+  } catch (err) {
+    titlePictures = null;
+    menuGraphics = null;
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 // --- The 3D view's map-things overlay (Lesson 35a): N shows the counts per skill, K changes skill ---
 let mobjOverlay = params.get('mobjs') === '1';
 
@@ -230,8 +250,19 @@ function viewFrom(player: Player): ViewSetup {
   return setupFrame(player.mo, player.viewz);
 }
 
-/** Draws the current view into the framebuffer (core's job), then shows it. */
+/**
+ * Draws what the game is showing into the framebuffer (core's job), the
+ * menu over it, then shows it. Our `D_Display` (d_main.c).
+ */
 function render(): void {
+  if (game.gamestate === 'demoscreen' && titlePictures) game.title.drawer(fb, titlePictures); // D_PageDrawer
+  else renderView();
+  if (menuGraphics) game.menu.drawer(fb, menuGraphics); // M_Drawer: "menus go directly to the screen"
+  present();
+}
+
+/** The current view of the level, or a debug view, with the status bar and HUD. */
+function renderView(): void {
   if (view === 'automap' && level && automap) {
     const allmap = (game.player?.powers[pw_allmap] ?? 0) !== 0;
     drawAutomap(fb, level, automap, game.player?.mo ?? null, revealMap, allmap);
@@ -280,7 +311,6 @@ function render(): void {
   if (hudShown && font && level && game.gamestate === 'level' && (view === '3d' || view === 'automap')) {
     game.hud.drawer(fb, font, view === 'automap');
   }
-  present();
 }
 
 function setClipOverlay(on: boolean): void {
@@ -346,6 +376,7 @@ let wadStatus = 'loading…';
 
 /** What the status line says between levels, until there's a screen for it (Lesson 52). */
 function gamestateText(): string {
+  if (game.gamestate === 'demoscreen') return ' stopped: the title';
   if (game.gamestate === 'intermission') return ` finished: use for ${game.next ?? 'the end'}`;
   return game.gamestate === 'finale' ? ' finished: the end' : '';
 }
@@ -358,10 +389,8 @@ function showStatus(text = wadStatus): void {
   status.textContent = `${engineBanner()} · ${text}${map} · skill ${game.skill + 1} · view ${view} · ${colour}`;
 }
 
-/** Starts a new game on a map (our G_InitNew), at the skill chosen. */
-function loadMap(name: string): void {
-  if (!parsedWad) return;
-  const wadLoaded = parsedWad;
+/** Tells the game where its levels come from: the WAD just loaded. */
+function setLevelSource(wadLoaded: Wad): void {
   // The sim measures wall textures too (raise to texture: textureheight[]).
   const wallTextures = textures;
   game.levels = {
@@ -369,6 +398,12 @@ function loadMap(name: string): void {
     load: (map) => loadLevel(wadLoaded, map),
     ...(wallTextures ? { textureheight: (texture: string) => wallTextures.heightOf(texture) } : {}),
   };
+}
+
+/** Starts a new game on a map (our G_InitNew), at the skill chosen. */
+function loadMap(name: string): void {
+  if (!parsedWad) return;
+  game.menu.close();
   try {
     game.initNew(game.skill, name.toUpperCase());
     followLevel();
@@ -502,7 +537,8 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed);
+    setLevelSource(parsed);
     level = null;
     automap = null;
     mapName = null;
@@ -512,7 +548,11 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     // ?map=MAP07 picks the starting map; otherwise the WAD's first.
     const wanted = params.get('map')?.toUpperCase();
     const first = wad.maps.find((m) => m === wanted) ?? wad.maps[0];
-    if (first) loadMap(first);
+    if (first && titleWanted && titlePictures) {
+      game.menu.close();
+      game.startTitle(); // D_StartTitle
+      render();
+    } else if (first) loadMap(first);
     else render();
   } catch (err) {
     wad = null;
@@ -577,10 +617,11 @@ function automapControls(): AutomapControls {
  */
 function runTic(): void {
   const wasDead = game.player?.playerstate === PST_DEAD;
-  const { gamestate } = game;
+  const { gamestate, starting } = game;
   game.tick(cmdBuilder.build(input.keys()));
   if (game.level !== level) followLevel();
   else if (game.gamestate !== gamestate) showStatus();
+  if (starting) setView('3d'); // G_InitNew: automapactive = false
   // P_KillMobj → AM_Stop: don't die in the automap, switch view prior to dying.
   if (!wasDead && game.player?.playerstate === PST_DEAD && view === 'automap') setView('3d');
   if (automap && view === 'automap') automapTicker(automap, game.player?.mo ?? null, automapControls());
@@ -604,7 +645,7 @@ let flashPalette = 0;
  * only on a change).
  */
 function followFlash(): void {
-  const wanted = game.player ? playerPalette(game.player) : 0;
+  const wanted = game.player && game.gamestate !== 'demoscreen' ? playerPalette(game.player) : 0;
   if (wanted === flashPalette) return;
   flashPalette = wanted;
   setPalette(wanted);
@@ -644,7 +685,7 @@ function togglePause(): void {
 }
 
 /**
- * The automap's key handling, as in vanilla's AM_Responder. Zoom (= -) and,
+ * The automap's key handling, as in vanilla's AM_Responder. Tab opens and closes it. Zoom (= -) and,
  * with follow off, pan (arrows) are held keys, applied once per tic by
  * automapTicker. 0 (whole map), F (follow), R (reveal: vanilla's IDDT cheat), and our debug views B
  * (sector/subsector highlight), O (BSP visit order), T (a trace ahead, Lesson 41) and S (who can
@@ -652,6 +693,10 @@ function togglePause(): void {
  * game doesn't see it.
  */
 function automapKeyDown(code: string): boolean {
+  if (code === 'Tab' && level && (view === '3d' || view === 'automap')) {
+    setView(view === '3d' ? 'automap' : '3d');
+    return true;
+  }
   if (view !== 'automap' || !automap) return false;
   if (code === 'KeyR') {
     setAutomapReveal(!revealMap);
@@ -680,13 +725,26 @@ function automapKeyDown(code: string): boolean {
   return true;
 }
 
-// Game keys are recorded as held, for the next tic's TicCmd; the automap
-// gets first pick, then (in the 3D view) the debug keys C - = L N, then (in
+// A key goes to the game first (the menu, the title, the HUD). What's left is
+// recorded as held, for the next tic's TicCmd; but the automap
+// gets first pick of it, then (in the 3D view) the debug keys C - = L N, then (in
 // the texture and sprite browsers) the arrows. V cycles
 // the views; [ and ] step through the 14 palettes (the screen-flash
 // effects); K steps to the next skill (reloading the map); G is god mode; P pauses.
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
+  // A held key repeats; vanilla's keyboard driver sent one press. (Else one long Enter would go through every menu.)
+  const event = e.repeat || !menuGraphics ? null : toKeyEvent('keydown', e);
+  if (event && game.responder(event)) {
+    e.preventDefault();
+    showStatus(); // it may have gone to the title
+    render();
+    return;
+  }
+  if (game.menu.active || game.gamestate === 'demoscreen') {
+    if (input.keyDown(e.code) || e.code === 'Tab') e.preventDefault();
+    return; // no debug keys behind a menu
+  }
   if (
     automapKeyDown(e.code) ||
     occlusionKeyDown(e.code) ||
@@ -729,6 +787,7 @@ installDebugHook({
   setPalette,
   map: () => mapName,
   gamestate: () => ({ gamestate: game.gamestate, next: game.next }),
+  menu: () => (game.menu.active ? { menu: game.menu.current, item: game.menu.itemOn, message: game.menu.message } : null),
   loadMap,
   gametic: () => game.gametic,
   ticcmd: () => ({ ...game.cmd }),

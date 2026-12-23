@@ -44,6 +44,23 @@ describe('Hud#ticker (HU_Ticker): the message and its timer', () => {
   });
 });
 
+describe('Hud#responder (HU_Responder)', () => {
+  it('Enter shows the last message again, for the full time; not one from the last level', () => {
+    const hud = new Hud();
+    const enter = { type: 'keydown', key: 'enter' } as const;
+    expect(hud.responder(enter)).toBe(false); // nothing said yet
+    hud.ticker(box('hello'));
+    for (let i = 0; i < 200; i++) hud.ticker(box());
+    expect([hud.message, hud.responder({ type: 'keydown', key: 'up' }), hud.responder(enter)]).toEqual([null, false, true]);
+    for (let i = 0; i < 139; i++) hud.ticker(box());
+    expect(hud.message).toBe('hello');
+    hud.ticker(box());
+    expect(hud.message).toBeNull();
+    hud.start('MAP02');
+    expect(hud.responder(enter)).toBe(false);
+  });
+});
+
 describe('Hud#drawer (HU_Drawer)', () => {
   const drawn = (hud: Hud, automap: boolean): number => {
     const fb = new Framebuffer();

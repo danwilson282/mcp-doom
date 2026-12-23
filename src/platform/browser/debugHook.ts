@@ -5,6 +5,7 @@
 import type { GameState, TicCmd } from '../../core/game';
 import type { FrameStats } from '../../core/render';
 import type { MonsterStatus, PlayerState, PlayerStats, ThingLinks } from '../../core/sim';
+import type { MenuId } from '../../core/ui';
 import type { WadType } from '../../core/wad';
 
 /** What the shell knows about the WAD it loaded. */
@@ -45,8 +46,10 @@ export interface McpDoomDebugHook {
   setPalette(n: number): void;
   /** The map shown on the automap, or null if none is loaded. */
   map(): string | null;
-  /** What the game is showing: a level, the intermission or the finale; and, in the intermission, the next map (null: the end) (Lesson 48a). */
+  /** What the game is showing: a level, the intermission, the finale or the title (Lesson 51a); and, in the intermission, the next map (null: the end) (Lesson 48a). */
   gamestate(): { gamestate: GameState; next: string | null };
+  /** The menu open, the item the skull is on, and the question showing instead of it, if any; or null with none open (Lesson 51a). */
+  menu(): MenuShown | null;
   /** Start a new game on a map by name, the random numbers from the start, and reset the automap to its start view (like the map selector). */
   loadMap(name: string): void;
   /** Tics the game has run (`gametic`). */
@@ -135,6 +138,13 @@ export interface McpDoomDebugHook {
    * no level (Lesson 42a).
    */
   psprites(): PspriteShown[] | null;
+}
+
+/** The open menu as the hook shows it. */
+export interface MenuShown {
+  menu: MenuId;
+  item: number;
+  message: string | null;
 }
 
 /** One psprite as the hook shows it. */

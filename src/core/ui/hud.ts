@@ -2,6 +2,7 @@
 // automap. Our hu_stuff.c. The chat line of network games isn't built.
 import type { Framebuffer } from '../render/Framebuffer';
 import type { Player } from '../sim/player';
+import type { KeyEvent } from './events';
 import { drawText, type Font } from './font';
 
 /** How long a message stays (hu_stuff.h), in tics: 4 seconds. */
@@ -25,6 +26,8 @@ export function mapTitle(map: string): string {
 export class Hud {
   /** The message on screen, or null. */
   message: string | null = null;
+  /** The last message, for showing it again. */
+  private last: string | null = null;
   /** Tics it has left (`message_counter`). */
   private counter = 0;
   /** The map's title, for the automap (`w_title`). */
@@ -33,6 +36,7 @@ export class Hud {
   /** A level starts: no message, and a new title. Our `HU_Start`. */
   start(map: string): void {
     this.message = null;
+    this.last = null;
     this.counter = 0;
     this.title = mapTitle(map);
   }
@@ -43,15 +47,27 @@ export class Hud {
    * at once. Our `HU_Ticker`.
    *
    * Not built: turning messages off (`showMessages`, a menu option:
-   * Lesson 51).
+   * Lesson 51b).
    */
   ticker(player: Pick<Player, 'message'>): void {
     if (this.counter && !--this.counter) this.message = null;
     if (player.message) {
-      this.message = player.message;
+      this.message = this.last = player.message;
       player.message = null;
       this.counter = HU_MSGTIMEOUT;
     }
+  }
+
+  /**
+   * Offers the HUD a key: Enter shows the last message again. Returns
+   * whether it took it. Our `HU_Responder`. (Vanilla takes Enter even with
+   * no message yet; we leave it.)
+   */
+  responder({ type, key }: KeyEvent): boolean {
+    if (type !== 'keydown' || key !== 'enter' || !this.last) return false;
+    this.message = this.last;
+    this.counter = HU_MSGTIMEOUT;
+    return true;
   }
 
   /** Draws the message over the view, and the title if the view is the automap. Our `HU_Drawer`. */

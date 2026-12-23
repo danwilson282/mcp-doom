@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { noKeys } from '../../core/game';
-import { DEFAULT_BINDINGS, KeyboardInput } from './input';
+import { DEFAULT_BINDINGS, KeyboardInput, toKeyEvent } from './input';
 
 describe('DEFAULT_BINDINGS', () => {
   it('are vanilla’s default keys (m_misc.c defaults), by physical key code', () => {
@@ -73,5 +73,17 @@ describe('KeyboardInput', () => {
     input.keyDown('KeyW');
     expect(input.keyDown('ArrowUp')).toBe(false);
     expect(input.keys()).toEqual({ ...noKeys(), forward: true });
+  });
+});
+
+describe('toKeyEvent', () => {
+  const press = (key: string, mods: { ctrlKey?: boolean; metaKey?: boolean } = {}) =>
+    toKeyEvent('keydown', { key, ctrlKey: false, metaKey: false, ...mods })?.key;
+  it('names the menu keys, and gives letters small', () => {
+    expect(['ArrowUp', 'Enter', 'Escape', 'Y', 'y', ' '].map((k) => press(k))).toEqual(['up', 'enter', 'escape', 'y', 'y', ' ']);
+  });
+  it('leaves modifiers, function keys and browser shortcuts alone', () => {
+    expect([press('Shift'), press('F5'), press('r', { metaKey: true }), press('r', { ctrlKey: true })]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(press('Escape', { ctrlKey: true })).toBe('escape'); // Ctrl is fire: it may well be held
   });
 });

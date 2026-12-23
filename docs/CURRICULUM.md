@@ -786,14 +786,24 @@ Every lesson below uses these fields:
 - **Original refs:** `st_stuff.c` (`ST_Ticker`, `ST_Drawer`, `ST_updateFaceWidget`), `st_lib.c`.
 - **Size:** M
 
-### Lesson 51: The menu system
-- **Goal:** A navigable main menu: new game, skill select, options (sensitivity, sizes) and quit-to-title.
-- **Concepts:** Menu definitions as data (items, routines, previous menu); the `M_Responder` input-handling chain (menu → HUD → automap → game); the skull cursor animation; title screen and attract-mode basics.
-- **You'll build:** `src/core/ui/menu.ts` (menu tree, responder, drawer), a responder chain in `Game.ts`, and a title state.
-- **Tests:** Menu navigation state transitions; responder priority (the menu eats input); New Game → skill → level start flow.
+### Lesson 51a: The title screen & menus
+- **Goal:** The game boots to a title screen, with a menu to start a new game at any skill or quit back to the title.
+- **Concepts:** Menu definitions as data (items, routines, previous menu); the responder chain (menu → title → HUD → automap → game); the skull cursor animation; messages that wait for a yes; the menu pausing the game; the title's page loop (attract mode, without its demos until Lesson 57).
+- **You'll build:** `src/core/ui/menu.ts` (menu tree, responder, ticker, drawer), `src/core/ui/title.ts` (the pages), a responder chain in `Game.ts` and the `demoscreen` gamestate; Tab for the automap.
+- **Tests:** Menu navigation; responder priority (the menu eats input); New Game → skill → level start flow; nightmare asks first.
 - **Observable outcome:** 📸 The game boots to a title screen, and you can start a new game at any skill from the menu; screenshot of the skill menu.
 - **Done when:** The game boots to a title screen, and you can start a new game at any skill from the menu.
-- **Original refs:** `m_menu.c` (`M_Responder`, `M_Drawer`, `M_Ticker`, menu tables), `d_main.c` (`D_PageTicker`, `D_AdvanceDemo`).
+- **Original refs:** `m_menu.c` (`M_Responder`, `M_Drawer`, `M_Ticker`, menu tables), `d_main.c` (`D_ProcessEvents`, `D_PageTicker`, `D_AdvanceDemo`), `g_game.c` (`G_Responder`, `G_DeferedInitNew`).
+- **Size:** M
+
+### Lesson 51b: The options menu
+- **Goal:** An options page: screen size, mouse sensitivity, messages on or off, and end game.
+- **Concepts:** Sliders (the thermometer widget); items that act on left and right; rebuilding the projection tables for a smaller view (`R_SetViewSize`), and the border around it; mouse movement into the TicCmd.
+- **You'll build:** The options menu in `src/core/ui/menu.ts`; a view window smaller than the screen; `src/platform/browser` mouse input.
+- **Tests:** Slider limits; view sizes against vanilla's; mouse movement to `angleturn`; messages off.
+- **Observable outcome:** 📸 Change the view size and mouse sensitivity from the menu and see and feel the difference; screenshot of a small view with its border.
+- **Done when:** Screen size, sensitivity and messages can all be changed from the menu during play.
+- **Original refs:** `m_menu.c` (`M_DrawOptions`, `M_DrawThermo`, `M_SizeDisplay`, `M_ChangeSensitivity`), `r_main.c` (`R_SetViewSize`, `R_ExecuteSetViewSize`), `r_draw.c` (`R_FillBackScreen`), `g_game.c` (`G_BuildTiccmd`'s mouse half).
 - **Size:** M
 
 ### Lesson 52: Screen melt, intermission & finale

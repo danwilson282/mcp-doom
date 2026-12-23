@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 51
+**Current lesson:** 51b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -78,7 +78,8 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 48c | Boss deaths | done | lesson/48c-boss-deaths | 2026-12-23 | skipped |
 | 49 | Fonts & HUD messages | done | lesson/49-fonts-hud-messages | 2026-12-23 | skipped |
 | 50 | The status bar | done | lesson/50-status-bar | 2026-12-23 | skipped |
-| 51 | The menu system | todo | | | |
+| 51a | The title screen & menus | done | lesson/51a-title-menus | 2026-12-23 | skipped |
+| 51b | The options menu | todo | | | |
 | 52 | Screen melt, intermission & finale | todo | | | |
 | 53 | Sound effects | todo | | | |
 | 54 | Positional sound & channels | todo | | | |
@@ -233,3 +234,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 49: quiz skipped; take it later with `/quiz 49`.
 - 2026-12-23 · Lesson 50: the status bar. `ui/statusbar.ts` (`loadStatusBar`, `drawNum`, `painOffset`, `StatusBar`: `start`, `ticker`, `drawer`; `FACE_LUMPS`), `Game#statusbar`. The face rolls `M_Random` every tic. The automap is now 168 rows high when there's a bar. Shell switches: `?hud=0` hides the messages and the bar (most older specs use it), `?statusbar=0` only the bar.
 - 2026-12-23 · Lesson 50: quiz skipped; take it later with `/quiz 50`.
+- 2026-12-23 · Lesson 51 split: 51a is the title screen, the menus and starting a game; 51b is the options page, which needs mouse input and a resizable 3D view first.
+- 2026-12-23 · Lesson 51a: the title and the menus. `ui/events.ts` (`KeyEvent`), `ui/menu.ts` (`Menu`, `loadMenuGraphics`), `ui/title.ts` (`Title`), `Game#responder`, `startTitle`, `deferInitNew`, `starting`, the `demoscreen` gamestate; an open menu pauses the level. The shell boots to the title unless the URL has `?map=` or `?view=`. Tab toggles the automap (Lesson 50's notes had claimed it already did; corrected). Load, save and help aren't built.
+- 2026-12-23 · Lesson 51a: quiz skipped; take it later with `/quiz 51a`.
