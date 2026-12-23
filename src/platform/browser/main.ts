@@ -50,6 +50,7 @@ import { loadMenuGraphics, type MenuGraphics } from '../../core/ui/menu';
 import { playerPalette } from '../../core/ui/screenFlash';
 import { loadStatusBar, ST_Y, type StatusBarGraphics } from '../../core/ui/statusbar';
 import { loadTitlePictures, type TitlePictures } from '../../core/ui/title';
+import { Wipe } from '../../core/ui/wipe';
 import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
 import { blit, buildPaletteLut, palette332 } from './blit';
@@ -280,13 +281,28 @@ function viewFrom(player: Player): ViewSetup {
   return setupFrame(player.mo, player.viewz);
 }
 
+// --- The melt between screens (Lesson 52a). ?wipe=0 turns it off. With ?paused=1 it's off unless ?wipe=1: the specs that step the game by hand count its tics ---
+const wipesOn = params.get('wipe') === '1' || (params.get('wipe') !== '0' && !params.has('paused'));
+/** The melt going on, or null. The game stands still for it. */
+let wipe: Wipe | null = null;
+
+/** Whether the view is one of the debug pictures, which have nothing to do with what the game is showing. */
+const debugView = (): boolean => game.gamestate !== 'demoscreen' && view !== '3d' && view !== 'automap';
+
 /**
  * Draws what the game is showing into the framebuffer (core's job), the
  * menu over it, then shows it. Our `D_Display` (d_main.c).
  */
 function render(): void {
-  if (game.gamestate === 'demoscreen' && titlePictures) game.title.drawer(fb, titlePictures); // D_PageDrawer
-  else renderView();
+  if (!wipe) {
+    // Something new to show? Keep what's on screen now, draw the new, and melt from one to the other.
+    const start = wipesOn && game.wipes && !debugView() ? new Framebuffer(fb.width, fb.height, fb.pixels.slice()) : null; // wipe_StartScreen
+    if (game.gamestate === 'demoscreen' && titlePictures) game.title.drawer(fb, titlePictures); // D_PageDrawer
+    else renderView();
+    game.wiped();
+    if (start) wipe = new Wipe(start, fb, game.rng); // wipe_EndScreen
+  }
+  wipe?.drawer(fb);
   if (menuGraphics) game.menu.drawer(fb, menuGraphics); // M_Drawer: "menus go directly to the screen"
   present();
 }
@@ -384,6 +400,7 @@ function occlusionKeyDown(code: string): boolean {
 
 function setView(next: View): void {
   view = next;
+  wipe = null; // a melt under way is to the old view
   showStatus();
   render();
 }
@@ -406,7 +423,7 @@ let parsedWad: Wad | null = null;
 let wad: WadSummary | null = null;
 let wadStatus = 'loading…';
 
-/** What the status line says between levels, until there's a screen for it (Lesson 52). */
+/** What the status line says between levels, until there's a screen for it (Lesson 52b). */
 function gamestateText(): string {
   if (game.gamestate === 'demoscreen') return ' stopped: the title';
   if (game.gamestate === 'intermission') return ` finished: use for ${game.next ?? 'the end'}`;
@@ -436,6 +453,7 @@ function setLevelSource(wadLoaded: Wad): void {
 function loadMap(name: string): void {
   if (!parsedWad) return;
   game.menu.close();
+  wipe = null; // melt to this instead
   try {
     game.initNew(game.skill, name.toUpperCase());
     followLevel();
@@ -582,6 +600,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     const first = wad.maps.find((m) => m === wanted) ?? wad.maps[0];
     if (first && titleWanted && titlePictures) {
       game.menu.close();
+      wipe = null;
       game.startTitle(); // D_StartTitle
       render();
     } else if (first) loadMap(first);
@@ -649,6 +668,12 @@ function automapControls(): AutomapControls {
  * tic (AM_Ticker, also called from G_Ticker in vanilla): follow, zoom, pan.
  */
 function runTic(): void {
+  if (wipe) {
+    // Vanilla loops in D_Display until it's done, so the game waits.
+    mouse.take();
+    if (wipe.ticker()) wipe = null;
+    return;
+  }
   const wasDead = game.player?.playerstate === PST_DEAD;
   const { gamestate, starting } = game;
   const move = scaleMouse(mouse.take(), game.options.mouseSensitivity);
@@ -869,6 +894,7 @@ installDebugHook({
   menu: () => (game.menu.active ? { menu: game.menu.current, item: game.menu.itemOn, message: game.menu.message } : null),
   options: () => ({ ...game.options }),
   mouseLocked,
+  melting: () => wipe !== null,
   loadMap,
   gametic: () => game.gametic,
   ticcmd: () => ({ ...game.cmd }),

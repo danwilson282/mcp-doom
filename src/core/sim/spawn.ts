@@ -59,7 +59,7 @@ export interface World {
   deathmatch: boolean;
   /** `-nomonsters` (`nomonsters`, d_main.c): no monsters spawn. For trying a map's mechanics in peace. */
   nomonsters: boolean;
-  /** Monsters and items to find: the end-of-level tally's 100% (Lesson 52). */
+  /** Monsters and items to find: the end-of-level tally's 100% (Lesson 52b). */
   totalkills: number;
   totalitems: number;
   /** Secret sectors to find (special 9), counted by `spawnSpecials`: the tally's secrets 100%. */

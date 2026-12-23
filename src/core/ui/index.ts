@@ -7,8 +7,8 @@
  * finale and screen melt, all drawn into the same palette-index framebuffer.
  *
  * Built in: Lessons 13 (the automap), 40a (the pickup flash), 49 (the font and
- * the HUD's messages), 50 (the status bar), 51a (the menus and the title), 51b (the options)
- * and 52.
+ * the HUD's messages), 50 (the status bar), 51a (the menus and the title), 51b (the options),
+ * 52a (the melt), 52b and 52c.
  */
 
 export {
@@ -54,3 +54,4 @@ export { defaultOptions, type Options } from './options';
 export { playerPalette } from './screenFlash';
 export { FACE_LUMPS, loadStatusBar, ST_HEIGHT, ST_Y, StatusBar, type StatusBarGraphics } from './statusbar';
 export { loadTitlePictures, Title, type TitlePictures } from './title';
+export { Wipe } from './wipe';

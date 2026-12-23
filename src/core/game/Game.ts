@@ -71,6 +71,24 @@ export class Game {
   levels: LevelSource | null = null;
   /** What the game is showing: a level, the wait between two, the end, or the title. */
   gamestate: GameState = 'level';
+  /**
+   * What the screen last showed, or null for a level that's been replaced
+   * by another. Vanilla starts it at the title too, so the first picture
+   * doesn't melt.
+   */
+  private wipegamestate: GameState | null = 'demoscreen';
+  /** Whether the screen should melt to what the game is showing now. The platform, which draws, does it (`Wipe`), and then calls `wiped`. */
+  get wipes(): boolean {
+    return this.showsSomething && this.gamestate !== this.wipegamestate;
+  }
+  /** What the game is showing has been drawn. */
+  wiped(): void {
+    if (this.showsSomething) this.wipegamestate = this.gamestate;
+  }
+  /** Not vanilla, which always has a WAD: before one is loaded, there's no level to melt to or from. */
+  private get showsSomething(): boolean {
+    return this.gamestate !== 'level' || this.level !== null;
+  }
   /** During an intermission, the map to play next, or null if the game ends here (`wminfo.next`). */
   next: string | null = null;
   /**
@@ -222,6 +240,7 @@ export class Game {
 
   private startLevel(level: Level, textureheight: World['textureheight'] | undefined, carried: Player | null): void {
     this.gamestate = 'level';
+    this.wipegamestate = null; // "force a wipe", even from a level
     this.next = null;
     this.worldIsDone = false;
     this.problem = null;
@@ -284,7 +303,7 @@ export class Game {
   /**
    * One tic of the wait between levels: a new press of fire or use moves on
    * (`WI_checkForAccelerate`, wi_stuff.c). A placeholder: the screen of
-   * kills, items and secrets is Lesson 52's.
+   * kills, items and secrets is Lesson 52b's.
    */
   private intermissionTicker(player: Player, { buttons }: TicCmd): void {
     const attack = (buttons & BT_ATTACK) !== 0;
@@ -298,7 +317,7 @@ export class Game {
    * The intermission is over: on to the next map, with the player as they
    * are, or fresh if they died getting out. After the last map, the finale.
    * Our `G_DoWorldDone` (g_game.c). Not built: the story texts after some
-   * maps (Lesson 52).
+   * maps (Lesson 52c).
    */
   private doWorldDone(): void {
     this.worldIsDone = false;
@@ -327,7 +346,7 @@ export class Game {
    *   specials: animated pictures, scrolling walls, buttons; then the status bar's
    *   face (`ST_Ticker`) and the HUD (`HU_Ticker`), so a message shows from the tic it's sent;
    * - in the intermission, wait for a press;
-   * - in the finale, nothing yet (Lesson 52);
+   * - in the finale, nothing yet (Lesson 52c);
    * - on the title, turn its pages.
    *
    * An open menu holds the level still, but not its face or messages.

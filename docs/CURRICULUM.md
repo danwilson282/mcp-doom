@@ -738,7 +738,7 @@ Every lesson below uses these fields:
 - **You'll build:** `src/core/game/mapOrder.ts` (`nextMap`), a `gamestate` machine in `Game.ts` (`initNew(skill, map)`, exits, `worldDone`), `finishLevel` in `player.ts`.
 - **Tests:** Exit → next map name for both naming schemes; what's kept and lost; each exit special; dying then restarting vs exiting while dead.
 - **Observable outcome:** 📸 Exiting MAP01 loads MAP02 with your inventory carried over; screenshot. A test prints the map sequence for both naming schemes.
-- **Done when:** You can play from MAP01 into MAP02 (intermission screen comes in Lesson 52; a placeholder is fine).
+- **Done when:** You can play from MAP01 into MAP02 (intermission screen comes in Lesson 52b; a placeholder is fine).
 - **Original refs:** `g_game.c` (`G_InitNew`, `G_DoLoadLevel`, `G_ExitLevel`, `G_SecretExitLevel`, `G_DoCompleted`, `G_PlayerFinishLevel`, `G_WorldDone`), `p_mobj.c` (`P_SpawnPlayer`), `p_setup.c`.
 - **Size:** M
 
@@ -806,15 +806,35 @@ Every lesson below uses these fields:
 - **Original refs:** `m_menu.c` (`M_DrawOptions`, `M_DrawThermo`, `M_SizeDisplay`, `M_ChangeSensitivity`), `r_main.c` (`R_SetViewSize`, `R_ExecuteSetViewSize`), `r_draw.c` (`R_FillBackScreen`), `g_game.c` (`G_BuildTiccmd`'s mouse half).
 - **Size:** M
 
-### Lesson 52: Screen melt, intermission & finale
-- **Goal:** The melt wipe between screens, an intermission stats screen and end-of-episode text.
-- **Concepts:** The melt: per-column random start offsets (`M_Random`), columns sliding down at accelerating speed, needing two framebuffers; intermission counting animation (kills, items, secrets, time); finale text crawl on a flat background.
-- **You'll build:** `src/core/ui/wipe.ts`, `src/core/ui/intermission.ts` and `src/core/ui/finale.ts`, wired into the `gamestate` machine.
-- **Tests:** Wipe column offsets are deterministic for a given `M_Random` index; wipe completes in the expected tics; intermission count timing; finale text pacing.
-- **Observable outcome:** 📸 Starting a level melts the screen, and finishing one shows the intermission stats; screenshots mid-melt and of the intermission.
-- **Done when:** Starting a level melts the screen, and finishing a level shows stats before the next one.
-- **Original refs:** `f_wipe.c` (`wipe_initMelt`, `wipe_doMelt`), `wi_stuff.c` (`WI_Ticker`, `WI_Drawer`), `f_finale.c`.
+### Lesson 52a: The screen melt
+- **Goal:** The old screen melts away down the glass whenever the game changes what it's showing.
+- **Concepts:** Two finished screens and a picture made from both; per-column random start offsets (`M_Random`), each a step from its neighbour's; columns that speed up as they fall; when to melt (`wipegamestate`), and the game standing still meanwhile.
+- **You'll build:** `src/core/ui/wipe.ts`; `Game#wipegamestate`; the shell's melt.
+- **Tests:** Column offsets are deterministic for a given `M_Random` index; a column's fall, tic by tic; the melt ends in the expected number of tics; which changes melt.
+- **Observable outcome:** 📸 Starting a level melts the title away; screenshot mid-melt.
+- **Done when:** Starting a level melts the screen.
+- **Original refs:** `f_wipe.c` (`wipe_initMelt`, `wipe_doMelt`), `d_main.c` (`D_Display`).
+- **Size:** S
+
+### Lesson 52b: The intermission
+- **Goal:** Finishing a level shows its stats before the next one.
+- **Concepts:** Counting percentages up a step at a time (kills, items, secrets, time against par); a press that skips the count, then moves on; the "entering" screen; the map background with its splats for ExMy WADs.
+- **You'll build:** `src/core/ui/intermission.ts`, in place of `Game`'s placeholder.
+- **Tests:** Count timing; skipping; what's shown for a known tally; percentages with nothing to find.
+- **Observable outcome:** 📸 Finishing a level shows its kills, items, secrets and time; screenshot.
+- **Done when:** Finishing a level shows stats before the next one.
+- **Original refs:** `wi_stuff.c` (`WI_Start`, `WI_Ticker`, `WI_Drawer`), `g_game.c` (`G_DoCompleted`).
 - **Size:** M
+
+### Lesson 52c: The finale
+- **Goal:** Story text at the end of an episode, and after some MAPxx levels.
+- **Concepts:** Text that types itself out over a tiled floor; which maps have a text; what follows it (a picture, the next level, or the title). The words are our own: the original's are commercial text.
+- **You'll build:** `src/core/ui/finale.ts`, wired into the `finale` gamestate.
+- **Tests:** Text pacing; which maps stop for it; where it goes next.
+- **Observable outcome:** 📸 Finishing an episode types out a text; screenshot part-way through.
+- **Done when:** The end of an episode shows a text and then a picture.
+- **Original refs:** `f_finale.c` (`F_StartFinale`, `F_TextWrite`, `F_Ticker`).
+- **Size:** S
 
 ### Lesson 53: Sound effects
 - **Goal:** Decode DMX sound lumps and play them through WebAudio when the sim emits sound events.

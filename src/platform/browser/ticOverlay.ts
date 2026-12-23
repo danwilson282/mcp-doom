@@ -3,7 +3,7 @@
 // the sim clock, how fast it really runs, the cmd the keys produce, and the
 // player's health, armour, items and secrets found so far, their ammo,
 // weapons, running power-ups, keys and the HUD's message (the end-of-level
-// tally is Lesson 52's).
+// tally is Lesson 52b's).
 import type { TicCmd } from '../../core/game';
 
 /**

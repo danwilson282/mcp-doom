@@ -639,3 +639,55 @@ describe('Game: the options', () => {
     expect([game.menu.message, game.menu.current]).toEqual([null, 'options']);
   });
 });
+
+describe('Game: when the screen should melt (wipegamestate)', () => {
+  function playing(): Game {
+    const game = new Game();
+    game.levels = { maps: ['MAP01', 'MAP02'], load: twoRooms };
+    game.startTitle();
+    return game;
+  }
+  /** Whether it melts now; then the screen has been drawn, so not again. */
+  const melts = (game: Game): boolean => {
+    const { wipes } = game;
+    game.wiped();
+    return wipes;
+  };
+
+  it('not for the title at the start, nor with no level to show', () => {
+    expect(new Game().wipes).toBe(false);
+    expect(playing().wipes).toBe(false);
+    const game = new Game();
+    game.wiped(); // an empty screen drawn before there's a WAD isn't a level
+    game.startTitle();
+    expect(game.wipes).toBe(false);
+  });
+
+  it('for a new game, once; and back to the title', () => {
+    const game = playing();
+    game.initNew(sk_medium, 'MAP01');
+    expect([melts(game), melts(game)]).toEqual([true, false]);
+    game.tick(emptyTicCmd());
+    expect(melts(game)).toBe(false);
+    game.startTitle();
+    expect(melts(game)).toBe(true);
+  });
+
+  it('for a level after a level too: dying and starting again', () => {
+    const game = playing();
+    game.initNew(sk_medium, 'MAP01');
+    game.wiped();
+    game.player!.playerstate = PST_REBORN;
+    game.tick(emptyTicCmd());
+    expect(melts(game)).toBe(true);
+  });
+
+  it('for the intermission', () => {
+    const game = playing();
+    game.initNew(sk_medium, 'MAP01');
+    game.wiped();
+    game.world!.exit = 'normal';
+    game.tick(emptyTicCmd());
+    expect([game.gamestate, melts(game)]).toEqual(['intermission', true]);
+  });
+});

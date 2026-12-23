@@ -54,6 +54,8 @@ export interface McpDoomDebugHook {
   options(): Options;
   /** Whether the page has hold of the mouse (a click on the 3D view takes it, Escape lets go) (Lesson 51b). */
   mouseLocked(): boolean;
+  /** Whether the screen is melting: until it's done, tics go to the melt, not the game (Lesson 52a). */
+  melting(): boolean;
   /** Start a new game on a map by name, the random numbers from the start, and reset the automap to its start view (like the map selector). */
   loadMap(name: string): void;
   /** Tics the game has run (`gametic`). */
