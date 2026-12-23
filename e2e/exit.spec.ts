@@ -18,6 +18,7 @@ import { giveWeapon } from '../src/core/sim';
 import { wp_shotgun } from '../src/core/sim/items';
 import { sprnames } from '../src/core/sim/info';
 import { initPicAnimation } from '../src/core/sim/specials/animations';
+import { loadIntermission } from '../src/core/ui/intermission';
 import { listMaps } from '../src/core/wad';
 import { Wad } from '../src/core/wad/Wad';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
@@ -34,7 +35,7 @@ const HIDE_OVERLAYS = '#status, #controls, #tics { visibility: hidden; }';
  * of tics: the key held, and for how many.
  *
  * Space on the switch ends the level on the next tic. The intermission wants
- * a new press; the tic after that, MAP02 starts. 40 tics later the shotgun
+ * two new presses (Lesson 52b), then takes ten tics; the tic after that, MAP02 starts. 40 tics later the shotgun
  * is up.
  */
 const SPOT = { x: 216, y: -672, angle: 0x40000000 };
@@ -42,8 +43,10 @@ const SCRIPT = [
   { name: 'ready', tics: 40, use: false }, // the shotgun comes up
   { name: 'pressed', tics: 1, use: true },
   { name: 'finished', tics: 1, use: false },
-  { name: 'moving-on', tics: 1, use: true },
-  { name: 'arrived', tics: 1, use: false },
+  { name: 'counted', tics: 1, use: true },
+  { name: 'waiting', tics: 1, use: false },
+  { name: 'moving-on', tics: 10, use: true },
+  { name: 'arrived', tics: 2, use: false },
   { name: 'next', tics: 40, use: false },
 ] as const;
 type Step = (typeof SCRIPT)[number]['name'];
@@ -69,10 +72,16 @@ test.describe('leaving MAP01 for MAP02', () => {
   const renderer = wad ? new Renderer(undefined, loadTextures(wad), loadColormap(wad.getLump('COLORMAP')), loadFlats(wad)) : null;
   if (renderer && wad) renderer.sprites = initSprites(wad, sprnames);
 
+  const intermission = wad ? loadIntermission(wad) : null;
+
   /** What the shell draws for the player: the world, then the weapon in hand. */
   function frameHash(game: Game): number {
     const player: Player = game.player!;
     const fb = new Framebuffer();
+    if (game.gamestate === 'intermission') {
+      game.intermission.drawer(fb, intermission!);
+      return fb.hash();
+    }
     fb.clear(STATUS_BAR_COLOR);
     renderer!.skytexture = skyTextureNum(renderer!.textures!, game.map!);
     renderer!.renderFrame(game.level!, setupFrame(player.mo, player.viewz), fb, {
@@ -123,6 +132,8 @@ test.describe('leaving MAP01 for MAP02', () => {
       'MAP01 level',
       'MAP01 intermission',
       'MAP01 intermission',
+      'MAP01 intermission',
+      'MAP01 intermission',
       'MAP02 level',
       'MAP02 level',
     ]);
@@ -149,7 +160,7 @@ test.describe('leaving MAP01 for MAP02', () => {
       expect(await page.evaluate(() => window.__mcpDoom!.player()), name).toEqual(run[name].player);
       expect(await page.evaluate(() => window.__mcpDoom!.monsters()), name).toEqual(run[name].monsters);
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash()), name).toBe(run[name].hash);
-      if (name === 'finished') await expect(page.locator('#status')).toContainText('MAP01 finished: use for MAP02');
+      if (name === 'finished') await expect(page.locator('#status')).toContainText('MAP01 finished: next, MAP02');
       if (PICTURES.includes(name)) await page.locator('canvas').screenshot({ path: `docs/lessons/img/48a-exit-${name}.png`, style: HIDE_OVERLAYS });
     }
     await expect(page.locator('#map')).toHaveValue('MAP02');

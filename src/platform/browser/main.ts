@@ -46,6 +46,7 @@ import {
   zoomOutFull,
 } from '../../core/ui/automap';
 import { type Font, loadFont } from '../../core/ui/font';
+import { type IntermissionGraphics, loadIntermission } from '../../core/ui/intermission';
 import { loadMenuGraphics, type MenuGraphics } from '../../core/ui/menu';
 import { playerPalette } from '../../core/ui/screenFlash';
 import { loadStatusBar, ST_Y, type StatusBarGraphics } from '../../core/ui/statusbar';
@@ -208,6 +209,20 @@ function loadFrontEnd(parsed: Wad): string {
   }
 }
 
+// --- The screen between levels (Lesson 52b) ---
+let intermissionGraphics: IntermissionGraphics | null = null;
+
+/** Picks up the intermission's pictures if the WAD has them (a PWAD often doesn't); without them the finished level stays on screen. */
+function loadIntermissionScreen(parsed: Wad): string {
+  try {
+    intermissionGraphics = loadIntermission(parsed);
+    return '';
+  } catch (err) {
+    intermissionGraphics = null;
+    return ` · ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 // --- The 3D view's map-things overlay (Lesson 35a): N shows the counts per skill, K changes skill ---
 let mobjOverlay = params.get('mobjs') === '1';
 
@@ -298,6 +313,7 @@ function render(): void {
     // Something new to show? Keep what's on screen now, draw the new, and melt from one to the other.
     const start = wipesOn && game.wipes && !debugView() ? new Framebuffer(fb.width, fb.height, fb.pixels.slice()) : null; // wipe_StartScreen
     if (game.gamestate === 'demoscreen' && titlePictures) game.title.drawer(fb, titlePictures); // D_PageDrawer
+    else if (game.gamestate === 'intermission' && intermissionGraphics && !debugView()) game.intermission.drawer(fb, intermissionGraphics); // WI_Drawer
     else renderView();
     game.wiped();
     if (start) wipe = new Wipe(start, fb, game.rng); // wipe_EndScreen
@@ -423,10 +439,10 @@ let parsedWad: Wad | null = null;
 let wad: WadSummary | null = null;
 let wadStatus = 'loading…';
 
-/** What the status line says between levels, until there's a screen for it (Lesson 52b). */
+/** What the status line says when no level is being played. */
 function gamestateText(): string {
   if (game.gamestate === 'demoscreen') return ' stopped: the title';
-  if (game.gamestate === 'intermission') return ` finished: use for ${game.next ?? 'the end'}`;
+  if (game.gamestate === 'intermission') return ` finished: next, ${game.next ?? 'the end'}`;
   return game.gamestate === 'finale' ? ' finished: the end' : '';
 }
 
@@ -587,7 +603,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed) + loadBorder(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed) + loadBorder(parsed) + loadIntermissionScreen(parsed);
     setLevelSource(parsed);
     level = null;
     automap = null;
@@ -681,6 +697,8 @@ function runTic(): void {
   if (game.level !== level) followLevel();
   else if (game.gamestate !== gamestate) showStatus();
   if (starting) setView('3d'); // G_InitNew: automapactive = false
+  // G_DoCompleted → AM_Stop: the next level starts in the 3D view.
+  if (gamestate === 'level' && game.gamestate !== 'level' && view === 'automap') setView('3d');
   // P_KillMobj → AM_Stop: don't die in the automap, switch view prior to dying.
   if (!wasDead && game.player?.playerstate === PST_DEAD && view === 'automap') setView('3d');
   if (automap && view === 'automap') automapTicker(automap, game.player?.mo ?? null, automapControls());
@@ -752,7 +770,7 @@ function togglePause(): void {
  * game doesn't see it.
  */
 function automapKeyDown(code: string): boolean {
-  if (code === 'Tab' && level && (view === '3d' || view === 'automap')) {
+  if (code === 'Tab' && level && game.gamestate === 'level' && (view === '3d' || view === 'automap')) {
     setView(view === '3d' ? 'automap' : '3d');
     return true;
   }

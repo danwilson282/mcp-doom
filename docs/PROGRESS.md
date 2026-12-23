@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 52b
+**Current lesson:** 52c
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -81,7 +81,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 51a | The title screen & menus | done | lesson/51a-title-menus | 2026-12-23 | skipped |
 | 51b | The options menu | done | lesson/51b-options-menu | 2026-12-23 | skipped |
 | 52a | The screen melt | done | lesson/52a-screen-melt | 2026-12-23 | skipped |
-| 52b | The intermission | todo | | | |
+| 52b | The intermission | done | lesson/52b-intermission | 2026-12-23 | skipped |
 | 52c | The finale | todo | | | |
 | 53 | Sound effects | todo | | | |
 | 54 | Positional sound & channels | todo | | | |
@@ -244,3 +244,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 52 split in three: 52a the screen melt, 52b the intermission, 52c the finale.
 - 2026-12-23 · Lesson 52a: the screen melt. `ui/wipe.ts` (`meltOffsets`, `Wipe`), `Game#wipes` and `wiped` (vanilla's `wipegamestate`), the shell's melt. It takes tics from the game, so it's off with `?paused=1` unless `?wipe=1`; `?wipe=0` turns it off in play.
 - 2026-12-23 · Lesson 52a: quiz skipped; take it later with `/quiz 52a`.
+- 2026-12-23 · Lesson 52b: the intermission. `ui/intermission.ts` (`Intermission`, `loadIntermission`), `game/parTimes.ts`, `Player#didsecret`, and `Game#doCompleted` fills in the tally. Moving on now takes two presses. Freedoom's episode maps, splats and pointers are blanks, so those are tested with made-up pictures. No map animations; its sounds come with Lesson 53.
+- 2026-12-23 · Lesson 52b: quiz skipped; take it later with `/quiz 52b`.

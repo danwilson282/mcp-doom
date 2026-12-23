@@ -104,6 +104,8 @@ export interface Player {
   itemcount: number;
   /** Secret sectors found this level (`secretcount`): the end-of-level tally's secrets (Lesson 52b). */
   secretcount: number;
+  /** Whether they've finished this episode's secret level: the intermission's map marks it. Lost by dying, like everything else. */
+  didsecret: boolean;
   /** How much of each ammo (`am_*`) is carried. */
   ammo: number[];
   /** The most of each ammo that can be carried: `maxammo`, doubled by the first backpack. */
@@ -189,6 +191,7 @@ export function newPlayer(mo: Mobj): Player {
     killcount: 0,
     itemcount: 0,
     secretcount: 0,
+    didsecret: false,
     // A fist, a pistol and 50 bullets.
     ammo: [50, 0, 0, 0],
     maxammo: [...maxammo],

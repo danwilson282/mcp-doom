@@ -8,7 +8,7 @@
  *
  * Built in: Lessons 13 (the automap), 40a (the pickup flash), 49 (the font and
  * the HUD's messages), 50 (the status bar), 51a (the menus and the title), 51b (the options),
- * 52a (the melt), 52b and 52c.
+ * 52a (the melt), 52b (the intermission) and 52c.
  */
 
 export {
@@ -49,6 +49,7 @@ export {
 export type { KeyEvent, NamedKey } from './events';
 export { drawText, type Font, loadFont, textWidth } from './font';
 export { HU_MSGTIMEOUT, Hud, mapTitle } from './hud';
+export { Intermission, type IntermissionGraphics, type IntermissionScreen, loadIntermission, type Tally } from './intermission';
 export { loadMenuGraphics, Menu, type MenuGraphics, type MenuHost, type MenuId } from './menu';
 export { defaultOptions, type Options } from './options';
 export { playerPalette } from './screenFlash';
