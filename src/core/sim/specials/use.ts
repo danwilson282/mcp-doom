@@ -1,7 +1,7 @@
 // Pressing use: reaching out to the line in front of you and doing what its
 // special says. Our P_UseLines and PTR_UseTraverse (p_map.c) and
 // P_UseSpecialLine (p_switch.c), the door, locked door, lift, floor,
-// stairs, ceiling, donut and light specials so far.
+// stairs, ceiling, donut, light and exit specials.
 import type { Line } from '../../map/types';
 import { ML_SECRET } from '../../map/types';
 import { toFineIndex } from '../../math/angle';
@@ -77,7 +77,7 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * monster), true otherwise, even if the special did nothing. Our
  * `P_UseSpecialLine` (p_switch.c).
  *
- * Built so far, the door, locked door, lift, floor, stairs, ceiling and light specials:
+ * Built so far, the door, locked door, lift, floor, stairs, ceiling, light and exit specials:
  *
  * | special | kind | does |
  * |---|---|---|
@@ -103,12 +103,14 @@ const MONSTER_USABLE = new Set([1, 32, 33, 34]);
  * | 66, 67, 68 | switch, repeatable (SR) | the same three |
  * | 9 | switch, once (S1) | donut (`evDoDonut`) |
  * | 138, 139 | switch, repeatable (SR) | tagged lights on (255) or very dark (35) (`evLightTurnOn`); always flips |
+ * | 11, 51 | switch, once (S1) | the exit, the secret exit (`G_ExitLevel`, `G_SecretExitLevel`) |
  *
  * A switch that worked flips its texture (`changeSwitchTexture`); one that
  * started nothing (its sectors were all busy) stays as it is, special and all.
  * The light switches can't fail, so they always flip.
  *
- * Every other special does nothing yet: exits (Lesson 48).
+ * The exits only leave a note, `world.exit`: the game ends the level at the
+ * start of the next tic.
  */
 export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: LineSide): boolean {
   // Use the back sides of VERY SPECIAL lines... (vanilla's comment; only an
@@ -137,6 +139,14 @@ export function useSpecialLine(world: UseWorld, thing: Mobj, line: Line, side: L
       break;
 
     // Switches, once (S1).
+    case 11: // Exit level
+      changeSwitchTexture(world, line, false);
+      world.exit = 'normal';
+      break;
+    case 51: // Secret EXIT
+      changeSwitchTexture(world, line, false);
+      world.exit = 'secret';
+      break;
     case 29:
       if (evDoDoor(world, line, 'normal')) changeSwitchTexture(world, line, false);
       break;

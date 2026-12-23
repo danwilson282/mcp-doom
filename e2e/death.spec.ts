@@ -79,8 +79,8 @@ test.describe('dying on MAP01 and starting again', () => {
     const game = new Game();
     game.pics = initPicAnimation(renderer!.textures, renderer!.flats);
     renderer!.translation = game.pics.translation;
-    game.levelLoader = () => loadLevel(wad!, 'MAP01');
-    game.loadLevel(game.levelLoader());
+    game.levels = { maps: ['MAP01'], load: (map) => loadLevel(wad!, map) };
+    game.loadLevel(game.levels.load('MAP01'));
     placePlayer(game.level!, game.player!, SPOT.x * FRACUNIT, SPOT.y * FRACUNIT, SPOT.angle);
     const out = {} as Record<CheckName, Check>;
     const builder = new TicCmdBuilder();

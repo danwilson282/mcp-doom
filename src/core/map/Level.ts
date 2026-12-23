@@ -16,6 +16,8 @@ import type { Line, MapGeometry, MapThing, Node, Seg, Subsector } from './types'
  * once (handy for tests and, later, headless agents).
  */
 export interface Level extends MapGeometry {
+  /** The map's name, in capitals: MAP01, E1M1. */
+  name: string;
   segs: Seg[];
   subsectors: Subsector[];
   /** The BSP tree. The root is the last node. */
@@ -98,5 +100,5 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
   groupLines(geometry, blockmap);
   const blocklinks = new Array<Mobj | null>(blockmap.bmapwidth * blockmap.bmapheight).fill(null);
-  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null, useSpecialLine: null, shootSpecialLine: null, attackrange: 0 };
+  return { name: mapName.toUpperCase(), ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null, useSpecialLine: null, shootSpecialLine: null, attackrange: 0 };
 }

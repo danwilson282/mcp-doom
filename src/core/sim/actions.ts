@@ -57,7 +57,7 @@ export type ActionFn = (mo: Mobj) => void;
 
 /** Every mobj action info.c names, still a stub, with the lesson that builds it. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 48: bosses that end a level.
+  // Lesson 48c: bosses that end a level.
   'A_BossDeath', 'A_KeenDie',
   // The MAP30 boss brain (no lesson yet).
   'A_BrainPain', 'A_BrainScream', 'A_BrainDie', 'A_BrainAwake', 'A_BrainSpit', 'A_SpawnSound', 'A_SpawnFly',

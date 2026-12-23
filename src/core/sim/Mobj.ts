@@ -56,7 +56,7 @@ export class Mobj extends Thinker {
    * waits until it's 0 before its first attack (Lesson 46). Starts at the
    * type's `reactiontime`.
    *
-   * Not built yet: on nightmare it starts at 0 (Lesson 48).
+   * Not built yet: on nightmare it starts at 0 (Lesson 48b).
    */
   reactiontime: number;
 

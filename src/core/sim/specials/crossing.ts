@@ -10,10 +10,11 @@ import { evDoDoor } from './doors';
 import { evBuildStairs, evDoFloor, type FloorWorld } from './floors';
 import { evLightTurnOn, evStartLightStrobing, evTurnTagLightsOff } from './lights';
 import { evDoPlat, evStopPlat, type PlatWorld } from './plats';
+import type { World } from '../spawn';
 import { evTeleport } from './teleport';
 
-/** What a line special needs from the world: what every mover needs, the active ceilings and lifts, and what a teleport stomps with. */
-export type SpecialWorld = CeilingWorld & PlatWorld & FloorWorld & TeleportWorld;
+/** What a line special needs from the world: what every mover needs, the active ceilings and lifts, what a teleport stomps with, and the exit note. */
+export type SpecialWorld = CeilingWorld & PlatWorld & FloorWorld & TeleportWorld & Pick<World, 'exit'>;
 
 /**
  * Projectiles that never trigger lines, by `mobjtype_t` name: the player's
@@ -70,6 +71,7 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * | 81, 79, 80 | repeatable (WR) | the same |
  * | 104 | once (W1) | tagged lights off: down to the darkest neighbour's (`evTurnTagLightsOff`) |
  * | 17 | once (W1) | tagged lights strobe, slow and out of step (`evStartLightStrobing`) |
+ * | 52, 124 | W1 | the exit, the secret exit (`G_ExitLevel`, `G_SecretExitLevel`) |
  *
  * A W1 line's special is cleared after it fires, whatever it did: unlike a
  * switch, it doesn't check whether a sector started. Either side works;
@@ -82,7 +84,8 @@ const MONSTER_CROSSABLE = new Set([39, 97, 125, 126, 4, 10, 88]);
  * VANILLA QUIRK: line 40 starts the ceiling first, which claims the sector
  * (`specialdata`), so the floor finds it busy and never moves.
  *
- * Not built yet: exits (Lesson 48).
+ * The exits only leave a note, `world.exit`: the game ends the level at the
+ * start of the next tic. Their specials aren't cleared.
  */
 export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide, thing: Mobj): void {
   // Triggers that other things can activate.
@@ -94,6 +97,12 @@ export function crossSpecialLine(world: SpecialWorld, line: Line, side: LineSide
 
   switch (line.special) {
     // TRIGGERS (W1): all from here to RETRIGGERS.
+    case 52: // EXIT!
+      world.exit = 'normal';
+      break;
+    case 124: // Secret EXIT
+      world.exit = 'secret';
+      break;
     case 2:
       evDoDoor(world, line, 'open');
       line.special = 0;

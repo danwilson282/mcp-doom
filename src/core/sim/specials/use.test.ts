@@ -321,3 +321,23 @@ describe('useSpecialLine (P_UseSpecialLine): locked switches', () => {
     expect(player.message).toBe('You need a blue key to activate this object');
   });
 });
+
+describe('exit switches (P_UseSpecialLine)', () => {
+  it.each([
+    [11, 'normal'],
+    [51, 'secret'],
+  ] as const)('%i asks for the %s exit, and is spent (S1)', (special, exit) => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westFace]: { special } }));
+    expect(world.exit).toBeNull();
+    useLines(world, player);
+    expect(world.exit).toBe(exit);
+    expect(world.level.lines[DOOR_LINE.westFace]!.special).toBe(0);
+  });
+
+  it('monsters can’t use them', () => {
+    const { world } = doorWorld(doorMap({ [DOOR_LINE.westFace]: { special: 11 } }));
+    const imp = spawnMobj(world, toFixed(96), toFixed(32), 0, mobjinfo[mobjType('MT_TROOP')]!);
+    expect(useSpecialLine(world, imp, world.level.lines[DOOR_LINE.westFace]!, 0)).toBe(false);
+    expect(world.exit).toBeNull();
+  });
+});

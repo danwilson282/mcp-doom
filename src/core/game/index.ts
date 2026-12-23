@@ -3,15 +3,16 @@
  * pure half of d_main.c (`D_Display`'s "which drawer for this gamestate").
  *
  * Owns: time (`gametic`), the TicCmd type and how keys become one
- * (`G_BuildTiccmd`), and `G_Ticker`. Will own: gamestate (level,
- * intermission, finale, demo screen), level start and exit, skill, and demo
- * playback. This is the `step(ticcmd) → observation` boundary that the
+ * (`G_BuildTiccmd`), `G_Ticker`, the gamestate (level, intermission,
+ * finale), level start and exit, and skill. Will own: the title screen and
+ * demo playback. This is the `step(ticcmd) → observation` boundary that the
  * platforms (and the future MCP server) call.
  *
- * Built in: Lessons 14, 35a (skill levels), 48 and 57.
+ * Built in: Lessons 14, 35a (skill levels), 47, 48a and 57.
  */
 
-export { Game, TICRATE } from './Game';
+export { Game, type GameState, type LevelSource, TICRATE } from './Game';
+export { mapNumber, nextMap } from './mapOrder';
 export { sk_baby, sk_easy, sk_hard, sk_medium, sk_nightmare, type Skill, SKILLS } from './skill';
 export { BT_ATTACK, BT_USE, emptyTicCmd, type TicCmd } from './ticcmd';
 export {

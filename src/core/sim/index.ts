@@ -157,6 +157,8 @@ export {
   MAXHEALTH,
   CF_GODMODE,
   deathThink,
+  embody,
+  finishLevel,
   movePlayer,
   newPlayer,
   placePlayer,
@@ -187,6 +189,7 @@ export {
   spawnMapThings,
   spawnMobj,
   spawnPlayer,
+  type LevelExit,
   type World,
 } from './spawn';
 export {

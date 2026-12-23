@@ -211,6 +211,45 @@ export function newPlayer(mo: Mobj): Player {
 }
 
 /**
+ * Puts a player who's still alive in a new body, `mo`, on the next level:
+ * their health goes on it, and what belonged to the last level's moments
+ * (flashes, message, burst of fire) is reset. Weapons, ammo and armour are
+ * the player's own and stay. The other half of `P_SpawnPlayer` (p_mobj.c),
+ * with the counts `P_SetupLevel` zeroes. Returns `player`.
+ */
+export function embody(player: Player, mo: Mobj): Player {
+  player.mo = mo;
+  mo.player = player;
+  mo.health = player.health;
+  player.refire = 0;
+  player.message = null;
+  player.damagecount = 0;
+  player.bonuscount = 0;
+  player.extralight = 0;
+  player.fixedcolormap = 0;
+  player.viewheight = VIEWHEIGHT;
+  player.viewz = (mo.z + VIEWHEIGHT) | 0;
+  player.attacker = null; // vanilla leaves a pointer into the old level
+  player.killcount = player.itemcount = player.secretcount = 0;
+  return player;
+}
+
+/**
+ * The level is over: takes away what doesn't leave it, the power-ups and
+ * the keys, and whatever was tinting the view. Our `G_PlayerFinishLevel`
+ * (g_game.c).
+ */
+export function finishLevel(player: Player): void {
+  player.powers.fill(0);
+  player.cards.fill(false);
+  player.mo.flags &= ~MF_SHADOW; // cancel invisibility
+  player.extralight = 0; // cancel gun flashes
+  player.fixedcolormap = 0; // cancel ir gogles
+  player.damagecount = 0; // no palette changes
+  player.bonuscount = 0;
+}
+
+/**
  * Moves `player`'s body to (x, y) (fixed), facing `angle`, at rest with its
  * feet on the floor of the sector under that point, eyes VIEWHEIGHT above
  * them: refiled in its new sector's and block's lists. Not in vanilla: the
