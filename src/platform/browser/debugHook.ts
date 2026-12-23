@@ -49,6 +49,8 @@ export interface McpDoomDebugHook {
   map(): string | null;
   /** What the game is showing: a level, the intermission, the finale or the title (Lesson 51a); and, in the intermission, the next map (null: the end) (Lesson 48a). */
   gamestate(): { gamestate: GameState; next: string | null };
+  /** How far the demo playing has got, in tics, or null if none is (Lesson 57). */
+  demo(): { tic: number; length: number } | null;
   /** The menu open, the item the skull is on, and the question showing instead of it, if any; or null with none open (Lesson 51a). */
   menu(): MenuShown | null;
   /** The settings the options menu changes (Lesson 51b). */

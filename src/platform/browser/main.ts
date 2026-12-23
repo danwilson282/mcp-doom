@@ -1,7 +1,7 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
 import { type GenMidi, loadSong, loadSound, parseGenMidi, SoundChannels, type SfxName } from '../../core/audio';
-import { Game, scaleMouse, type Skill, SKILLS, TicCmdBuilder } from '../../core/game';
+import { Game, loadDemo, type PlayableDemo, scaleMouse, type Skill, SKILLS, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
 import {
@@ -508,6 +508,17 @@ function showStatus(text = wadStatus): void {
   status.textContent = `${engineBanner()} · ${text}${map} · skill ${game.skill + 1} · view ${view} · ${colour}`;
 }
 
+/** A demo for the title screen. One we can't play is left out, with a note in the console saying why. */
+function findDemo(wadLoaded: Wad, name: string): PlayableDemo | null {
+  if (wadLoaded.findLumpIndex(name) < 0) return null;
+  try {
+    return loadDemo(wadLoaded, name);
+  } catch (err) {
+    console.info(err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
 /** Tells the game where its levels come from: the WAD just loaded. */
 function setLevelSource(wadLoaded: Wad): void {
   // The sim measures wall textures too (raise to texture: textureheight[]).
@@ -515,6 +526,7 @@ function setLevelSource(wadLoaded: Wad): void {
   game.levels = {
     maps: listMaps(wadLoaded),
     load: (map) => loadLevel(wadLoaded, map),
+    demo: (name) => findDemo(wadLoaded, name),
     ...(wallTextures ? { textureheight: (texture: string) => wallTextures.heightOf(texture) } : {}),
   };
 }
@@ -524,6 +536,7 @@ function loadMap(name: string): void {
   if (!parsedWad) return;
   game.menu.close();
   wipe = null; // melt to this instead
+  game.stopDemo(); // before we read the skill: the demo has its own
   try {
     game.initNew(game.skill, name.toUpperCase());
     followLevel();
@@ -948,7 +961,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (mouseLocked()) {
     e.preventDefault();
     mouse.down(e.button);
-  } else if (e.button === 0 && view === '3d' && level && game.gamestate === 'level' && !game.menu.active) {
+  } else if (e.button === 0 && view === '3d' && level && game.gamestate === 'level' && !game.demo && !game.menu.active) {
     // This click only takes hold: it doesn't fire. A refusal (too soon after Escape) means clicking again.
     void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
   }
@@ -998,6 +1011,7 @@ installDebugHook({
   setPalette,
   map: () => mapName,
   gamestate: () => ({ gamestate: game.gamestate, next: game.next }),
+  demo: () => game.demo,
   menu: () => (game.menu.active ? { menu: game.menu.current, item: game.menu.itemOn, message: game.menu.message } : null),
   options: () => ({ ...game.options }),
   mouseLocked,

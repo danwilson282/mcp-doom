@@ -5,6 +5,11 @@ import { Framebuffer } from '../render/Framebuffer';
 import { Wad } from '../wad/Wad';
 import { loadTitlePictures, Title } from './title';
 
+/** A tic with no demos to play: straight on to the next page. */
+function tick(title: Title): void {
+  if (title.ticker()) while (title.next() !== null);
+}
+
 /** Each page and how many tics it stays, over `tics` tics. */
 function pages(title: Title, tics: number): string[] {
   const runs: { page: string; tics: number }[] = [];
@@ -12,7 +17,7 @@ function pages(title: Title, tics: number): string[] {
     const last = runs.at(-1);
     if (last?.page === title.page) last.tics++;
     else runs.push({ page: title.page, tics: 1 });
-    title.ticker();
+    tick(title);
   }
   return runs.map((r) => `${r.page} ${r.tics}`);
 }
@@ -30,10 +35,24 @@ describe('Title (D_StartTitle, D_PageTicker, D_AdvanceDemo)', () => {
     expect(pages(title, 170 + 200 + 200 + 1)).toEqual(['TITLEPIC 170', 'CREDIT 200', 'HELP2 200', 'TITLEPIC 1']);
   });
 
+  it('a demo between each two pages, in a circle; the last page stays until it starts', () => {
+    const steps = (mapxx: boolean, n: number): string[] => {
+      const title = new Title();
+      title.start(mapxx);
+      return Array.from({ length: n }, () => title.next() ?? title.page);
+    };
+    expect(steps(true, 6)).toEqual(['DEMO1', 'CREDIT', 'DEMO2', 'TITLEPIC', 'DEMO3', 'TITLEPIC']);
+    expect(steps(false, 7)).toEqual(['DEMO1', 'CREDIT', 'DEMO2', 'HELP2', 'DEMO3', 'DEMO4', 'TITLEPIC']);
+    const title = new Title();
+    title.start(true);
+    title.next();
+    expect(title.page).toBe('TITLEPIC');
+  });
+
   it('starting again goes back to the title', () => {
     const title = new Title();
     title.start(true);
-    for (let i = 0; i < 400; i++) title.ticker();
+    for (let i = 0; i < 400; i++) tick(title);
     expect(title.page).toBe('CREDIT');
     title.start(true);
     expect(title.page).toBe('TITLEPIC');
@@ -46,7 +65,7 @@ describe('Title (D_StartTitle, D_PageTicker, D_AdvanceDemo)', () => {
     const fb = new Framebuffer();
     title.drawer(fb, pictures);
     expect([fb.getPixel(0, 0), fb.getPixel(319, 199)]).toEqual([9, 9]);
-    for (let i = 0; i < 385; i++) title.ticker();
+    for (let i = 0; i < 385; i++) tick(title);
     title.drawer(fb, pictures);
     expect([fb.getPixel(0, 0), fb.getPixel(319, 199)]).toEqual([0, 0]);
   });
