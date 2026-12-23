@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 48b
+**Current lesson:** 48c
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -74,7 +74,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 46d | Special monsters: lost souls, pain elementals & arch-viles | done | lesson/46d-special-monsters | 2026-12-23 | skipped |
 | 47 | Damage, player death & restart | done | lesson/47-damage-player-death-restart | 2026-12-23 | skipped |
 | 48a | Level flow | done | lesson/48a-level-flow | 2026-12-23 | skipped |
-| 48b | Skill levels | todo | | | |
+| 48b | Skill levels | done | lesson/48b-skill-levels | 2026-12-23 | skipped |
 | 48c | Boss deaths | todo | | | |
 | 49 | Fonts & HUD messages | todo | | | |
 | 50 | The status bar | todo | | | |
@@ -225,3 +225,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 48 split into 48a (level flow), 48b (skill levels) and 48c (boss deaths: `A_BossDeath`, `A_KeenDie`): three separate ideas. Lesson count 73.
 - 2026-12-23 · Lesson 48a: level flow. `game/mapOrder.ts` (`nextMap`, `mapNumber`, `endsEpisode`); `Level.name`; `World.exit` set by lines 11, 51, 52, 124 and sector special 11 (health ≤ 10), acted on at the start of the next tic; `Game`: `initNew` (clears the RNG), `gamestate` ('level', 'intermission', 'finale'), `next`, `problem`, `levels: LevelSource` (replaces Lesson 47's `levelLoader`); `finishLevel`, `embody`; `spawnPlayer` reuses a living player (so two starts make a voodoo doll). `world.gamemap` is now real, so monsters telefrag on MAP30. The intermission is a placeholder that waits for a new press (Lesson 52). Shell: `followLevel`, hook `gamestate()`; picking a map or skill is now a new game.
 - 2026-12-23 · Lesson 48a: quiz skipped; take it later with `/quiz 48a`.
+- 2026-12-23 · Lesson 48b: skill levels. `sim/fast.ts` (`stateTics`, `flyingSpeed`: looked up per world, where vanilla edits its shared tables, so games side by side don't affect each other); `spawnMobj` gives no reaction time on nightmare; `mobjThinker` counts a dead monster's tics in `movecount` and calls `nightmareRespawn` (`spawn.ts`). The table of what each skill changes is in `skill.ts` and `skill.test.ts`. No `-fast` or `-respawn` switches.
+- 2026-12-23 · Lesson 48b: quiz skipped; take it later with `/quiz 48b`.

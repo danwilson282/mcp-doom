@@ -8,6 +8,7 @@ import { FixedMul, FRACUNIT } from '../math/fixed';
 import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
 import { aimLineAttack } from './attack';
+import { flyingSpeed } from './fast';
 import type { MobjInfo } from './info';
 import { approxDistance, tryMove } from './map';
 import type { Mobj, MobjWorld } from './Mobj';
@@ -80,12 +81,13 @@ export function spawnMissile(world: MobjWorld, source: Mobj, dest: Mobj, info: M
     an = (an + ((left - world.rng.pRandom()) << 20)) >>> 0;
   }
   th.angle = an;
+  const speed = flyingSpeed(world, info);
   const fine = toFineIndex(an);
-  th.momx = FixedMul(info.speed, finecosine[fine]!);
-  th.momy = FixedMul(info.speed, finesine[fine]!);
+  th.momx = FixedMul(speed, finecosine[fine]!);
+  th.momy = FixedMul(speed, finesine[fine]!);
 
   let dist = approxDistance((dest.x - source.x) | 0, (dest.y - source.y) | 0);
-  dist = Math.trunc(dist / info.speed);
+  dist = Math.trunc(dist / speed);
   if (dist < 1) dist = 1;
   th.momz = Math.trunc(((dest.z - source.z) | 0) / dist);
 

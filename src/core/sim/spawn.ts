@@ -8,11 +8,12 @@ import type { Line, MapThing } from '../map/types';
 import { ANG45 } from '../math/angle';
 import { FRACBITS } from '../math/fixed';
 import type { Random } from '../math/random';
-import { setThingPosition } from './map';
+import { checkPosition, setThingPosition } from './map';
 import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, mobjType } from './info';
 import { Mobj, type MobjWorld } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
 import { embody, newPlayer, type Player, PST_LIVE } from './player';
+import { removeMobj } from './mobjState';
 import { setupPsprites } from './pspr';
 import { type Ceiling, MAXCEILINGS } from './specials/ceilings';
 import { touchSpecialThing } from './interaction';
@@ -177,6 +178,7 @@ export function spawnMobj(world: MobjWorld, x: number, y: number, z: number, inf
   mobj.world = world;
   mobj.x = x;
   mobj.y = y;
+  if (world.skill === sk_nightmare) mobj.reactiontime = 0;
   // VANILLA QUIRK: every spawn, even a lamp's or a bullet puff's, rolls
   // P_Random here, so the number of things spawned shifts every later roll.
   // Demos depend on it.
@@ -307,6 +309,39 @@ export function spawnMapThing(world: World, mthing: MapThing): Mobj | null {
   mobj.angle = Math.imul(ANG45, Math.trunc(mthing.angle / 45)) >>> 0;
   if (mthing.options & MTF_AMBUSH) mobj.flags |= MF_AMBUSH;
   return mobj;
+}
+
+/**
+ * Brings a dead monster back, on nightmare: a new one of its type where the
+ * map first put it, with fog there and where the body lay, and the body
+ * removed. Nothing happens if something solid is on the spot: the body goes
+ * on rolling its dice (`mobjThinker`). Our `P_NightmareRespawn` (p_mobj.c).
+ *
+ * It isn't added to `totalkills`, so killing it again takes the end-of-level
+ * kills past 100%.
+ *
+ * VANILLA QUIRK: a monster the map didn't place has an empty spawn point,
+ * so it comes back at (0, 0), facing east, if there's room there.
+ */
+export function nightmareRespawn(mobj: Mobj): void {
+  const { world, spawnpoint } = mobj;
+  const x = (spawnpoint?.x ?? 0) << FRACBITS;
+  const y = (spawnpoint?.y ?? 0) << FRACBITS;
+  // Something is occupying its position?
+  if (!checkPosition(world.level, mobj, x, y)) return;
+
+  // Fog at the old spot because of the removal of the body, and at the new one.
+  const fog = mobjinfo[mobjType('MT_TFOG')]!;
+  spawnMobj(world, mobj.x, mobj.y, mobj.subsector.sector.floorheight, fog);
+  spawnMobj(world, x, y, ONFLOORZ, fog);
+
+  const z = mobj.info.flags & MF_SPAWNCEILING ? ONCEILINGZ : ONFLOORZ;
+  const mo = spawnMobj(world, x, y, z, mobj.info);
+  mo.spawnpoint = spawnpoint;
+  mo.angle = Math.imul(ANG45, Math.trunc((spawnpoint?.angle ?? 0) / 45)) >>> 0;
+  if (spawnpoint && spawnpoint.options & MTF_AMBUSH) mo.flags |= MF_AMBUSH;
+  mo.reactiontime = 18;
+  removeMobj(mobj);
 }
 
 /** How many mobjs a map's things make, and how many count as kills and as items. */

@@ -90,8 +90,8 @@ export class Game {
 
   /**
    * A new game: at `skill`, on `map`, with a fresh player and the random
-   * numbers from the start. Our `G_InitNew` (g_game.c), without the fast
-   * monsters of nightmare (Lesson 48b).
+   * numbers from the start. Our `G_InitNew` (g_game.c). (Vanilla also edits
+   * its tables here for nightmare's fast monsters: see sim/fast.ts.)
    */
   initNew(skill: Skill, map: string): void {
     this.skill = skill;
