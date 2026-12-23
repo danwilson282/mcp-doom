@@ -218,6 +218,46 @@ const KEY_ITEMS: Readonly<Record<string, CardType>> = {
   RSKU: it_redskull,
 };
 
+/** What picking up each item says, by sprite: the `GOT…` strings (d_englsh.h, linuxdoom-1.10, GPL-2.0). */
+const PICKUP_MESSAGES: Readonly<Record<string, string>> = {
+  ARM1: 'Picked up the armor.',
+  ARM2: 'Picked up the MegaArmor!',
+  BON1: 'Picked up a health bonus.',
+  BON2: 'Picked up an armor bonus.',
+  SOUL: 'Supercharge!',
+  MEGA: 'MegaSphere!',
+  STIM: 'Picked up a stimpack.',
+  MEDI: 'Picked up a medikit.',
+  BKEY: 'Picked up a blue keycard.',
+  YKEY: 'Picked up a yellow keycard.',
+  RKEY: 'Picked up a red keycard.',
+  BSKU: 'Picked up a blue skull key.',
+  YSKU: 'Picked up a yellow skull key.',
+  RSKU: 'Picked up a red skull key.',
+  PINV: 'Invulnerability!',
+  PSTR: 'Berserk!',
+  PINS: 'Partial Invisibility',
+  SUIT: 'Radiation Shielding Suit',
+  PMAP: 'Computer Area Map',
+  PVIS: 'Light Amplification Visor',
+  CLIP: 'Picked up a clip.',
+  AMMO: 'Picked up a box of bullets.',
+  SHEL: 'Picked up 4 shotgun shells.',
+  SBOX: 'Picked up a box of shotgun shells.',
+  ROCK: 'Picked up a rocket.',
+  BROK: 'Picked up a box of rockets.',
+  CELL: 'Picked up an energy cell.',
+  CELP: 'Picked up an energy cell pack.',
+  BPAK: 'Picked up a backpack full of ammo!',
+  BFUG: 'You got the BFG9000!  Oh, yes.',
+  MGUN: 'You got the chaingun!',
+  CSAW: 'A chainsaw!  Find some meat!',
+  LAUN: 'You got the rocket launcher!',
+  PLAS: 'You got the plasma gun!',
+  SHOT: 'You got the shotgun!',
+  SGN2: 'You got the super shotgun!',
+};
+
 /** The power-up items, by sprite. */
 const POWER_ITEMS: Readonly<Record<string, PowerType>> = {
   PINV: pw_invulnerability,
@@ -284,8 +324,9 @@ const AMMO_ITEMS: Readonly<Record<string, readonly [AmmoType, number]>> = {
  * don't need) stays on the floor; so does a weapon in a co-op game, and a key in any net game. One that's taken counts towards the item tally if it has
  * MF_COUNTITEM, leaves the world, and adds BONUSADD to the gold flash.
  *
- * Not built yet: the pickup messages (Lesson 49), the pickup sounds (Lesson
- * 53), and vanilla leaves a megasphere alone outside Doom II (`gamemode !=
+ * It leaves the player the item's message (`PICKUP_MESSAGES`), for the HUD.
+ *
+ * Not built yet: the pickup sounds (Lesson 53), and vanilla leaves a megasphere alone outside Doom II (`gamemode !=
  * commercial`), which we don't track.
  */
 export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mobj): void {
@@ -336,9 +377,9 @@ export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mo
       if (!giveBody(player, 10)) return;
       break;
     case 'MEDI':
-      // VANILLA QUIRK: the "medikit that you REALLY need!" message (Lesson
-      // 49) is chosen by `health < 25` *after* the 25 are given: even from
-      // 0 health that's 25, so it never shows.
+      // VANILLA QUIRK: the "medikit that you REALLY need!" message is chosen
+      // by `health < 25` *after* the 25 are given: even from 0 health
+      // that's 25, so it never shows, and we leave it out.
       if (!giveBody(player, 25)) return;
       break;
 
@@ -398,6 +439,7 @@ export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mo
     case 'BSKU':
     case 'YSKU':
     case 'RSKU':
+      if (!player.cards[KEY_ITEMS[sprite]!]) player.message = PICKUP_MESSAGES[sprite]!;
       giveCard(player, KEY_ITEMS[sprite]!);
       if (world.netgame) return;
       break;
@@ -406,6 +448,7 @@ export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mo
       throw new Error('P_SpecialThing: Unknown gettable thing');
   }
 
+  if (!(sprite in KEY_ITEMS)) player.message = PICKUP_MESSAGES[sprite]!;
   if (special.flags & MF_COUNTITEM) player.itemcount++;
   removeMobj(special);
   player.bonuscount += BONUSADD;

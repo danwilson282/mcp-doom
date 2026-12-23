@@ -772,7 +772,7 @@ Every lesson below uses these fields:
 - **You'll build:** `src/core/ui/font.ts` (`loadFont`, `drawText`, `textWidth`) and `src/core/ui/hud.ts` (message line, map title on the automap).
 - **Tests:** Text width maths; character mapping; message expiry timing; hash of rendered text.
 - **Observable outcome:** 📸 Picking up an item shows a HUD message that disappears after the original duration; screenshot of the message.
-- **Done when:** Picking up an item shows a message that fades after the original duration.
+- **Done when:** Picking up an item shows a message that goes after the original duration (4 seconds).
 - **Original refs:** `hu_stuff.c` (`HU_Init`, `HU_Ticker`, `HU_Drawer`), `hu_lib.c`.
 - **Size:** S
 

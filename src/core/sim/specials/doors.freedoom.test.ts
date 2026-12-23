@@ -94,7 +94,7 @@ describeIfWad('freedoom2.wad', 'MAP04’s blue door and blue keycard (freedoom2.
     const { game, player, door } = m;
     useDoor(m);
     expect(door.specialdata).toBeNull();
-    expect(player.message).toBe('You need a blue key to open this door');
+    expect(game.hud.message).toBe('You need a blue key to open this door');
 
     // East of the keycard at (−524, 948), on the floor below its ledge, walking west: up the 24-unit step and over it.
     placePlayer(m.level, player, toFixed(-440), toFixed(948), ANG180);

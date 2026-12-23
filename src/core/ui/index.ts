@@ -6,7 +6,8 @@
  * Will own: the automap, status bar, HUD messages, menus, intermission,
  * finale and screen melt, all drawn into the same palette-index framebuffer.
  *
- * Built in: Lessons 13 (the automap), 40a (the pickup flash) and 49–52.
+ * Built in: Lessons 13 (the automap), 40a (the pickup flash), 49 (the font and
+ * the HUD's messages) and 50–52.
  */
 
 export {
@@ -44,4 +45,6 @@ export {
   zoomAutomap,
   zoomOutFull,
 } from './automap';
+export { drawText, type Font, loadFont, textWidth } from './font';
+export { HU_MSGTIMEOUT, Hud, mapTitle } from './hud';
 export { playerPalette } from './screenFlash';

@@ -8,7 +8,7 @@ import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { finecosine } from '../math/tables';
 import { Random } from '../math/random';
 import { Wad } from '../wad/Wad';
-import { mobjinfo, mobjType, states } from './info';
+import { mobjinfo, mobjType, sprnames, states } from './info';
 import { BASETHRESHOLD, damageMobj, giveAmmo, giveCard, givePower, giveWeapon, touchSpecialThing } from './interaction';
 import {
   am_cell,
@@ -38,7 +38,7 @@ import {
 import type { Mobj } from './Mobj';
 import { tryMove } from './map';
 import { setMobjState } from './mobjState';
-import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
 import { CF_GODMODE, type Player, PST_DEAD, PST_LIVE } from './player';
 import { playerAt } from '../../../test/helpers/thingAt';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
@@ -988,5 +988,41 @@ describe('touchSpecialThing: keys', () => {
     touch();
     expect(player.cards[it_bluecard]).toBe(true);
     expect([item.removed, player.itemcount, player.bonuscount]).toEqual([false, 0, 6]);
+  });
+});
+
+describe('touchSpecialThing: what it tells the player', () => {
+  /** Touches a new item whose picture is `sprite`; what the player is told, or null. */
+  function told(sprite: string, player: Partial<Player> = {}, netgame = false): string | null {
+    const w = world(sk_medium, netgame);
+    const p = playerAt(w.level, 64, 64);
+    Object.assign(p, { health: 50, ...player });
+    p.mo.health = p.health;
+    const type = mobjinfo.find((info) => info.flags & MF_SPECIAL && sprnames[states[info.spawnstate]!.sprite] === sprite)!;
+    touchSpecialThing(w, spawn(w, type.name), p.mo);
+    return p.message;
+  }
+
+  it('every item has its sentence (d_englsh.h)', () => {
+    const sprites = [...new Set(mobjinfo.filter((info) => info.flags & MF_SPECIAL).map((info) => sprnames[states[info.spawnstate]!.sprite]!))];
+    const lines = sprites.map((sprite) => [sprite, told(sprite)] as const);
+    expect(lines).toHaveLength(36);
+    expect(lines.filter(([, text]) => !text)).toEqual([]);
+    expect(Object.fromEntries(lines)).toMatchObject({
+      ARM1: 'Picked up the armor.',
+      BON1: 'Picked up a health bonus.',
+      MEDI: 'Picked up a medikit.',
+      SHEL: 'Picked up 4 shotgun shells.',
+      CSAW: 'A chainsaw!  Find some meat!',
+      RSKU: 'Picked up a red skull key.',
+    });
+  });
+
+  it('says nothing about an item it leaves on the floor', () => {
+    expect(told('STIM', { health: 100 })).toBeNull();
+  });
+
+  it('says nothing about a key the player already has, though it still takes it', () => {
+    expect(told('BKEY', { cards: [true, false, false, false, false, false] })).toBeNull();
   });
 });

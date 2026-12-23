@@ -129,7 +129,7 @@ test.describe('nightmare respawning on MAP01', () => {
 
   test('the browser goes the same way', async ({ page }) => {
     const run = simulate();
-    await page.goto('/?paused=1&map=MAP01&view=3d&skill=5');
+    await page.goto('/?paused=1&hud=0&map=MAP01&view=3d&skill=5');
     await page.waitForFunction(() => window.__mcpDoom !== undefined);
     await page.evaluate(() => window.__mcpDoom!.whenReady());
     await page.locator('canvas').click(); // focus the page for the keyboard

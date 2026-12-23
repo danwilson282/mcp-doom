@@ -65,6 +65,8 @@ export interface McpDoomDebugHook {
   player(): PlayerState | null;
   /** The player's health, armour, kills, items and secrets found, and pickup flash left, or null with no level. */
   stats(): PlayerStats | null;
+  /** The HUD's message on screen, or null (Lesson 49). */
+  message(): string | null;
   /**
    * Put the player at (x, y), in whole map units, facing `angle` (BAM), at
    * rest with their feet on the floor there, and redraw. A debug teleport:

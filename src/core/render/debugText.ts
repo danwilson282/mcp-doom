@@ -1,6 +1,6 @@
 // A tiny 3×5 pixel font for debug overlays, so counters can be drawn into
 // the framebuffer (and so show up in hashes and screenshots). Not the
-// game's font: that's the STCFN patches in the WAD (Lesson 49).
+// game's font: that's the STCFN patches in the WAD (ui/font.ts).
 import type { Framebuffer } from './Framebuffer';
 
 export const GLYPH_WIDTH = 3;
