@@ -2,9 +2,9 @@
 // Vanilla's `state_t` holds a C function pointer (`actionf_t`); our states
 // hold the function's name, and `setMobjState` looks it up here.
 //
-// Behaviours not built yet are stubs that do nothing: a monster chases
-// you but never attacks, since its attack states' actions are empty. The
-// lessons that build each behaviour swap the stub for the real thing. The weapon actions (`A_WeaponReady` … `A_FireBFG`) aren't
+// Behaviours not built yet are stubs that do nothing: an arch-vile
+// raises its arms but nothing burns. The lessons that build each behaviour
+// swap the stub for the real thing. The weapon actions (`A_WeaponReady` … `A_FireBFG`) aren't
 // here: the player's psprites run them, with (player, psprite), from
 // their own registry (weapons.ts).
 import { A_BFGSpray, A_Explode } from './attack';
@@ -16,14 +16,17 @@ import {
   A_CPosRefire,
   A_CyberAttack,
   A_FaceTarget,
+  A_Fall,
   A_FatAttack1,
   A_FatAttack2,
   A_FatAttack3,
   A_FatRaise,
   A_HeadAttack,
   A_Look,
+  A_Pain,
   A_PosAttack,
   A_SargAttack,
+  A_Scream,
   A_SkelFist,
   A_SkelMissile,
   A_SkelWhoosh,
@@ -31,6 +34,7 @@ import {
   A_SPosAttack,
   A_Tracer,
   A_TroopAttack,
+  A_XScream,
 } from './enemy';
 import type { Mobj } from './Mobj';
 
@@ -39,8 +43,6 @@ export type ActionFn = (mo: Mobj) => void;
 
 /** Every mobj action info.c names, still a stub, with the lesson that builds it. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 46c: pain and death.
-  'A_Pain', 'A_Fall', 'A_XScream', 'A_Scream',
   // Lesson 46d: lost souls, pain elementals, arch-viles, and the walk-sound actions.
   'A_SkullAttack', 'A_PainAttack', 'A_PainDie', 'A_VileChase', 'A_VileStart', 'A_VileTarget', 'A_VileAttack',
   'A_StartFire', 'A_Fire', 'A_FireCrackle', 'A_Metal', 'A_BabyMetal', 'A_Hoof',
@@ -67,14 +69,17 @@ export const actions: Record<string, ActionFn> = {
   A_CyberAttack,
   A_Explode,
   A_FaceTarget,
+  A_Fall,
   A_FatAttack1,
   A_FatAttack2,
   A_FatAttack3,
   A_FatRaise,
   A_HeadAttack,
   A_Look,
+  A_Pain,
   A_PosAttack,
   A_SargAttack,
+  A_Scream,
   A_SkelFist,
   A_SkelMissile,
   A_SkelWhoosh,
@@ -82,6 +87,7 @@ export const actions: Record<string, ActionFn> = {
   A_SPosAttack,
   A_Tracer,
   A_TroopAttack,
+  A_XScream,
 };
 
 /** The action called `name`. Throws on one the registry doesn't have. */

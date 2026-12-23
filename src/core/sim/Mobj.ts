@@ -1,6 +1,6 @@
 // A map object: anything that stands in the level and can be drawn, moved,
-// shot or picked up. Our `mobj_t` (p_mobj.h): the parts built so far. Its
-// threshold and the rest arrive with the lessons that use them.
+// shot or picked up. Our `mobj_t` (p_mobj.h): the parts built so far. The
+// rest arrive with the lessons that use them.
 import type { Level } from '../map/Level';
 import type { MapThing, Subsector } from '../map/types';
 import { type MobjInfo, states } from './info';
@@ -14,7 +14,7 @@ import { Thinker } from './thinkers';
  * acts: the level, the dice, and the thinker list for what it spawns.
  * Vanilla's play code reads all three from globals.
  */
-export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill' | 'gametic'>;
+export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill' | 'netgame' | 'gametic'>;
 
 export class Mobj extends Thinker {
   // Where it is. Map values are 16.16 fixed; `angle` is BAM.
@@ -83,9 +83,16 @@ export class Mobj extends Thinker {
   /**
    * Who this thing is after or came from: for a missile, whoever fired it
    * (so it can't hit them, and they get the blame for what it hurts). A
-   * monster, who it's after: the player it saw or heard (`A_Look`).
+   * monster, who it's after: the player it saw or heard (`A_Look`), or
+   * whoever last hurt it (`damageMobj`), player or not.
    */
   target: Mobj | null = null;
+  /**
+   * How much longer a monster sticks with its `target` whoever else hurts it
+   * (`threshold`): set to BASETHRESHOLD when someone hurts it (`damageMobj`),
+   * counted down by `A_Chase`. 0: the next to hurt it becomes its target.
+   */
+  threshold = 0;
   /** What a homing missile chases (`tracer`): the revenant rocket's quarry (`A_Tracer`). */
   tracer: Mobj | null = null;
 

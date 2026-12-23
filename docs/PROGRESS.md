@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 46c
+**Current lesson:** 46d
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -70,7 +70,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 45 | Monster AI I: look, wake & chase | done | lesson/45-monster-ai-look-wake-chase | 2026-12-22 | skipped |
 | 46a | Monsters attack: melee & bullets | done | lesson/46a-monsters-attack-melee-bullets | 2026-12-22 | skipped |
 | 46b | Monster missiles | done | lesson/46b-monster-missiles | 2026-12-23 | skipped |
-| 46c | Pain, death & infighting | todo | | | |
+| 46c | Pain, death & infighting | done | lesson/46c-pain-death-infighting | 2026-12-23 | skipped |
 | 46d | Special monsters: lost souls, pain elementals & arch-viles | todo | | | |
 | 47 | Damage, player death & restart | todo | | | |
 | 48 | Level flow & skill | todo | | | |
@@ -214,3 +214,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 46a: quiz skipped; take it later with `/quiz 46a`.
 - 2026-12-22 · Lesson 46b: monster missiles. `missiles.ts`: `spawnMissile` (= `P_SpawnMissile`: z + 32, `target` = thrower, aimed by `pointToAngle2` at dest, MF_SHADOW `(P_Random − P_Random) << 20` left first, flight = trunc(approxDistance / speed) ≥ 1, `momz` = trunc(dz / flight), `checkMissileSpawn`). `enemy.ts`: `clawOrThrow` behind `A_TroopAttack` (×3 of r%8+1 / MT_TROOPSHOT), `A_HeadAttack` (×10 of r%6+1 / MT_HEADSHOT), `A_BruisAttack` (no A_FaceTarget; ×10 of r%8+1 / MT_BRUISERSHOT); `A_BspiAttack` (MT_ARACHPLAZ), `A_CyberAttack` (MT_ROCKET); `FATSPREAD`, `veer`, `A_FatRaise`, `A_FatAttack1` (0, +1), `2` (0, −2), `3` (±½) (VANILLA QUIRK: the mancubus's own turn changes nothing); `A_SkelWhoosh`, `A_SkelFist` (×6 of r%10+1), `A_SkelMissile` (z + 16, extra step unlinked: quirk, `tracer`), `TRACEANGLE` 0xC000000, `A_Tracer` (`gametic & 3`; puff with `Level.attackrange`: quirk; MT_SMOKE at x − momx, momz 1, tics − r&3; turn/snap; momz ± 1/8 towards z + 40). New state: `Mobj.tracer`, `World.gametic` (in `MobjWorld`, set by `Game.tick`), `Level.attackrange` (set by `aimLineAttack`/`lineAttack`). `sectorSpecials.freedoom.test` (MAP03 nukage) now runs `nomonsters`. New e2e `fireball.spec.ts` (MAP01 (1328, −48) facing south; the imp at (1328, −432) throws on 54, bursts on the player on 91: 79 health; checks 80 and 93; screenshots `46b-fireball-flying.png`, `46b-fireball-burst.png`).
 - 2026-12-23 · Lesson 46b: quiz skipped; take it later with `/quiz 46b`.
+- 2026-12-23 · Lesson 46c: pain, death & infighting. `interaction.ts`: `BASETHRESHOLD` (100), the retarget at the end of `damageMobj` (`target` = `source`, `threshold` = 100; not while a grudge lasts except MT_VILE, never self or MT_VILE; in `spawnstate` → `seestate`, VANILLA QUIRK: first idle frame only; the killing blow returns before it, so a one-hit barrel blames nobody), `killMobj(world, target, source)` with `Player.killcount` (MF_COUNTKILL; every monster death in single player). `enemy.ts`: `A_Chase` counts `threshold` down (0 if the enemy is dead) and, in a netgame, looks for a visible player; `A_Look` clears it; `A_Scream` (set roll: podth % 3, bgdth % 2), `A_Fall` (−MF_SOLID), `A_Pain`/`A_XScream` (sound only, Lesson 53); `MonsterStatus.target`. `MobjWorld` gains `netgame`. Test trap: a failing `toBe(mobj)` hangs Jest printing the linked world; compare with `===`. `e2e/infighting.spec.ts`: MAP01 (1168, 784), stray shot tic 113, shotgunner killed by the zombie tic 224.
+- 2026-12-23 · Lesson 46c: quiz skipped; take it later with `/quiz 46c`.

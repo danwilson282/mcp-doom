@@ -329,7 +329,9 @@ export function radiusAttack(world: AttackWorld, spot: Mobj, source: Mobj | null
  * barrel killed by a blast goes off itself 12–15 tics later.
  *
  * A rocket's `target` is its shooter (so it hurts them too, if they're
- * close). A barrel's is null until Lesson 46 sets it when it's hurt.
+ * close). A barrel's is whoever last hurt it without destroying it
+ * (`damageMobj`), so null if one hit did it: then nobody gets the blame,
+ * and monsters caught in the blast don't turn on you.
  */
 export function A_Explode(thingy: Mobj): void {
   radiusAttack(thingy.world, thingy, thingy.target, 128);

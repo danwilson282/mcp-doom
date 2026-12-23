@@ -61,7 +61,7 @@ export interface McpDoomDebugHook {
   runTics(n: number): void;
   /** A snapshot of the player: their body's position, heights, facing and momentum, and their eyes (fixed point, BAM), or null with no level. */
   player(): PlayerState | null;
-  /** The player's health, armour, items and secrets found, and pickup flash left, or null with no level. */
+  /** The player's health, armour, kills, items and secrets found, and pickup flash left, or null with no level. */
   stats(): PlayerStats | null;
   /**
    * Put the player at (x, y), in whole map units, facing `angle` (BAM), at
@@ -113,7 +113,7 @@ export interface McpDoomDebugHook {
   setSightOverlay(on: boolean): void;
   /** Every living monster and whether it can see the player (what the S overlay colours), or null with no level (Lesson 44). */
   sight(): SightShown[] | null;
-  /** Every living monster: type, position (map units), state and whether it's awake, in thinker order; null with no level (Lesson 45). */
+  /** Every living monster: type, position (map units), state, whether it's awake and who it's after (Lesson 46c), in thinker order; null with no level (Lesson 45). */
   monsters(): MonsterStatus[] | null;
   /** Give player 1 power-up `power` (`pw_*`), as picking it up would, and redraw: our IDBEHOLD cheat. Ignored for an unknown number or with no level. */
   givePower(power: number): void;

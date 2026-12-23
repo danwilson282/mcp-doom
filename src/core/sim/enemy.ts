@@ -1,7 +1,7 @@
 // Monster brains: hearing, looking and chasing. Our slice of p_enemy.c
 // (P_NoiseAlert, P_RecursiveSound, P_LookForPlayers, A_Look, P_Move,
-// P_TryWalk, P_NewChaseDir, A_Chase, A_FaceTarget). Attacks, pain and
-// death are Lesson 46's.
+// P_TryWalk, P_NewChaseDir, A_Chase, A_FaceTarget), the attacks, and the
+// pain and death actions (A_Pain, A_Scream, A_XScream, A_Fall).
 import { sk_nightmare } from '../game/skill';
 import type { Level } from '../map/Level';
 import { ML_SOUNDBLOCK, ML_TWOSIDED, type Sector } from '../map/types';
@@ -18,7 +18,7 @@ import { spawnMobj } from './spawn';
 import { FLOATSPEED } from './mobjMove';
 import { Mobj, type MobjWorld } from './Mobj';
 import type { MobjInfo } from './info';
-import { MF_AMBUSH, MF_COUNTKILL, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
+import { MF_AMBUSH, MF_COUNTKILL, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
 import { setMobjState } from './mobjState';
 import { checkSight } from './sight';
 import type { Thinker } from './thinkers';
@@ -201,11 +201,14 @@ const SEESOUND_SETS: Readonly<Record<string, number>> = { posit1: 3, posit2: 3, 
  * comes in a set still rolls P_Random to pick one, as vanilla does: the
  * roll is part of every later number.
  *
- * Not built: `threshold = 0` (Lesson 46); the big bosses' see sound
- * heard everywhere (Lesson 54).
+ * Any grudge is forgotten first (`threshold` 0), so the next to hurt it
+ * becomes its target.
+ *
+ * Not built: the big bosses' see sound heard everywhere (Lesson 54).
  */
 export function A_Look(actor: Mobj): void {
   const world = actor.world;
+  actor.threshold = 0; // any shot will wake up
   const targ = actor.subsector.sector.soundtarget;
   let seeyou = false;
   if (targ && targ.flags & MF_SHOOTABLE) {
@@ -426,13 +429,24 @@ export function newChaseDir(actor: Mobj): void {
  * 8. P_Random < 3: its active sound (the mutter, Lesson 53). The roll is
  *    made every call, sound or no sound.
  *
- * Not built yet (Lesson 46c): `threshold` (how long it sticks with a
- * monster that hurt it) and, in a netgame, looking for a better target.
+ * Between 1 and 2 the grudge wears off: `threshold` goes down by 1, or
+ * straight to 0 if the enemy is dead. Between 6 and 7, in a netgame only,
+ * with no grudge and its target out of sight, it looks for a player it can
+ * see. In single player it never changes its mind by itself: after a fight
+ * it goes on hunting the monster that hurt it, until that dies or someone
+ * else hurts it.
+ *
  * Not built: `-fast` (`fastparm`), which acts like nightmare here.
  */
 export function A_Chase(actor: Mobj): void {
   const world = actor.world;
   if (actor.reactiontime) actor.reactiontime--;
+
+  // Modify target threshold.
+  if (actor.threshold) {
+    if (!actor.target || actor.target.health <= 0) actor.threshold = 0;
+    else actor.threshold--;
+  }
 
   // Turn towards movement direction if not there yet.
   if (actor.movedir < 8) {
@@ -469,6 +483,11 @@ export function A_Chase(actor: Mobj): void {
     setMobjState(actor, actor.info.missilestate);
     actor.flags |= MF_JUSTATTACKED;
     return;
+  }
+
+  // Possibly choose another target.
+  if (world.netgame && !actor.threshold && !checkSight(world.level, actor, actor.target)) {
+    if (lookForPlayers(world, actor, true)) return; // got a new target
   }
 
   // Chase towards player.
@@ -795,7 +814,38 @@ export function A_Tracer(actor: Mobj): void {
   else actor.momz = (actor.momz + FRACUNIT / 8) | 0;
 }
 
-/** One monster as the debug views list it: its type, where it stands (map units), its state, and whether it's awake. */
+/** The death sounds that come in sets, as `SEESOUND_SETS`: the zombies' three "podth"s, the imps' two "bgdth"s. */
+const DEATHSOUND_SETS: Readonly<Record<string, number>> = { podth1: 3, podth2: 3, podth3: 3, bgdth1: 2, bgdth2: 2 };
+
+/**
+ * A flinching monster yelps (`painsound`), on its second pain frame. Our
+ * `A_Pain` (p_enemy.c). Only a sound, so nothing to do until Lesson 53.
+ */
+export function A_Pain(_actor: Mobj): void {}
+
+/**
+ * A dying monster screams, usually on its second death frame. Our
+ * `A_Scream` (p_enemy.c). The sound itself is Lesson 53's, but a zombie's or
+ * an imp's is picked from a set with a P_Random roll, and that has to
+ * happen now or every later number would shift.
+ */
+export function A_Scream(actor: Mobj): void {
+  const { deathsound } = actor.info;
+  if (deathsound && DEATHSOUND_SETS[deathsound]) actor.world.rng.pRandom();
+}
+
+/** A gibbed monster's squelch, instead of a scream: `A_XScream` (p_enemy.c). The same sound for all, no roll (Lesson 53). */
+export function A_XScream(_actor: Mobj): void {}
+
+/**
+ * A dying monster hits the ground: it's not solid any more, so it can be
+ * walked over. Our `A_Fall` (p_enemy.c), a few frames into every death.
+ */
+export function A_Fall(actor: Mobj): void {
+  actor.flags &= ~MF_SOLID;
+}
+
+/** One monster as the debug views list it: its type, where it stands (map units), its state, whether it's awake, and who it's after. */
 export interface MonsterStatus {
   type: string;
   x: number;
@@ -803,6 +853,8 @@ export interface MonsterStatus {
   state: string;
   /** Out of its look (spawn) states: walking, or anything else it does once woken. */
   awake: boolean;
+  /** The type of whoever it's after: MT_PLAYER, another monster's type in a fight, or null. */
+  target: string | null;
 }
 
 /**
@@ -816,7 +868,7 @@ export function monsterStatus(thinkers: Iterable<Thinker>): MonsterStatus[] {
   for (const t of thinkers) {
     if (!(t instanceof Mobj) || t.removed || !(t.flags & MF_COUNTKILL) || t.health <= 0) continue;
     const st = states[t.state]!;
-    out.push({ type: t.info.name, x: t.x / FRACUNIT, y: t.y / FRACUNIT, state: st.name, awake: st.action !== 'A_Look' });
+    out.push({ type: t.info.name, x: t.x / FRACUNIT, y: t.y / FRACUNIT, state: st.name, awake: st.action !== 'A_Look', target: t.target?.info.name ?? null });
   }
   return out;
 }

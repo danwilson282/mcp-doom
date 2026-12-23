@@ -3,10 +3,9 @@
 // (P_TouchSpecialThing, P_GiveBody, P_GiveArmor, P_GiveAmmo, P_GiveWeapon,
 // P_GivePower, P_GiveCard), and P_DamageMobj and P_KillMobj: hurting and
 // killing, by a crusher or slime or by a shot (Lesson 42b), with the push
-// away from whatever hit it (kickback). Not built yet: a
-// monster turning on whoever hurt it (Lesson 46), the player's armour
-// soaking up damage, god mode, half damage on the easiest skill and dying
-// (Lesson 47), the kill tally (Lesson 52).
+// away from whatever hit it (kickback) and the grudge against whoever did
+// it (infighting). Not built yet: the player's armour soaking up damage, god
+// mode, half damage on the easiest skill and dying (Lesson 47).
 import { sk_baby, sk_nightmare } from '../game/skill';
 import { ANG180, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
@@ -42,7 +41,7 @@ import {
   pw_strength, weaponinfo, type WeaponType, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun } from './items';
 import type { Mobj, MobjWorld } from './Mobj';
 import { removeMobj, setMobjState } from './mobjState';
-import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOCLIP, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY } from './mobjFlags';
+import { MF_CORPSE, MF_COUNTITEM, MF_COUNTKILL, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOCLIP, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY } from './mobjFlags';
 import { MAXHEALTH, type Player } from './player';
 import { ONFLOORZ, spawnMobj, type World } from './spawn';
 
@@ -411,6 +410,16 @@ export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mo
   player.bonuscount += BONUSADD;
 }
 
+/**
+ * How long a monster sticks with whoever hurt it (p_local.h), in `A_Chase`
+ * calls: `threshold`'s start. A call is every 2–4 tics for most monsters'
+ * walks, so 100 is about 6–11 seconds.
+ */
+export const BASETHRESHOLD = 100;
+
+/** The arch-vile: nobody turns on it, and it holds no grudges. */
+const MT_VILE = mobjType('MT_VILE');
+
 /** What hurting a thing needs from the world: dice to roll, and somewhere to drop a dead monster's gun. */
 export type DamageWorld = MobjWorld;
 
@@ -432,15 +441,24 @@ export type DamageWorld = MobjWorld;
  * - the body's health goes down by `damage`; at 0 or less the thing dies (`killMobj`);
  * - otherwise P_Random decides whether it flinches: a roll under its
  *   `painchance` (out of 256) sends it to its pain state; and it's awake
- *   (`reactiontime` 0: it may attack at once, Lesson 46).
+ *   (`reactiontime` 0: it may attack at once);
+ * - the grudge: `source` becomes its `target` for BASETHRESHOLD chase steps,
+ *   whoever `source` is. That's all infighting is: a zombie whose bullet
+ *   hits an imp is now the imp's target. Not while it already holds a
+ *   grudge (`threshold`), except the arch-vile, which always switches; and
+ *   nobody turns on themselves or on an arch-vile. If it was asleep it
+ *   wakes to its see state.
+ *
+ * VANILLA QUIRK: "asleep" means exactly in `spawnstate`, the first frame of
+ * its idle animation. Hit on the second frame without flinching, it only
+ * gets the target, and stands there until its next `A_Look`.
  *
  * The pain roll happens on every hit that doesn't kill, so it has to be
  * here even before monsters fight back: skipping it would shift every
  * later P_Random, and demos (Lesson 57) would drift.
  *
- * Not built yet: a monster turning on its `source` (`target`, `threshold`,
- * Lesson 46); the player's armour, damage flash, half damage on baby and god
- * mode (Lesson 47); `source` getting the kill (Lesson 52).
+ * Not built yet: the player's armour, damage flash, half damage on baby and
+ * god mode (Lesson 47).
  */
 export function damageMobj(world: DamageWorld, target: Mobj, damage: number, inflictor: Mobj | null = null, source: Mobj | null = null): void {
   if (!(target.flags & MF_SHOOTABLE)) return; // shouldn't happen...
@@ -474,7 +492,7 @@ export function damageMobj(world: DamageWorld, target: Mobj, damage: number, inf
 
   target.health -= damage;
   if (target.health <= 0) {
-    killMobj(world, target);
+    killMobj(world, target, source);
     return;
   }
 
@@ -483,6 +501,15 @@ export function damageMobj(world: DamageWorld, target: Mobj, damage: number, inf
     setMobjState(target, target.info.painstate);
   }
   target.reactiontime = 0; // we're awake now...
+
+  if ((!target.threshold || target.type === MT_VILE) && source && source !== target && source.type !== MT_VILE) {
+    // If not intent on another player, chase after this one.
+    target.target = source;
+    target.threshold = BASETHRESHOLD;
+    if (target.state === target.info.spawnstate && target.info.seestate !== S_NULL) {
+      setMobjState(target, target.info.seestate);
+    }
+  }
 }
 
 /** What a dead monster leaves behind (`P_KillMobj`'s drop list): the gun-toting humans drop their gun or ammo. */
@@ -494,7 +521,8 @@ const DROPS: Readonly<Record<string, string>> = {
 };
 
 /**
- * `target` dies: our `P_KillMobj` (p_inter.c) with no killer.
+ * `target` dies, killed by `source` (null: a crusher, slime). Our
+ * `P_KillMobj(source, target)` (p_inter.c).
  *
  * It stops being shootable or flying, falls (unless it's a lost soul, which
  * stays in the air), becomes a corpse a quarter of its height (so the living
@@ -503,12 +531,27 @@ const DROPS: Readonly<Record<string, string>> = {
  * starting health. P_Random then takes 0–3 tics off the first death frame,
  * so a row of monsters killed together don't fall in lockstep. Last, a
  * zombie drops its weapon, marked MF_DROPPED (a crusher deletes those).
+ *
+ * A monster (MF_COUNTKILL) counts towards its killer's `killcount` if
+ * that's a player. In single player every other monster death counts for
+ * player 1 too, so letting them kill each other still gets you 100%.
+ *
+ * It's still solid: a body blocks the way until its death animation
+ * reaches `A_Fall`.
+ *
+ * Not built yet: the player's own death (Lesson 47), deathmatch frags.
  */
-export function killMobj(world: DamageWorld, target: Mobj): void {
+export function killMobj(world: DamageWorld, target: Mobj, source: Mobj | null = null): void {
   target.flags &= ~(MF_SHOOTABLE | MF_FLOAT | MF_SKULLFLY);
   if (target.info.name !== 'MT_SKULL') target.flags &= ~MF_NOGRAVITY;
   target.flags |= MF_CORPSE | MF_DROPOFF;
   target.height >>= 2;
+
+  if (target.flags & MF_COUNTKILL) {
+    // Count all monster deaths, even those caused by other monsters.
+    const credited = source?.player ?? (world.netgame ? null : world.players[0]);
+    if (credited) credited.killcount++;
+  }
 
   if (target.health < -target.info.spawnhealth && target.info.xdeathstate !== S_NULL) {
     setMobjState(target, target.info.xdeathstate);

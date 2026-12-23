@@ -68,6 +68,8 @@ export interface Player {
    * shown through a bonus palette (`playerPalette`).
    */
   bonuscount: number;
+  /** Monsters killed this level (`killcount`): the end-of-level tally's kills % (Lesson 52). In single player that includes the ones other monsters killed. */
+  killcount: number;
   /** Items picked up this level that count towards the tally (`MF_COUNTITEM`): the end-of-level items % (Lesson 52). */
   itemcount: number;
   /** Secret sectors found this level (`secretcount`): the end-of-level tally's secrets (Lesson 52). */
@@ -147,6 +149,7 @@ export function newPlayer(mo: Mobj): Player {
     armorpoints: 0,
     armortype: 0,
     bonuscount: 0,
+    killcount: 0,
     itemcount: 0,
     secretcount: 0,
     // A fist, a pistol and 50 bullets.
@@ -229,6 +232,7 @@ export interface PlayerStats {
   bodyhealth: number;
   armorpoints: number;
   armortype: number;
+  killcount: number;
   itemcount: number;
   secretcount: number;
   bonuscount: number;
@@ -252,12 +256,13 @@ export interface PlayerStats {
 
 /** A snapshot of `player`'s stats: the arrays are copies. */
 export function playerStats(player: Player): PlayerStats {
-  const { health, armorpoints, armortype, itemcount, secretcount, bonuscount, backpack, readyweapon, pendingweapon } = player;
+  const { health, armorpoints, armortype, killcount, itemcount, secretcount, bonuscount, backpack, readyweapon, pendingweapon } = player;
   return {
     health,
     bodyhealth: player.mo.health,
     armorpoints,
     armortype,
+    killcount,
     itemcount,
     secretcount,
     bonuscount,
