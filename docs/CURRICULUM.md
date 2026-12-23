@@ -886,15 +886,25 @@ Every lesson below uses these fields:
 - **Original refs:** `s_sound.c` (`S_ChangeMusic`, `S_StartMusic`), `i_sound.c` (`I_PlaySong`).
 - **Size:** M
 
-### Lesson 56 *(stretch)*: OPL2 FM synthesis with GENMIDI
-- **Goal:** Replace the simple synth with FM synthesis using the WAD's GENMIDI instrument bank.
-- **Concepts:** FM synthesis basics (carrier and modulator operators, envelopes, feedback); the `GENMIDI` lump (`#OPL_II#` header, 175 instruments, 2 voices each); voice allocation across 9 OPL channels; implementing a simplified OPL2 operator in an `AudioWorklet`.
-- **You'll build:** `src/core/audio/genmidi.ts` (parser) and `src/platform/browser/opl/` (worklet-based FM voice and allocator).
-- **Tests:** GENMIDI parsing; envelope stage maths; voice-allocation stealing rules.
-- **Observable outcome:** Music plays through the FM synth and sounds period-correct. A test prints the operator settings of a GENMIDI instrument.
+### Lesson 56a *(stretch)*: FM synthesis with GENMIDI
+- **Goal:** Read the WAD's instrument bank, and turn one of its instruments into sound with FM synthesis.
+- **Concepts:** FM synthesis basics (carrier and modulator operators, envelopes, feedback); decibels and why the chip adds instead of multiplying; the `GENMIDI` lump (`#OPL_II#` header, 175 instruments, 2 voices each).
+- **You'll build:** `src/core/audio/genmidi.ts` (parser), and `src/platform/browser/opl/operator.ts` and `fmVoice.ts` (one voice, as pure number-crunching).
+- **Tests:** GENMIDI parsing; envelope stage maths; pitch; how modulation adds overtones.
+- **Observable outcome:** A test prints the operator settings of a GENMIDI instrument, and another the overtones that modulation adds.
+- **Done when:** An instrument from the WAD makes a note of the right pitch that rises, holds and dies away as its settings say.
+- **Original refs:** `GENMIDI` lump format, YM3812 (OPL2) documentation (the original used a closed-source sound library, so this lesson works from the format specs).
+- **Size:** S
+
+### Lesson 56b *(stretch)*: The OPL2 sound chip
+- **Goal:** Replace the simple synth with nine FM voices playing the WAD's instruments.
+- **Concepts:** Voice allocation across 9 OPL channels, and which note to give up when they run out; layered instruments (two voices a note); generating samples in an `AudioWorklet`.
+- **You'll build:** the rest of `src/platform/browser/opl/`: the chip (nine voices), the allocator, and the worklet that plays them.
+- **Tests:** Voice-allocation stealing rules; volume, pan and bends; Playwright: FM music reaches the speakers.
+- **Observable outcome:** Music plays through the FM synth and sounds period-correct.
 - **Done when:** Music sounds recognisably like period-correct FM music.
-- **Original refs:** `GENMIDI` lump format, DMX/OPL documentation (the original used a closed-source sound library, so this lesson works from the format specs).
-- **Size:** M (it may split into 56a and 56b)
+- **Original refs:** `i_sound.c` (`I_PlaySong`), DMX/OPL documentation.
+- **Size:** M
 
 ---
 
