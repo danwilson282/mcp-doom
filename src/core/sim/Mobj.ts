@@ -12,9 +12,10 @@ import { Thinker } from './thinkers';
 /**
  * The parts of the world a thing's own code reaches for while it moves and
  * acts: the level, the dice, and the thinker list for what it spawns.
- * Vanilla's play code reads all three from globals.
+ * (A boss's death also moves floors and ends the level: `textureheight`,
+ * `exit`.) Vanilla's play code reads them all from globals.
  */
-export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill' | 'netgame' | 'gametic' | 'leveltime'>;
+export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill' | 'netgame' | 'gametic' | 'leveltime' | 'textureheight' | 'exit'>;
 
 export class Mobj extends Thinker {
   // Where it is. Map values are 16.16 fixed; `angle` is BAM.

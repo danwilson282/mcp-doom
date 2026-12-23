@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 48c
+**Current lesson:** 49
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -75,7 +75,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 47 | Damage, player death & restart | done | lesson/47-damage-player-death-restart | 2026-12-23 | skipped |
 | 48a | Level flow | done | lesson/48a-level-flow | 2026-12-23 | skipped |
 | 48b | Skill levels | done | lesson/48b-skill-levels | 2026-12-23 | skipped |
-| 48c | Boss deaths | todo | | | |
+| 48c | Boss deaths | done | lesson/48c-boss-deaths | 2026-12-23 | skipped |
 | 49 | Fonts & HUD messages | todo | | | |
 | 50 | The status bar | todo | | | |
 | 51 | The menu system | todo | | | |
@@ -227,3 +227,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 48a: quiz skipped; take it later with `/quiz 48a`.
 - 2026-12-23 · Lesson 48b: skill levels. `sim/fast.ts` (`stateTics`, `flyingSpeed`: looked up per world, where vanilla edits its shared tables, so games side by side don't affect each other); `spawnMobj` gives no reaction time on nightmare; `mobjThinker` counts a dead monster's tics in `movecount` and calls `nightmareRespawn` (`spawn.ts`). The table of what each skill changes is in `skill.ts` and `skill.test.ts`. No `-fast` or `-respawn` switches.
 - 2026-12-23 · Lesson 48b: quiz skipped; take it later with `/quiz 48b`.
+- 2026-12-23 · Lesson 48c: boss deaths. `sim/bosses.ts`: `BOSS_DEATHS` (a table by map name and monster), `A_BossDeath`, `A_KeenDie`; `MobjWorld` gains `textureheight` and `exit`. The only action stubs left are the MAP30 brain's (no lesson yet). Freedoom's MAP07 has no sector 667; its Keens are on MAP11 and MAP27. Phase 11 is finished.
+- 2026-12-23 · Lesson 48c: quiz skipped; take it later with `/quiz 48c`.
