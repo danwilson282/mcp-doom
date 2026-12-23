@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 52c
+**Current lesson:** 53
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -82,7 +82,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 51b | The options menu | done | lesson/51b-options-menu | 2026-12-23 | skipped |
 | 52a | The screen melt | done | lesson/52a-screen-melt | 2026-12-23 | skipped |
 | 52b | The intermission | done | lesson/52b-intermission | 2026-12-23 | skipped |
-| 52c | The finale | todo | | | |
+| 52c | The finale | done | lesson/52c-finale | 2026-12-23 | skipped |
 | 53 | Sound effects | todo | | | |
 | 54 | Positional sound & channels | todo | | | |
 | 55 | MUS music: parsing & sequencing | todo | | | |
@@ -246,3 +246,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 52a: quiz skipped; take it later with `/quiz 52a`.
 - 2026-12-23 · Lesson 52b: the intermission. `ui/intermission.ts` (`Intermission`, `loadIntermission`), `game/parTimes.ts`, `Player#didsecret`, and `Game#doCompleted` fills in the tally. Moving on now takes two presses. Freedoom's episode maps, splats and pointers are blanks, so those are tested with made-up pictures. No map animations; its sounds come with Lesson 53.
 - 2026-12-23 · Lesson 52b: quiz skipped; take it later with `/quiz 52b`.
+- 2026-12-23 · Lesson 52c: the finale. `ui/finale.ts` (`storyAfter`, `Finale`, `loadFinale`), `tileFlat` shared with the view border. The words are our own. Game over (MAP30, or a WAD's last map) goes back to the title. Not built: the monster parade after MAP30 and episode 3's shot letters.
+- 2026-12-23 · Lesson 52c: quiz skipped; take it later with `/quiz 52c`.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
 import { buildWad, type LumpSpec } from '../../../test/helpers/wadBuilder';
 import { Wad } from '../wad/Wad';
-import { FLATSIZE, loadFlats } from './flats';
+import { FLATSIZE, loadFlats, tileFlat } from './flats';
+import { Framebuffer } from './Framebuffer';
 
 /** A flat filled with one colour. */
 const flat = (name: string, color: number): LumpSpec => ({ name, data: new Uint8Array(FLATSIZE).fill(color) });
@@ -56,5 +57,16 @@ describe('loadFlats: every lump between F_START and F_END, numbered from 0', () 
 
   it('needs both markers', () => {
     expect(() => loadFlats(wadOf([flat('FLAT1', 1), { name: 'F_END' }]))).toThrow('F_START');
+  });
+});
+
+describe('tileFlat', () => {
+  it('repeats the flat across the rows asked for, and leaves the rest', () => {
+    const fb = new Framebuffer();
+    fb.clear(9);
+    tileFlat(fb, Uint8Array.from({ length: FLATSIZE }, (_, i) => (i === 64 + 2 ? 1 : 0)), 100);
+    const marks = [...fb.pixels.keys()].filter((i) => fb.pixels[i] === 1).map((i) => [i % 320, Math.trunc(i / 320)]);
+    expect(marks).toEqual([1, 65].flatMap((y) => [2, 66, 130, 194, 258].map((x) => [x, y])));
+    expect([fb.getPixel(0, 99), fb.getPixel(0, 100)]).toEqual([0, 9]);
   });
 });

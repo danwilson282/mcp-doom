@@ -45,6 +45,7 @@ import {
   traceAhead,
   zoomOutFull,
 } from '../../core/ui/automap';
+import { type FinaleGraphics, loadFinale } from '../../core/ui/finale';
 import { type Font, loadFont } from '../../core/ui/font';
 import { type IntermissionGraphics, loadIntermission } from '../../core/ui/intermission';
 import { loadMenuGraphics, type MenuGraphics } from '../../core/ui/menu';
@@ -209,16 +210,19 @@ function loadFrontEnd(parsed: Wad): string {
   }
 }
 
-// --- The screen between levels (Lesson 52b) ---
+// --- The screens between levels (Lesson 52b) and at the end of an episode (Lesson 52c) ---
 let intermissionGraphics: IntermissionGraphics | null = null;
+let finaleGraphics: FinaleGraphics | null = null;
 
-/** Picks up the intermission's pictures if the WAD has them (a PWAD often doesn't); without them the finished level stays on screen. */
-function loadIntermissionScreen(parsed: Wad): string {
+/** Picks up their pictures if the WAD has them (a PWAD often doesn't); without them the finished level stays on screen. */
+function loadEndScreens(parsed: Wad): string {
   try {
     intermissionGraphics = loadIntermission(parsed);
+    finaleGraphics = loadFinale(parsed);
     return '';
   } catch (err) {
     intermissionGraphics = null;
+    finaleGraphics = null;
     return ` · ${err instanceof Error ? err.message : String(err)}`;
   }
 }
@@ -314,6 +318,7 @@ function render(): void {
     const start = wipesOn && game.wipes && !debugView() ? new Framebuffer(fb.width, fb.height, fb.pixels.slice()) : null; // wipe_StartScreen
     if (game.gamestate === 'demoscreen' && titlePictures) game.title.drawer(fb, titlePictures); // D_PageDrawer
     else if (game.gamestate === 'intermission' && intermissionGraphics && !debugView()) game.intermission.drawer(fb, intermissionGraphics); // WI_Drawer
+    else if (game.gamestate === 'finale' && finaleGraphics && !debugView()) game.finale.drawer(fb, finaleGraphics); // F_Drawer
     else renderView();
     game.wiped();
     if (start) wipe = new Wipe(start, fb, game.rng); // wipe_EndScreen
@@ -442,8 +447,7 @@ let wadStatus = 'loading…';
 /** What the status line says when no level is being played. */
 function gamestateText(): string {
   if (game.gamestate === 'demoscreen') return ' stopped: the title';
-  if (game.gamestate === 'intermission') return ` finished: next, ${game.next ?? 'the end'}`;
-  return game.gamestate === 'finale' ? ' finished: the end' : '';
+  return game.gamestate === 'level' ? '' : ` finished: next, ${game.next ?? 'the end'}`;
 }
 
 /** The status line: the WAD, then the map, view and palette. */
@@ -603,7 +607,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     parsedWad = parsed;
     wad = { name, type: parsed.header.type, lumps: parsed.lumps.length, maps: listMaps(parsed) };
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
-    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed) + loadBorder(parsed) + loadIntermissionScreen(parsed);
+    const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed) + loadBorder(parsed) + loadEndScreens(parsed);
     setLevelSource(parsed);
     level = null;
     automap = null;

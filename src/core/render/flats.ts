@@ -6,6 +6,7 @@
 // walls have holes and odd sizes; a floor tile never does.
 import { lumpsBetween } from '../wad/namespaces';
 import type { Wad } from '../wad/Wad';
+import type { Framebuffer } from './Framebuffer';
 
 /** A flat's width and height in pixels. */
 export const FLATWIDTH = 64;
@@ -73,4 +74,16 @@ export function loadFlats(wad: Wad): Flats {
   // lumpsBetween is a plain index range, so its first entry is F_START + 1.
   const firstflat = wad.findLumpIndex('F_START') + 1;
   return new Flats(wad, firstflat, lumps.length);
+}
+
+/**
+ * Covers the top `rows` rows of the screen with a flat, repeated: a cheap
+ * background. Vanilla has this loop in both `R_FillBackScreen` (r_draw.c)
+ * and `F_TextWrite` (f_finale.c).
+ */
+export function tileFlat(fb: Framebuffer, flat: Uint8Array, rows: number): void {
+  for (let y = 0; y < rows; y++) {
+    const start = (y % FLATWIDTH) * FLATWIDTH;
+    for (let x = 0; x < fb.width; x++) fb.setPixel(x, y, flat[start + (x % FLATWIDTH)]!);
+  }
 }
