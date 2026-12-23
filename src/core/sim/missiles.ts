@@ -1,16 +1,17 @@
 // Missiles: projectiles that fly through the level as mobjs and burst on
 // whatever stops them. Our missile slice of p_mobj.c (P_ExplodeMissile,
-// P_CheckMissileSpawn, P_SpawnPlayerMissile). The flying itself is ordinary
+// P_CheckMissileSpawn, P_SpawnMissile, P_SpawnPlayerMissile). The flying itself is ordinary
 // movement (mobjMove.ts); what a missile does when it bumps into a thing or
 // a line is in map.ts's checks.
 import { toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
 import { aimLineAttack } from './attack';
 import type { MobjInfo } from './info';
-import { tryMove } from './map';
+import { approxDistance, tryMove } from './map';
 import type { Mobj, MobjWorld } from './Mobj';
-import { MF_MISSILE } from './mobjFlags';
+import { MF_MISSILE, MF_SHADOW } from './mobjFlags';
 import { setMobjState } from './mobjState';
 import { spawnMobj } from './spawn';
 
@@ -49,6 +50,47 @@ export function checkMissileSpawn(th: Mobj): void {
   th.y = (th.y + (th.momy >> 1)) | 0;
   th.z = (th.z + (th.momz >> 1)) | 0;
   if (!tryMove(th.level, th, th.x, th.y)) explodeMissile(th);
+}
+
+/**
+ * A monster throws a missile of type `info` at `dest`. Our
+ * `P_SpawnMissile` (p_mobj.c). Returns the missile (which may already have
+ * burst, if thrown point-blank into a wall).
+ *
+ * It starts 32 units above the thrower's feet, blamed on it (`target`),
+ * aimed at where `dest` stands now (not where the thrower faces: no
+ * leading, so a sidestep dodges it). Against a shadowy target (MF_SHADOW)
+ * the aim is off by `(P_Random − P_Random) << 20`. It flies at its type's
+ * `speed`, and climbs or drops so as to arrive level with `dest`'s feet:
+ * the height gap shared over the flight time in whole tics (distance /
+ * speed, at least 1), divided as C divides, towards 0. Then the half
+ * step out (`checkMissileSpawn`).
+ *
+ * VANILLA QUIRK: `(P_Random() - P_Random())`, the left roll first.
+ *
+ * Not built yet: its launch sound (`seesound`, Lesson 53).
+ */
+export function spawnMissile(world: MobjWorld, source: Mobj, dest: Mobj, info: MobjInfo): Mobj {
+  const th = spawnMobj(world, source.x, source.y, (source.z + 4 * 8 * FRACUNIT) | 0, info);
+  th.target = source; // where it came from
+  let an = pointToAngle2(source.x, source.y, dest.x, dest.y);
+  // Fuzzy player.
+  if (dest.flags & MF_SHADOW) {
+    const left = world.rng.pRandom();
+    an = (an + ((left - world.rng.pRandom()) << 20)) >>> 0;
+  }
+  th.angle = an;
+  const fine = toFineIndex(an);
+  th.momx = FixedMul(info.speed, finecosine[fine]!);
+  th.momy = FixedMul(info.speed, finesine[fine]!);
+
+  let dist = approxDistance((dest.x - source.x) | 0, (dest.y - source.y) | 0);
+  dist = Math.trunc(dist / info.speed);
+  if (dist < 1) dist = 1;
+  th.momz = Math.trunc(((dest.z - source.z) | 0) / dist);
+
+  checkMissileSpawn(th);
+  return th;
 }
 
 /** How far a launcher's autoaim looks (p_mobj.c's `16*64*FRACUNIT`): 1024 units, as a gun's does. */

@@ -58,7 +58,7 @@ const openField = (): Level =>
 const still = (angle = 0, spec: ThingSpec = {}): Player => playerAt(openField(), 0, 0, { angle, ...spec });
 const cmd = (fields: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...fields });
 /** What `playerThink` needs to start a door: the player's level and a thinker list of its own (these tests use none). */
-const noSpecials = (p: Player): UseWorld => ({ level: p.mo.level, thinkers: new ThinkerList(), rng: new Random(), leveltime: 0, activeceilings: [], activeplats: [], buttonlist: [], textureheight: () => 0, gamemap: 0, players: [p, null, null, null], playeringame: [true, false, false, false], skill: sk_medium });
+const noSpecials = (p: Player): UseWorld => ({ level: p.mo.level, thinkers: new ThinkerList(), rng: new Random(), leveltime: 0, activeceilings: [], activeplats: [], buttonlist: [], textureheight: () => 0, gamemap: 0, players: [p, null, null, null], playeringame: [true, false, false, false], skill: sk_medium, gametic: 0 });
 
 /**
  * One whole tic for `p`, as `Game.tick` runs it: hand it the cmd, let the

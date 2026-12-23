@@ -14,7 +14,7 @@ import { Thinker } from './thinkers';
  * acts: the level, the dice, and the thinker list for what it spawns.
  * Vanilla's play code reads all three from globals.
  */
-export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill'>;
+export type MobjWorld = Pick<World, 'level' | 'rng' | 'thinkers' | 'players' | 'playeringame' | 'skill' | 'gametic'>;
 
 export class Mobj extends Thinker {
   // Where it is. Map values are 16.16 fixed; `angle` is BAM.
@@ -86,6 +86,8 @@ export class Mobj extends Thinker {
    * monster, who it's after: the player it saw or heard (`A_Look`).
    */
   target: Mobj | null = null;
+  /** What a homing missile chases (`tracer`): the revenant rocket's quarry (`A_Tracer`). */
+  tracer: Mobj | null = null;
 
   /**
    * Which way a monster is walking (`movedir`): one of the eight compass

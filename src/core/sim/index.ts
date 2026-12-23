@@ -21,6 +21,19 @@ export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
 export { type Aim, aimLineAttack, type AttackWorld, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
 export { blockLinesIterator, blockThingsIterator } from './blockIter';
 export {
+  A_BruisAttack,
+  A_BspiAttack,
+  A_CyberAttack,
+  A_FatAttack1,
+  A_FatAttack2,
+  A_FatAttack3,
+  A_FatRaise,
+  A_HeadAttack,
+  A_SkelFist,
+  A_SkelMissile,
+  A_SkelWhoosh,
+  A_Tracer,
+  A_TroopAttack,
   A_Chase,
   A_CPosAttack,
   A_CPosRefire,
@@ -34,6 +47,7 @@ export {
   checkMissileRange,
   DI_EAST,
   DI_NODIR,
+  FATSPREAD,
   type LookWorld,
   lookForPlayers,
   monsterStatus,
@@ -41,6 +55,7 @@ export {
   move,
   newChaseDir,
   noiseAlert,
+  TRACEANGLE,
   tryWalk,
 } from './enemy';
 export {

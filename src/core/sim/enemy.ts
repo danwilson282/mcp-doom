@@ -5,15 +5,19 @@
 import { sk_nightmare } from '../game/skill';
 import type { Level } from '../map/Level';
 import { ML_SOUNDBLOCK, ML_TWOSIDED, type Sector } from '../map/types';
-import { ANG270, ANG90 } from '../math/angle';
-import { FRACBITS, FRACUNIT } from '../math/fixed';
-import { mobjType, S_NULL, states } from './info';
+import { ANG270, ANG90, toFineIndex } from '../math/angle';
+import { FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
+import { mobjinfo, mobjType, S_NULL, states } from './info';
 import { pointToAngle2 } from '../math/pointToAngle';
-import { aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE } from './attack';
+import { finecosine, finesine } from '../math/tables';
+import { aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE, spawnPuff } from './attack';
 import { damageMobj } from './interaction';
 import { approxDistance, attemptMove, lineOpening } from './map';
+import { spawnMissile } from './missiles';
+import { spawnMobj } from './spawn';
 import { FLOATSPEED } from './mobjMove';
 import { Mobj, type MobjWorld } from './Mobj';
+import type { MobjInfo } from './info';
 import { MF_AMBUSH, MF_COUNTKILL, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
 import { setMobjState } from './mobjState';
 import { checkSight } from './sight';
@@ -579,6 +583,216 @@ export function A_SargAttack(actor: Mobj): void {
     const damage = ((actor.world.rng.pRandom() % 10) + 1) * 4;
     damageMobj(actor.world, actor.target, damage, actor, actor);
   }
+}
+
+// The monsters' projectiles.
+const MT_TROOPSHOT = mobjinfo[mobjType('MT_TROOPSHOT')]!;
+const MT_HEADSHOT = mobjinfo[mobjType('MT_HEADSHOT')]!;
+const MT_BRUISERSHOT = mobjinfo[mobjType('MT_BRUISERSHOT')]!;
+const MT_ARACHPLAZ = mobjinfo[mobjType('MT_ARACHPLAZ')]!;
+const MT_ROCKET = mobjinfo[mobjType('MT_ROCKET')]!;
+const MT_FATSHOT = mobjinfo[mobjType('MT_FATSHOT')]!;
+const MT_TRACER = mobjinfo[mobjType('MT_TRACER')]!;
+const MT_SMOKE = mobjinfo[mobjType('MT_SMOKE')]!;
+
+/**
+ * Claw if in reach, otherwise throw: the shared shape of the imp's,
+ * cacodemon's and baron's attacks. In reach (`checkMeleeRange`), `damage`
+ * rolled and dealt; otherwise a missile of type `shot` at the target.
+ */
+function clawOrThrow(actor: Mobj, target: Mobj, damage: () => number, shot: MobjInfo): void {
+  if (checkMeleeRange(actor)) {
+    // The claw sound: Lesson 53.
+    damageMobj(actor.world, target, damage(), actor, actor);
+    return;
+  }
+  // Launch a missile.
+  spawnMissile(actor.world, actor, target, shot);
+}
+
+/** An imp: claw for ((P_Random % 8) + 1) × 3, or a fireball. Our `A_TroopAttack` (p_enemy.c). */
+export function A_TroopAttack(actor: Mobj): void {
+  const { target } = actor;
+  if (!target) return;
+  A_FaceTarget(actor);
+  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 8) + 1) * 3, MT_TROOPSHOT);
+}
+
+/** A cacodemon: bite for ((P_Random % 6) + 1) × 10, or a ball of lightning. Our `A_HeadAttack` (p_enemy.c). */
+export function A_HeadAttack(actor: Mobj): void {
+  const { target } = actor;
+  if (!target) return;
+  A_FaceTarget(actor);
+  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 6) + 1) * 10, MT_HEADSHOT);
+}
+
+/**
+ * A baron or hell knight: claw for ((P_Random % 8) + 1) × 10, or a green
+ * fireball. Our `A_BruisAttack` (p_enemy.c). Unlike the others it doesn't
+ * call `A_FaceTarget` itself: its attack's first two frames (`S_BOSS_ATK1`,
+ * `S_BOSS_ATK2`) already did.
+ */
+export function A_BruisAttack(actor: Mobj): void {
+  const { target } = actor;
+  if (!target) return;
+  clawOrThrow(actor, target, () => ((actor.world.rng.pRandom() % 8) + 1) * 10, MT_BRUISERSHOT);
+}
+
+/** An arachnotron: face and fire a plasma ball. Our `A_BspiAttack` (p_enemy.c). */
+export function A_BspiAttack(actor: Mobj): void {
+  if (!actor.target) return;
+  A_FaceTarget(actor);
+  spawnMissile(actor.world, actor, actor.target, MT_ARACHPLAZ);
+}
+
+/** A cyberdemon: face and fire a rocket (the player's own MT_ROCKET). Our `A_CyberAttack` (p_enemy.c). */
+export function A_CyberAttack(actor: Mobj): void {
+  if (!actor.target) return;
+  A_FaceTarget(actor);
+  spawnMissile(actor.world, actor, actor.target, MT_ROCKET);
+}
+
+/** How far apart a mancubus fans its fireballs (p_enemy.c): ANG90 / 8, 11.25°. */
+export const FATSPREAD = ANG90 / 8;
+
+/** Turns a just-thrown missile by `delta` (BAM), and points its momentum along the new angle; its climb stays. */
+function veer(mo: Mobj, delta: number): void {
+  mo.angle = (mo.angle + delta) >>> 0;
+  const an = toFineIndex(mo.angle);
+  mo.momx = FixedMul(mo.info.speed, finecosine[an]!);
+  mo.momy = FixedMul(mo.info.speed, finesine[an]!);
+}
+
+/** A mancubus raises its guns: it faces the target (and roars, Lesson 53). Our `A_FatRaise` (p_enemy.c). */
+export function A_FatRaise(actor: Mobj): void {
+  A_FaceTarget(actor);
+}
+
+// The mancubus's three volleys. Each throws two fireballs: `spawnMissile`
+// aims each at the target, and the second (or both) is then veered off by
+// a fraction of FATSPREAD. VANILLA QUIRK: the mancubus turns itself too,
+// but that changes nothing, since `spawnMissile` aims at the target, not
+// along the thrower's facing. Like vanilla's, they assume a target.
+
+/** Straight at the target, and FATSPREAD (11.25°) to its left. Our `A_FatAttack1` (p_enemy.c). */
+export function A_FatAttack1(actor: Mobj): void {
+  A_FaceTarget(actor);
+  // Change direction to ...
+  actor.angle = (actor.angle + FATSPREAD) >>> 0;
+  spawnMissile(actor.world, actor, actor.target!, MT_FATSHOT);
+  veer(spawnMissile(actor.world, actor, actor.target!, MT_FATSHOT), FATSPREAD);
+}
+
+/** Straight at the target, and 2 × FATSPREAD (22.5°) to its right. Our `A_FatAttack2` (p_enemy.c). */
+export function A_FatAttack2(actor: Mobj): void {
+  A_FaceTarget(actor);
+  // Now here choose opposite deviation.
+  actor.angle = (actor.angle - FATSPREAD) >>> 0;
+  spawnMissile(actor.world, actor, actor.target!, MT_FATSHOT);
+  veer(spawnMissile(actor.world, actor, actor.target!, MT_FATSHOT), -FATSPREAD * 2);
+}
+
+/** FATSPREAD / 2 (5.6°) either side of the target. Our `A_FatAttack3` (p_enemy.c). */
+export function A_FatAttack3(actor: Mobj): void {
+  A_FaceTarget(actor);
+  veer(spawnMissile(actor.world, actor, actor.target!, MT_FATSHOT), -FATSPREAD / 2);
+  veer(spawnMissile(actor.world, actor, actor.target!, MT_FATSHOT), FATSPREAD / 2);
+}
+
+/** A revenant winds up a punch: it faces the target (and swings, Lesson 53). Our `A_SkelWhoosh` (p_enemy.c). */
+export function A_SkelWhoosh(actor: Mobj): void {
+  if (!actor.target) return;
+  A_FaceTarget(actor);
+}
+
+/** A revenant's punch: if still in reach, ((P_Random % 10) + 1) × 6. Our `A_SkelFist` (p_enemy.c). */
+export function A_SkelFist(actor: Mobj): void {
+  const { target } = actor;
+  if (!target) return;
+  A_FaceTarget(actor);
+  if (checkMeleeRange(actor)) {
+    const damage = ((actor.world.rng.pRandom() % 10) + 1) * 6;
+    damageMobj(actor.world, target, damage, actor, actor);
+  }
+}
+
+/**
+ * A revenant fires a homing rocket: from 16 units higher than any other
+ * monster's throw (48 up), one more step out, chasing the target
+ * (`tracer`). Our `A_SkelMissile` (p_enemy.c).
+ *
+ * VANILLA QUIRK: the extra step is added straight to x and y, without
+ * refiling the rocket in its sector and blockmap lists until it next moves.
+ */
+export function A_SkelMissile(actor: Mobj): void {
+  const { target } = actor;
+  if (!target) return;
+  A_FaceTarget(actor);
+  actor.z = (actor.z + 16 * FRACUNIT) | 0; // so missile spawns higher
+  const mo = spawnMissile(actor.world, actor, target, MT_TRACER);
+  actor.z = (actor.z - 16 * FRACUNIT) | 0; // back to normal
+  mo.x = (mo.x + mo.momx) | 0;
+  mo.y = (mo.y + mo.momy) | 0;
+  mo.tracer = target;
+}
+
+/** The most a homing rocket turns in one go (p_enemy.c): 0xC000000, about 16.9°. */
+export const TRACEANGLE = 0xc000000;
+
+/**
+ * A revenant rocket steers: the action in both of its flying states.
+ * Our `A_Tracer` (p_enemy.c). Only on every 4th game tic (`gametic & 3`
+ * is 0); otherwise nothing, not even a roll. Then:
+ *
+ * - a puff on the rocket, and smoke where it was a tic ago, rising 1 unit
+ *   a tic, 0–3 tics short;
+ * - if its quarry (`tracer`) is still alive: turn up to TRACEANGLE towards
+ *   it (snapping onto it when that's less), fly along the new angle, and
+ *   nudge the climb 1/8 unit towards the quarry's middle (feet + 40) over
+ *   the flight time left.
+ *
+ * VANILLA QUIRK: it counts the game's tics (`gametic`), not the level's,
+ * so whether a rocket steers on a given tic depends on how long the whole
+ * game has run. And the puff reads the last hitscan's range
+ * (`Level.attackrange`): after a punch, the trail's puffs don't spark.
+ */
+export function A_Tracer(actor: Mobj): void {
+  const world = actor.world;
+  if (world.gametic & 3) return;
+
+  // Spawn a puff of smoke behind the rocket.
+  spawnPuff(world, actor.x, actor.y, actor.z, actor.level.attackrange);
+  const th = spawnMobj(world, (actor.x - actor.momx) | 0, (actor.y - actor.momy) | 0, actor.z, MT_SMOKE);
+  th.momz = FRACUNIT;
+  th.tics -= world.rng.pRandom() & 3;
+  if (th.tics < 1) th.tics = 1;
+
+  // Adjust direction.
+  const dest = actor.tracer;
+  if (!dest || dest.health <= 0) return;
+
+  // Change angle.
+  const exact = pointToAngle2(actor.x, actor.y, dest.x, dest.y);
+  if (exact !== actor.angle) {
+    if (((exact - actor.angle) >>> 0) > 0x80000000) {
+      actor.angle = (actor.angle - TRACEANGLE) >>> 0;
+      if (((exact - actor.angle) >>> 0) < 0x80000000) actor.angle = exact;
+    } else {
+      actor.angle = (actor.angle + TRACEANGLE) >>> 0;
+      if (((exact - actor.angle) >>> 0) > 0x80000000) actor.angle = exact;
+    }
+  }
+  const fine = toFineIndex(actor.angle);
+  actor.momx = FixedMul(actor.info.speed, finecosine[fine]!);
+  actor.momy = FixedMul(actor.info.speed, finesine[fine]!);
+
+  // Change slope.
+  let dist = approxDistance((dest.x - actor.x) | 0, (dest.y - actor.y) | 0);
+  dist = Math.trunc(dist / actor.info.speed);
+  if (dist < 1) dist = 1;
+  const slope = Math.trunc(((dest.z + 40 * FRACUNIT - actor.z) | 0) / dist);
+  if (slope < actor.momz) actor.momz = (actor.momz - FRACUNIT / 8) | 0;
+  else actor.momz = (actor.momz + FRACUNIT / 8) | 0;
 }
 
 /** One monster as the debug views list it: its type, where it stands (map units), its state, and whether it's awake. */

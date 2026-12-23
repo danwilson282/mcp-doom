@@ -76,6 +76,12 @@ export interface World {
    */
   leveltime: number;
   /**
+   * Tics run since the game started (`gametic`), copied in by the game at
+   * the start of each tic: the homing rocket steers on it (`A_Tracer`), not
+   * on `leveltime`. 0 for a world no game drives.
+   */
+  gametic: number;
+  /**
    * The running ceilings (`activeceilings`, MAXCEILINGS slots), so a line
    * can find the crushers with its tag to stop or restart them.
    */
@@ -131,6 +137,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
     players: [null, null, null, null],
     buttonlist: Array.from({ length: MAXBUTTONS }, emptyButton),
     leveltime: 0,
+    gametic: 0,
     activeceilings: Array<Ceiling | null>(MAXCEILINGS).fill(null),
     activeplats: Array<Plat | null>(MAXPLATS).fill(null),
     textureheight: (name) => {
