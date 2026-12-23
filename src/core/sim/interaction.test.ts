@@ -9,7 +9,7 @@ import { finecosine } from '../math/tables';
 import { Random } from '../math/random';
 import { Wad } from '../wad/Wad';
 import { mobjinfo, mobjType, states } from './info';
-import { damageMobj, giveAmmo, giveCard, givePower, giveWeapon, touchSpecialThing } from './interaction';
+import { BASETHRESHOLD, damageMobj, giveAmmo, giveCard, givePower, giveWeapon, touchSpecialThing } from './interaction';
 import {
   am_cell,
   am_clip,
@@ -37,6 +37,7 @@ import {
   pw_strength, type WeaponType, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun } from './items';
 import type { Mobj } from './Mobj';
 import { tryMove } from './map';
+import { setMobjState } from './mobjState';
 import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
 import type { Player } from './player';
 import { playerAt } from '../../../test/helpers/thingAt';
@@ -316,6 +317,140 @@ describe('damageMobj with an attacker (P_DamageMobj’s kickback)', () => {
     expect(target.reactiontime).toBe(8);
     damageMobj(w, target, 1, shooter, shooter);
     expect(target.reactiontime).toBe(0);
+  });
+});
+
+// Compared with ===, not toBe(mobj): a failure would have Jest print the whole linked world.
+describe('damageMobj’s grudge (P_DamageMobj): a hurt monster turns on whoever hurt it', () => {
+  /** P_Random's next roll: 8 (under any painchance that isn't 0) or 241 (over every monster's). */
+  const flinchNext = (w: World): void => void (w.rng.state = { ...w.rng.state, prndindex: 0 });
+  const noFlinchNext = (w: World): void => void (w.rng.state = { ...w.rng.state, prndindex: 4 });
+
+  it('its attacker becomes its target, with a grudge (threshold) of BASETHRESHOLD (100)', () => {
+    const w = world();
+    const [imp, zombie] = [spawn(w, 'MT_TROOP'), spawn(w, 'MT_POSSESSED')];
+    expect([imp.target, imp.threshold]).toEqual([null, 0]);
+    setMobjState(imp, states[imp.info.spawnstate]!.nextstate); // not in its spawn state: nothing to wake
+    damageMobj(w, imp, 3, zombie, zombie);
+    expect(imp.target === zombie).toBe(true);
+    expect([imp.threshold, BASETHRESHOLD]).toEqual([100, 100]);
+  });
+
+  it('a missile’s shooter gets the blame, not the missile', () => {
+    const w = world();
+    const [imp, baron, ball] = [spawn(w, 'MT_TROOP'), spawn(w, 'MT_BRUISER'), spawn(w, 'MT_BRUISERSHOT')];
+    damageMobj(w, imp, 3, ball, baron);
+    expect(imp.target === baron).toBe(true);
+  });
+
+  it('asleep and it doesn’t flinch: it wakes to its see state, whose A_Chase runs at once', () => {
+    const w = world();
+    const [demon, near, far] = [spawn(w, 'MT_SERGEANT'), spawn(w, 'MT_POSSESSED'), spawn(w, 'MT_POSSESSED')];
+    const demon2 = spawn(w, 'MT_SERGEANT');
+    far.x = toFixed(-1000); // out of a demon's reach
+    noFlinchNext(w);
+    damageMobj(w, demon, 3, far, far);
+    expect(stateName(demon)).toBe('S_SARG_RUN1');
+    expect(demon.threshold).toBe(BASETHRESHOLD - 1); // …and uses up the first step of the grudge
+    noFlinchNext(w);
+    damageMobj(w, demon2, 3, near, near); // in reach: that first A_Chase bites back already
+    expect(stateName(demon2)).toBe('S_SARG_ATK1');
+  });
+
+  it('asleep and it flinches: the pain state wins (which leads on to its walk)', () => {
+    const w = world();
+    const [imp, zombie] = [spawn(w, 'MT_TROOP'), spawn(w, 'MT_POSSESSED')];
+    flinchNext(w);
+    damageMobj(w, imp, 3, zombie, zombie);
+    expect(stateName(imp)).toBe('S_TROO_PAIN');
+    expect(imp.target === zombie).toBe(true);
+  });
+
+  it('VANILLA QUIRK: only the first frame of the idle state counts as asleep: on the second it stays put, target set', () => {
+    const w = world();
+    const [imp, zombie] = [spawn(w, 'MT_TROOP'), spawn(w, 'MT_POSSESSED')];
+    setMobjState(imp, states[imp.info.spawnstate]!.nextstate);
+    noFlinchNext(w);
+    damageMobj(w, imp, 3, zombie, zombie);
+    expect(stateName(imp)).toBe('S_TROO_STND2');
+    expect(imp.target === zombie).toBe(true);
+  });
+
+  it('while the grudge lasts, a second attacker is ignored; once it’s 0, it switches', () => {
+    const w = world();
+    const [imp, zombie, demon] = [spawn(w, 'MT_TROOP'), spawn(w, 'MT_POSSESSED'), spawn(w, 'MT_SERGEANT')];
+    damageMobj(w, imp, 3, zombie, zombie);
+    imp.threshold = 1;
+    damageMobj(w, imp, 3, demon, demon);
+    expect([imp.target === zombie, imp.threshold]).toEqual([true, 1]);
+    imp.threshold = 0;
+    damageMobj(w, imp, 3, demon, demon);
+    expect([imp.target === demon, imp.threshold]).toEqual([true, 100]);
+  });
+
+  it('an arch-vile always switches; and nothing ever turns on an arch-vile', () => {
+    const w = world();
+    const [vile, zombie, imp] = [spawn(w, 'MT_VILE'), spawn(w, 'MT_POSSESSED'), spawn(w, 'MT_TROOP')];
+    damageMobj(w, vile, 3, zombie, zombie);
+    damageMobj(w, vile, 3, imp, imp);
+    expect(vile.target === imp).toBe(true);
+    damageMobj(w, imp, 3, vile, vile);
+    expect([imp.target, imp.threshold]).toEqual([null, 0]);
+  });
+
+  it('no attacker (a crusher, slime), or itself (its own rocket): no grudge', () => {
+    const w = world();
+    const cyborg = spawn(w, 'MT_CYBORG');
+    damageMobj(w, cyborg, 10);
+    damageMobj(w, cyborg, 10, cyborg, cyborg);
+    expect([cyborg.target, cyborg.threshold]).toEqual([null, 0]);
+  });
+
+  it('a barrel remembers too, so its blast is blamed on whoever hurt it; but the blow that kills sets nothing', () => {
+    const w = world();
+    const [barrel, fresh, zombie] = [spawn(w, 'MT_BARREL'), spawn(w, 'MT_BARREL'), spawn(w, 'MT_POSSESSED')];
+    damageMobj(w, barrel, 10, zombie, zombie);
+    expect([barrel.target === zombie, stateName(barrel)]).toEqual([true, 'S_BAR1']); // no see state to go to
+    damageMobj(w, fresh, 20, zombie, zombie);
+    expect(fresh.target === null).toBe(true);
+  });
+});
+
+describe('killMobj with a killer (P_KillMobj): who gets the kill (killcount)', () => {
+  /** Player 1, in the world's slot. */
+  function player1(w: World): Player {
+    const p = playerAt(w.level, 64, 64, { flags: mobjinfo[mobjType('MT_PLAYER')]!.flags });
+    w.players[0] = p;
+    return p;
+  }
+
+  it('a player’s kill counts for them; only MF_COUNTKILL things count (a barrel doesn’t)', () => {
+    const w = world();
+    const p = player1(w);
+    p.mo.player = p;
+    damageMobj(w, spawn(w, 'MT_POSSESSED'), 20, p.mo, p.mo);
+    expect(p.killcount).toBe(1);
+    damageMobj(w, spawn(w, 'MT_BARREL'), 20, p.mo, p.mo);
+    expect(p.killcount).toBe(1);
+  });
+
+  it('in single player a monster killed by another monster, or by a crusher, counts for player 1 too', () => {
+    const w = world();
+    const p = player1(w);
+    const imp = spawn(w, 'MT_TROOP');
+    damageMobj(w, spawn(w, 'MT_POSSESSED'), 20, imp, imp);
+    damageMobj(w, spawn(w, 'MT_POSSESSED'), 20);
+    expect(p.killcount).toBe(2);
+  });
+
+  it('in a netgame only a player’s own kills count', () => {
+    const w = world(sk_medium, true);
+    const p = player1(w);
+    damageMobj(w, spawn(w, 'MT_POSSESSED'), 20);
+    expect(p.killcount).toBe(0);
+    p.mo.player = p;
+    damageMobj(w, spawn(w, 'MT_POSSESSED'), 20, p.mo, p.mo);
+    expect(p.killcount).toBe(1);
   });
 });
 

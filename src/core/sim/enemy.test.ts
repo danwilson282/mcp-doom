@@ -33,6 +33,10 @@ import {
   A_HeadAttack,
   A_TroopAttack,
   A_CPosAttack,
+  A_Fall,
+  A_Pain,
+  A_Scream,
+  A_XScream,
   A_CPosRefire,
   A_FaceTarget,
   A_Look,
@@ -59,10 +63,11 @@ import {
   tryWalk,
 } from './enemy';
 import { actions } from './actions';
+import { BASETHRESHOLD, damageMobj } from './interaction';
 import { MT_PLAYER, mobjinfo, mobjType, states } from './info';
 import { Mobj } from './Mobj';
 import { MELEERANGE } from './attack';
-import { MF_AMBUSH, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
+import { MF_AMBUSH, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
 import { FLOATSPEED } from './mobjMove';
 import type { Player } from './player';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
@@ -594,6 +599,143 @@ describe('A_Chase: the walk', () => {
   });
 });
 
+// Below, who targets whom is compared with ===, not toBe(mobj): on a failure Jest
+// would print both mobjs, and with them the whole linked world, for minutes.
+
+describe('the grudge wears off (threshold in A_Chase and A_Look)', () => {
+  /** A zombie in the west room holding a grudge of `threshold` against an imp in the east room, a wall between if `walled`; player 1 beside it. */
+  function grudge(threshold: number, { walled = false, netgame = false } = {}): { world: World; zombie: Mobj; imp: Mobj; p: Player } {
+    const lines = walled ? { [rowBoundary(3, 1)]: { left: -1, flags: ML_BLOCKING } } : {};
+    const world = newWorld(corridor([{}, {}, {}], { lines }), sk_medium, new Random(), netgame);
+    const p = player(world, 100, 100);
+    const imp = monster(world, 'MT_TROOP', 160, 40);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40);
+    zombie.target = imp;
+    zombie.threshold = threshold;
+    zombie.movecount = 5; // no attack yet
+    return { world, zombie, imp, p };
+  }
+
+  it('A_Chase counts it down by 1 a call, and stops at 0', () => {
+    const { zombie, imp } = grudge(2);
+    const seen = [1, 2, 3].map(() => {
+      A_Chase(zombie);
+      return zombie.threshold;
+    });
+    expect(seen).toEqual([1, 0, 0]);
+    expect(zombie.target === imp).toBe(true); // the grudge is over, but it doesn’t change target by itself
+  });
+
+  it('its enemy dead: the grudge ends at once, and it looks for a player again', () => {
+    const { world, zombie, imp, p } = grudge(BASETHRESHOLD);
+    damageMobj(world, imp, 60);
+    A_Chase(zombie);
+    expect(zombie.threshold).toBe(0);
+    expect(zombie.target === p.mo).toBe(true);
+  });
+
+  it('in a netgame, the grudge over and its target out of sight, it looks for a player it can see', () => {
+    const { zombie, p } = grudge(0, { walled: true, netgame: true });
+    A_Chase(zombie);
+    expect(zombie.target === p.mo).toBe(true);
+  });
+
+  it('…not while the grudge lasts, nor with the target in sight, nor in single player', () => {
+    for (const [threshold, opts] of [[5, { walled: true, netgame: true }], [0, { netgame: true }], [0, { walled: true }]] as const) {
+      const { zombie, imp } = grudge(threshold, opts);
+      A_Chase(zombie);
+      expect(zombie.target === imp).toBe(true);
+    }
+  });
+
+  it('A_Look clears it: “any shot will wake up”', () => {
+    const { zombie, p } = grudge(50);
+    p.health = 0; // nobody to see
+    A_Look(zombie);
+    expect(zombie.threshold).toBe(0);
+  });
+});
+
+describe('pain and death: A_Pain, A_Scream, A_XScream, A_Fall', () => {
+  it('A_Scream picks a zombie’s or an imp’s scream at random (a P_Random roll); others have one scream and roll nothing', () => {
+    const world = scene([{}]);
+    const used = (['MT_POSSESSED', 'MT_SHOTGUY', 'MT_CHAINGUY', 'MT_TROOP', 'MT_SERGEANT', 'MT_WOLFSS', 'MT_BARREL'] as const).map((type) => {
+      const mo = monster(world, type, 32, 40);
+      const before = rolls(world.rng);
+      A_Scream(mo);
+      return rolls(world.rng) - before;
+    });
+    expect(used).toEqual([1, 1, 1, 1, 0, 0, 0]);
+  });
+
+  it('A_Pain and A_XScream (the gibbed squelch) only make a sound: no roll', () => {
+    const world = scene([{}]);
+    const mo = monster(world, 'MT_POSSESSED', 32, 40);
+    const before = rolls(world.rng);
+    A_Pain(mo);
+    A_XScream(mo);
+    expect(rolls(world.rng)).toBe(before);
+  });
+
+  it('A_Fall: not solid any more, nothing else changed', () => {
+    const mo = monster(scene([{}]), 'MT_POSSESSED', 32, 40);
+    const { flags } = mo;
+    A_Fall(mo);
+    expect(mo.flags).toBe(flags & ~MF_SOLID);
+  });
+
+  it('a dying zombie blocks the way until its third death frame, then you can walk over the corpse', () => {
+    const world = scene([{}, {}, {}]);
+    const p = player(world, 40, 64);
+    const zombie = monster(world, 'MT_POSSESSED', 96, 64);
+    damageMobj(world, zombie, 20);
+    const over = (): boolean => tryMove(world.level, p.mo, toFixed(80), toFixed(64));
+    while (stateName(zombie) !== 'S_POSS_DIE3') {
+      expect(over()).toBe(false);
+      world.thinkers.run();
+    }
+    expect(over()).toBe(true);
+  });
+});
+
+describe('infighting: nobody wrote it, it falls out of the grudge', () => {
+  it('a zombie’s bullet, meant for the player, hits an imp in the way: the imp turns on the zombie, and wins', () => {
+    const world = scene([{}, {}, {}, {}]);
+    const p = player(world, 224, 64);
+    const zombie = monster(world, 'MT_POSSESSED', 32, 64);
+    const imp = monster(world, 'MT_TROOP', 96, 64, ANG180);
+    zombie.target = p.mo;
+    imp.target = p.mo;
+    while (imp.health === 60) A_PosAttack(zombie); // sprayed shots, until one hits
+    expect(imp.target === zombie).toBe(true);
+    expect(imp.threshold).toBe(BASETHRESHOLD - 1); // woken by it, so its first A_Chase ran already
+    expect(p.health).toBe(100);
+
+    zombie.health = 200; // enough to survive the first blow: the one that kills sets no target
+    for (let tic = 0; tic < 35 * 60 && zombie.health > 0; tic++) {
+      world.thinkers.run();
+      if (zombie.health < 200) expect(zombie.target === imp).toBe(true); // it fights back
+    }
+    expect(zombie.health).toBeLessThanOrEqual(0);
+  });
+
+  it('an imp’s fireball doesn’t hurt another imp, so imps don’t fall out over one; a zombie’s bullet does hurt a zombie', () => {
+    const world = scene([{}, {}, {}, {}]);
+    const p = player(world, 224, 64);
+    const [thrower, imp] = [monster(world, 'MT_TROOP', 32, 64), monster(world, 'MT_TROOP', 128, 64)];
+    thrower.target = p.mo;
+    A_TroopAttack(thrower);
+    for (let tic = 0; tic < 20; tic++) for (const t of world.thinkers) if (t instanceof Mobj && t.info.name === 'MT_TROOPSHOT') t.think();
+    expect([imp.health, imp.target]).toEqual([60, null]);
+
+    const [shooter, zombie] = [monster(world, 'MT_POSSESSED', 32, 100), monster(world, 'MT_POSSESSED', 96, 100)];
+    shooter.target = zombie;
+    A_PosAttack(shooter);
+    while (zombie.health === 20) A_PosAttack(shooter);
+    expect(zombie.target === shooter || zombie.health <= 0).toBe(true);
+  });
+});
+
 describe('A_FaceTarget: turn to face the target', () => {
   it('turns straight at it, and isn’t an ambush monster any more', () => {
     const world = scene([{}, {}, {}]);
@@ -626,7 +768,7 @@ describe('A_FaceTarget: turn to face the target', () => {
 });
 
 describe('monsterStatus: the debug views’ list of monsters (not vanilla)', () => {
-  it('lists every living monster in thinker order: type, where (map units), state, and whether it’s awake (not in a look state)', () => {
+  it('lists every living monster in thinker order: type, where (map units), state, whether it’s awake (not in a look state), and who it’s after', () => {
     const world = scene([{}, {}, {}]);
     const p = player(world, 160, 40);
     const asleep = monster(world, 'MT_POSSESSED', 32, 40, ANG180);
@@ -637,8 +779,8 @@ describe('monsterStatus: the debug views’ list of monsters (not vanilla)', () 
     imp.target = p.mo;
     imp.state = mobjinfo[imp.type]!.seestate;
     expect(monsterStatus(world.thinkers)).toEqual([
-      { type: 'MT_POSSESSED', x: 32, y: 40, state: 'S_POSS_STND', awake: false },
-      { type: 'MT_TROOP', x: 96, y: 40, state: 'S_TROO_RUN1', awake: true },
+      { type: 'MT_POSSESSED', x: 32, y: 40, state: 'S_POSS_STND', awake: false, target: null },
+      { type: 'MT_TROOP', x: 96, y: 40, state: 'S_TROO_RUN1', awake: true, target: 'MT_PLAYER' },
     ]);
     expect(asleep.target).toBe(null);
   });

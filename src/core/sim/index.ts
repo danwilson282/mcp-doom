@@ -38,11 +38,15 @@ export {
   A_CPosAttack,
   A_CPosRefire,
   A_FaceTarget,
+  A_Fall,
   A_Look,
+  A_Pain,
   A_PosAttack,
   A_SargAttack,
+  A_Scream,
   A_SpidRefire,
   A_SPosAttack,
+  A_XScream,
   checkMeleeRange,
   checkMissileRange,
   DI_EAST,
@@ -199,7 +203,7 @@ export {
 export { findLowestCeilingSurrounding, findLowestFloorSurrounding, getNextSector, sectorsWithTag } from './specials/sectorUtils';
 export { shootSpecialLine, type ShootWorld } from './specials/shoot';
 export { USERANGE, useLines, useSpecialLine } from './specials/use';
-export { BONUSADD, type DamageWorld, damageMobj, giveAmmo, giveArmor, giveBody, givePower, giveWeapon, killMobj, type PickupWorld, touchSpecialThing } from './interaction';
+export { BASETHRESHOLD, BONUSADD, type DamageWorld, damageMobj, giveAmmo, giveArmor, giveBody, givePower, giveWeapon, killMobj, type PickupWorld, touchSpecialThing } from './interaction';
 export * from './items';
 export {
   bringUpWeapon,
