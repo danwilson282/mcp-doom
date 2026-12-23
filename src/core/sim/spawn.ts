@@ -12,7 +12,7 @@ import { setThingPosition } from './map';
 import { infoForDoomednum, MT_PLAYER, type MobjInfo, mobjinfo, mobjType } from './info';
 import { Mobj, type MobjWorld } from './Mobj';
 import { MF_AMBUSH, MF_COUNTITEM, MF_COUNTKILL, MF_NOTDMATCH, MF_SPAWNCEILING } from './mobjFlags';
-import { newPlayer, type Player } from './player';
+import { embody, newPlayer, type Player, PST_LIVE } from './player';
 import { setupPsprites } from './pspr';
 import { type Ceiling, MAXCEILINGS } from './specials/ceilings';
 import { touchSpecialThing } from './interaction';
@@ -35,6 +35,9 @@ export const MAX_DEATHMATCH_STARTS = 10;
 export const ONFLOORZ = -0x80000000;
 /** `spawnMobj`'s z for "hanging from the ceiling" (p_mobj.h): MAXINT. */
 export const ONCEILINGZ = 0x7fffffff;
+
+/** Which way out of a level was taken. */
+export type LevelExit = 'normal' | 'secret';
 
 /**
  * The playsim's state for one level: what vanilla keeps as globals spread
@@ -100,10 +103,16 @@ export interface World {
   textureheight: (name: string) => number;
   /**
    * The map number (`gamemap`): 1–32 for MAPxx, the x of ExMx. Monsters
-   * telefrag only on MAP30. 0 until the game tracks which map it's on
-   * (Lesson 48).
+   * telefrag only on MAP30. 0 for a world no game drives.
    */
   gamemap: number;
+  /**
+   * An exit was used in this tic (`G_ExitLevel`, `G_SecretExitLevel`), or
+   * null. Only a note: the level is still running, so the game acts on it
+   * at the start of the next tic (vanilla's `gameaction`). The last exit
+   * used in a tic wins.
+   */
+  exit: LevelExit | null;
   /**
    * The scrolling walls (`linespeciallist`): lines with special 48, found
    * by `spawnSpecials` when the level starts and slid by `updateSpecials`
@@ -144,6 +153,7 @@ export function newWorld(level: Level, skill: Skill, rng: Random, netgame = fals
       throw new Error(`no wall textures loaded: can't measure ${JSON.stringify(name)}`);
     },
     gamemap: 0,
+    exit: null,
     linespeciallist: [],
   };
   level.crossSpecialLine = (line, side, thing) => crossSpecialLine(world, line, side, thing);
@@ -197,8 +207,15 @@ export function spawnMobj(world: MobjWorld, x: number, y: number, z: number, inf
  * `viewz` is set here so a frame can be drawn before the first tic;
  * vanilla leaves it to the first `P_CalcHeight`.
  *
- * Not built: carrying a player over from the last level (`G_PlayerReborn`,
- * Lesson 48), the colour translations of players 2–4, the status bar's start (Lesson 50).
+ * A player already in `world.players` and alive keeps everything and gets a
+ * new body (`embody`): that's how you arrive from the last level. Otherwise
+ * it's a fresh one (`newPlayer`).
+ *
+ * VANILLA QUIRK: a map with two starts for the same player gives them two
+ * bodies. The last one is steered; the others stand there as "voodoo
+ * dolls", and hurting one hurts the player.
+ *
+ * Not built: the colour translations of players 2–4, the status bar's start (Lesson 50).
  */
 export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   const n = mthing.type - 1;
@@ -207,7 +224,8 @@ export function spawnPlayer(world: World, mthing: MapThing): Player | null {
   const mo = spawnMobj(world, mthing.x << FRACBITS, mthing.y << FRACBITS, ONFLOORZ, mobjinfo[MT_PLAYER]!);
   // VANILLA QUIRK: `ANG45 * (mthing->angle / 45)`, as for every map thing.
   mo.angle = Math.imul(ANG45, Math.trunc(mthing.angle / 45)) >>> 0;
-  const player = newPlayer(mo);
+  const kept = world.players[n];
+  const player = kept?.playerstate === PST_LIVE ? embody(kept, mo) : newPlayer(mo);
   // Setup gun psprite.
   setupPsprites(world, player);
   world.players[n] = player;

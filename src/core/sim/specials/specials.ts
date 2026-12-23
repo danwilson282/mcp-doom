@@ -5,7 +5,7 @@
 // So far: the sector lights, secrets and timed doors, animated pictures,
 // scrolling walls and buttons. (The damaging floors act on a player standing
 // in them: sectorSpecials.ts.) Not built yet: the level timer (`-timer`,
-// Lesson 48).
+// for deathmatch).
 import { FRACUNIT } from '../../math/fixed';
 import type { World } from '../spawn';
 import { animatePics, type PicAnimation } from './animations';

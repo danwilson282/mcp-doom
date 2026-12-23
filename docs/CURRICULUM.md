@@ -1,6 +1,6 @@
 # MCP-Doom curriculum: building a WAD-format engine from scratch
 
-This is the full build journey: **71 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
+This is the full build journey: **73 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
 
 ## How a lesson works
 
@@ -40,7 +40,7 @@ Every lesson below uses these fields:
 | 8. Sprites | 29–31 | Things drawn correctly in the world |
 | 9. Moving through the world | 32–34 | Collision, sliding, steps, gravity |
 | 10. Things that think | 35–40 | Thinkers, state machines, doors, lifts, pickups |
-| 11. Combat | 41–48 | Weapons, monster AI, damage, level flow |
+| 11. Combat | 41–48c | Weapons, monster AI, damage, level flow |
 | 12. UI, audio & polish | 49–56 | HUD, menus, wipes, sound, music |
 | 13. Capstone & hand-off | 57–58 | Demo playback, headless runner for MCP |
 
@@ -718,7 +718,7 @@ Every lesson below uses these fields:
 - **You'll build:** Those actions in `enemy.ts`; the MF_SKULLFLY parts of `checkThing`, `damageMobj` and `zMovement`.
 - **Tests:** A charge and its slam; soul spawning and the limit; a corpse raised; the vile's fire following its target and the blast.
 - **Observable outcome:** 📸 An arch-vile raises a corpse; screenshot.
-- **Done when:** Lost souls, pain elementals and arch-viles behave as in vanilla. (`A_BossDeath` and `A_KeenDie` are Lesson 48's.)
+- **Done when:** Lost souls, pain elementals and arch-viles behave as in vanilla. (`A_BossDeath` and `A_KeenDie` are Lesson 48c's.)
 - **Original refs:** `p_enemy.c` (`A_SkullAttack`, `A_PainAttack`, `A_PainDie`, `A_VileChase`, `A_VileStart`, `A_VileTarget`, `A_VileAttack`, `A_StartFire`, `A_Fire`, `A_FireCrackle`, `A_Metal`, `A_BabyMetal`, `A_Hoof`), `p_map.c` (`PIT_CheckThing`), `p_mobj.c` (`P_ZMovement`).
 - **Size:** M
 
@@ -732,15 +732,35 @@ Every lesson below uses these fields:
 - **Original refs:** `p_inter.c` (`P_DamageMobj`), `p_user.c` (`P_DeathThink`, `P_PlayerThink`), `g_game.c` (`G_DoReborn`, `G_PlayerReborn`).
 - **Size:** S
 
-### Lesson 48: Level flow & skill
-- **Goal:** Exit a level, carry inventory to the next and support all five skill levels.
-- **Concepts:** Exit specials (normal and secret); `G_ExitLevel` → `G_DoCompleted` → next map; persistent vs reset player state; skill effects (damage and ammo multipliers, fast monsters, respawn on Nightmare); the `gamestate` machine (`GS_LEVEL`, `GS_INTERMISSION`, `GS_FINALE`); map order for episodic vs MAPxx WADs.
-- **You'll build:** A `gamestate` machine in `Game.ts` (`initNew(skill, map)`, `exitLevel`, `worldDone`) and skill tables.
-- **Tests:** Exit → next map name for both naming schemes; inventory persistence rules; skill-dependent spawning and damage.
-- **Observable outcome:** Exiting MAP01 loads MAP02 with your inventory carried over. A test prints the map sequence for both naming schemes.
+### Lesson 48a: Level flow
+- **Goal:** Exit a level and carry your weapons, ammo, armour and health to the next.
+- **Concepts:** Exit specials (normal and secret; switches 11 and 51, walk-over lines 52 and 124, sector special 11); why an exit is only noted and acted on at the start of the next tic (`gameaction`); `G_ExitLevel` → `G_DoCompleted` → `G_WorldDone` → next map; what a player keeps and loses; the `gamestate` machine (`GS_LEVEL`, `GS_INTERMISSION`, `GS_FINALE`); map order for episodic vs MAPxx WADs.
+- **You'll build:** `src/core/game/mapOrder.ts` (`nextMap`), a `gamestate` machine in `Game.ts` (`initNew(skill, map)`, exits, `worldDone`), `finishLevel` in `player.ts`.
+- **Tests:** Exit → next map name for both naming schemes; what's kept and lost; each exit special; dying then restarting vs exiting while dead.
+- **Observable outcome:** 📸 Exiting MAP01 loads MAP02 with your inventory carried over; screenshot. A test prints the map sequence for both naming schemes.
 - **Done when:** You can play from MAP01 into MAP02 (intermission screen comes in Lesson 52; a placeholder is fine).
-- **Original refs:** `g_game.c` (`G_InitNew`, `G_DoLoadLevel`, `G_ExitLevel`, `G_SecretExitLevel`, `G_DoCompleted`, `G_WorldDone`), `p_setup.c`.
+- **Original refs:** `g_game.c` (`G_InitNew`, `G_DoLoadLevel`, `G_ExitLevel`, `G_SecretExitLevel`, `G_DoCompleted`, `G_PlayerFinishLevel`, `G_WorldDone`), `p_mobj.c` (`P_SpawnPlayer`), `p_setup.c`.
 - **Size:** M
+
+### Lesson 48b: Skill levels
+- **Goal:** All five skill levels play as they should, Nightmare included.
+- **Concepts:** What skill already changes (which things spawn, double ammo, half damage, monsters that don't wait to attack) in one table; fast monsters (`-fast`: quicker demon frames and missiles, by editing the shared tables); no reaction time on Nightmare; monsters respawning on Nightmare (`P_NightmareRespawn`).
+- **You'll build:** The fast tables in `initNew`, `reactiontime` at spawn, `nightmareRespawn` in `mobjMove.ts`.
+- **Tests:** Table values switch on and off with the skill; respawn timing, place and fog; a blocked spot doesn't respawn.
+- **Observable outcome:** 📸 On Nightmare a killed monster comes back in a green flash where it started; screenshot. A test prints the table of what each skill changes.
+- **Done when:** Each skill's effects match vanilla.
+- **Original refs:** `g_game.c` (`G_InitNew`), `p_mobj.c` (`P_SpawnMobj`, `P_MobjThinker`, `P_NightmareRespawn`), `p_enemy.c`.
+- **Size:** S
+
+### Lesson 48c: Boss deaths
+- **Goal:** Killing the last boss of a level opens the way out, or ends the level.
+- **Concepts:** Scripting by map number: "when the last of these dies on this map, move this sector"; checking the thinker list for living brothers; junk lines that carry only a tag.
+- **You'll build:** `A_BossDeath` and `A_KeenDie` in `enemy.ts`.
+- **Tests:** The table of maps, monsters and effects; nothing happens while one is alive or every player is dead.
+- **Observable outcome:** Killing MAP07's last mancubus lowers the walls. A test prints the table of what each boss death does.
+- **Done when:** Boss deaths work as in vanilla. (The MAP30 brain has no lesson yet.)
+- **Original refs:** `p_enemy.c` (`A_BossDeath`, `A_KeenDie`).
+- **Size:** S
 
 ---
 

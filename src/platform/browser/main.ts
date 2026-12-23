@@ -305,40 +305,34 @@ let parsedWad: Wad | null = null;
 let wad: WadSummary | null = null;
 let wadStatus = 'loading…';
 
+/** What the status line says between levels, until there's a screen for it (Lesson 52). */
+function gamestateText(): string {
+  if (game.gamestate === 'intermission') return ` finished: use for ${game.next ?? 'the end'}`;
+  return game.gamestate === 'finale' ? ' finished: the end' : '';
+}
+
 /** The status line: the WAD, then the map, view and palette. */
 function showStatus(text = wadStatus): void {
   wadStatus = text;
-  const map = mapName ? ` · ${mapName}${thingsProblem}` : '';
+  const map = mapName ? ` · ${mapName}${thingsProblem}${gamestateText()}` : '';
   const colour = playpal ? `palette ${paletteNum}` : 'stand-in palette';
   status.textContent = `${engineBanner()} · ${text}${map} · skill ${game.skill + 1} · view ${view} · ${colour}`;
 }
 
-/** Loads a map (our P_SetupLevel) and starts the automap on it (AM_LevelInit). */
+/** Starts a new game on a map (our G_InitNew), at the skill chosen. */
 function loadMap(name: string): void {
   if (!parsedWad) return;
   const wadLoaded = parsedWad;
+  // The sim measures wall textures too (raise to texture: textureheight[]).
+  const wallTextures = textures;
+  game.levels = {
+    maps: listMaps(wadLoaded),
+    load: (map) => loadLevel(wadLoaded, map),
+    ...(wallTextures ? { textureheight: (texture: string) => wallTextures.heightOf(texture) } : {}),
+  };
   try {
-    level = loadLevel(parsedWad, name);
-    mapName = name.toUpperCase();
-    game.levelLoader = () => loadLevel(wadLoaded, name); // to start again after dying
-    // Spawns the player, then the map's things for the skill. An unknown
-    // thing type (vanilla quits) is a note in the status line, and the
-    // things after it are missing.
-    try {
-      // The sim measures wall textures too (raise to texture: textureheight[]).
-      const wallTextures = textures;
-      game.loadLevel(level, wallTextures ? (name) => wallTextures.heightOf(name) : undefined);
-      thingsProblem = '';
-    } catch (err) {
-      if (!game.player) throw err; // no player start: the map can't be played
-      thingsProblem = ` · ${err instanceof Error ? err.message : String(err)}`;
-    }
-    skillCounts = thingsProblem ? [] : SKILLS.map((skill) => countMapThings(level!.things, skill));
-    // G_DoLoadLevel: the map's sky (Lesson 28); -1 (none) if the WAD lacks it.
-    renderer.skytexture = textures ? skyTextureNum(textures, mapName) : -1;
-    automap = createAutomapView(level, fb.width, fb.height);
-    mapSelect.value = mapName;
-    showStatus();
+    game.initNew(game.skill, name.toUpperCase());
+    followLevel();
   } catch (err) {
     level = null;
     automap = null;
@@ -346,6 +340,26 @@ function loadMap(name: string): void {
     showStatus(`${wadStatus} · ${name}: ${err instanceof Error ? err.message : String(err)}`);
   }
   render();
+}
+
+/**
+ * The game has loaded a level (a new game, the next map, or the same one
+ * again after a death): point the views at it. An unknown thing type
+ * (vanilla quits) is a note in the status line, and the things after it are
+ * missing.
+ */
+function followLevel(): void {
+  level = game.level;
+  mapName = game.map;
+  if (!level || !mapName) return;
+  const { things } = level;
+  thingsProblem = game.problem ? ` · ${game.problem}` : '';
+  skillCounts = thingsProblem ? [] : SKILLS.map((skill) => countMapThings(things, skill));
+  // G_DoLoadLevel: the map's sky (Lesson 28); -1 (none) if the WAD lacks it.
+  renderer.skytexture = textures ? skyTextureNum(textures, mapName) : -1;
+  automap = createAutomapView(level, fb.width, fb.height); // AM_LevelInit
+  mapSelect.value = mapName;
+  showStatus();
 }
 
 /** Fills the map selector with the WAD's maps. */
@@ -523,18 +537,14 @@ function automapControls(): AutomapControls {
  */
 function runTic(): void {
   const wasDead = game.player?.playerstate === PST_DEAD;
+  const { gamestate } = game;
   game.tick(cmdBuilder.build(input.keys()));
-  if (game.level !== level) followRestart();
+  if (game.level !== level) followLevel();
+  else if (game.gamestate !== gamestate) showStatus();
   // P_KillMobj → AM_Stop: don't die in the automap, switch view prior to dying.
   if (!wasDead && game.player?.playerstate === PST_DEAD && view === 'automap') setView('3d');
   if (automap && view === 'automap') automapTicker(automap, game.player?.mo ?? null, automapControls());
   followFlash();
-}
-
-/** The player died and pressed use: the game has loaded the level again, so look at the new one (AM_LevelInit). */
-function followRestart(): void {
-  level = game.level;
-  automap = level && createAutomapView(level, fb.width, fb.height);
 }
 
 const godMode = (): boolean => ((game.player?.cheats ?? 0) & CF_GODMODE) !== 0;
@@ -678,6 +688,7 @@ installDebugHook({
   setView,
   setPalette,
   map: () => mapName,
+  gamestate: () => ({ gamestate: game.gamestate, next: game.next }),
   loadMap,
   gametic: () => game.gametic,
   ticcmd: () => ({ ...game.cmd }),

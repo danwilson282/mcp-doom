@@ -44,7 +44,7 @@ export function setMobjState(mo: Mobj, statenum: number): boolean {
  * (p_mobj.c). Marking is all `P_RemoveThinker` does, so the mobj's own
  * flag is set directly.
  *
- * Not built: the item respawn queue for deathmatch (Lesson 48) and
+ * Not built: the item respawn queue for deathmatch and
  * stopping the thing's sounds (Lesson 54).
  */
 export function removeMobj(mo: Mobj): void {

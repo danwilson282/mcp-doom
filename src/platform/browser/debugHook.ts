@@ -2,7 +2,7 @@
 // The test hook: a small object on `window` that lets Playwright (and you, in
 // the devtools console) drive the engine and read its state. Dev/test builds
 // only.
-import type { TicCmd } from '../../core/game';
+import type { GameState, TicCmd } from '../../core/game';
 import type { FrameStats } from '../../core/render';
 import type { MonsterStatus, PlayerState, PlayerStats, ThingLinks } from '../../core/sim';
 import type { WadType } from '../../core/wad';
@@ -45,7 +45,9 @@ export interface McpDoomDebugHook {
   setPalette(n: number): void;
   /** The map shown on the automap, or null if none is loaded. */
   map(): string | null;
-  /** Load a map by name and reset the automap to its start view (like the map selector). */
+  /** What the game is showing: a level, the intermission or the finale; and, in the intermission, the next map (null: the end) (Lesson 48a). */
+  gamestate(): { gamestate: GameState; next: string | null };
+  /** Start a new game on a map by name, the random numbers from the start, and reset the automap to its start view (like the map selector). */
   loadMap(name: string): void;
   /** Tics the game has run (`gametic`). */
   gametic(): number;

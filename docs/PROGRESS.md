@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 48
+**Current lesson:** 48b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -73,7 +73,9 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 46c | Pain, death & infighting | done | lesson/46c-pain-death-infighting | 2026-12-23 | skipped |
 | 46d | Special monsters: lost souls, pain elementals & arch-viles | done | lesson/46d-special-monsters | 2026-12-23 | skipped |
 | 47 | Damage, player death & restart | done | lesson/47-damage-player-death-restart | 2026-12-23 | skipped |
-| 48 | Level flow & skill | todo | | | |
+| 48a | Level flow | done | lesson/48a-level-flow | 2026-12-23 | skipped |
+| 48b | Skill levels | todo | | | |
+| 48c | Boss deaths | todo | | | |
 | 49 | Fonts & HUD messages | todo | | | |
 | 50 | The status bar | todo | | | |
 | 51 | The menu system | todo | | | |
@@ -220,3 +222,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 46d: quiz skipped; take it later with `/quiz 46d`.
 - 2026-12-23 · Lesson 47: damage, player death & restart. `player.ts`: `playerstate` (`PST_*`), `cheats` (`CF_GODMODE`), `damagecount`, `attacker`, `deathThink`, `toggleGodMode`; `newPlayer` starts with use and fire held (`G_PlayerReborn`), so tests that press use need an empty tic first. `damageMobj` on a player: half on sk_baby (done here, not in Lesson 48), special 11's last point, god mode/invulnerability under 1000, armour, flash. `killMobj` → PST_DEAD, `dropWeapon`. `Game#levelLoader` (set by the platform) + `doReborn`. Also built here, as no lesson had it: bodies sliding off ledges (`xyMovement`'s MF_CORPSE check). The shell: G is god mode, dying closes the automap. Older screenshots of a hurt player now show the red flash.
 - 2026-12-23 · Lesson 47: quiz skipped; take it later with `/quiz 47`.
+- 2026-12-23 · Lesson 48 split into 48a (level flow), 48b (skill levels) and 48c (boss deaths: `A_BossDeath`, `A_KeenDie`): three separate ideas. Lesson count 73.
+- 2026-12-23 · Lesson 48a: level flow. `game/mapOrder.ts` (`nextMap`, `mapNumber`, `endsEpisode`); `Level.name`; `World.exit` set by lines 11, 51, 52, 124 and sector special 11 (health ≤ 10), acted on at the start of the next tic; `Game`: `initNew` (clears the RNG), `gamestate` ('level', 'intermission', 'finale'), `next`, `problem`, `levels: LevelSource` (replaces Lesson 47's `levelLoader`); `finishLevel`, `embody`; `spawnPlayer` reuses a living player (so two starts make a voodoo doll). `world.gamemap` is now real, so monsters telefrag on MAP30. The intermission is a placeholder that waits for a new press (Lesson 52). Shell: `followLevel`, hook `gamestate()`; picking a map or skill is now a new game.
+- 2026-12-23 · Lesson 48a: quiz skipped; take it later with `/quiz 48a`.

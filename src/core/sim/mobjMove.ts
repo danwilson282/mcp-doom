@@ -33,7 +33,7 @@ export const FLOATSPEED = FRACUNIT * 4;
  * A charging lost soul (MF_SKULLFLY) goes through `xyMovement` even with no
  * momentum: that's how it notices it has been stopped.
  *
- * Not built yet: nightmare respawning of things in a state that lasts forever (Lesson 48).
+ * Not built yet: nightmare respawning of things in a state that lasts forever (Lesson 48b).
  */
 export function mobjThinker(mo: Mobj): void {
   if (mo.momx || mo.momy || mo.flags & MF_SKULLFLY) {

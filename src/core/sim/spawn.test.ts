@@ -16,7 +16,8 @@ import { Mobj } from './Mobj';
 import { maxammo, wp_nochange, wp_pistol } from './items';
 import { setThingPosition, unsetThingPosition } from './map';
 import { MF_AMBUSH, MF_COUNTKILL, MF_DROPOFF, MF_NOBLOCKMAP, MF_NOSECTOR } from './mobjFlags';
-import { PLAYERRADIUS, VIEWHEIGHT } from './player';
+import { damageMobj } from './interaction';
+import { PLAYERRADIUS, PST_DEAD, VIEWHEIGHT } from './player';
 import {
   countMapThings,
   newWorld,
@@ -24,6 +25,7 @@ import {
   ONFLOORZ,
   spawnMapThing,
   spawnMapThings,
+  spawnPlayer,
   spawnMobj,
   type World,
 } from './spawn';
@@ -373,6 +375,34 @@ describe('spawnPlayer (P_SpawnPlayer)', () => {
     expect([without.rng.state.prndindex, withPlayer.rng.state.prndindex]).toEqual([2, 3]);
     const lastlook = (w: World) => [...w.thinkers].map((t) => (t instanceof Mobj ? t.lastlook : -1)).at(-1);
     expect([lastlook(without), lastlook(withPlayer)]).toEqual([rndtable[1]! % 4, rndtable[2]! % 4]);
+  });
+});
+
+describe('spawnPlayer: the same player in a new body', () => {
+  it('a living player already in the world keeps what they have; a dead one is replaced by a fresh one', () => {
+    const before = worldWith();
+    const player = spawnPlayer(before, thing(1))!;
+    Object.assign(player, { health: 42, killcount: 5, message: 'hello' });
+    player.ammo[1] = 7;
+    const after = worldWith();
+    after.players[0] = player;
+    const arrived = spawnPlayer(after, thing(1))!;
+    expect(arrived === player).toBe(true);
+    expect(arrived).toMatchObject({ health: 42, killcount: 0, message: null });
+    expect([arrived.ammo[1], arrived.mo.health]).toEqual([7, 42]);
+    player.playerstate = PST_DEAD;
+    const again = worldWith();
+    again.players[0] = player;
+    expect(spawnPlayer(again, thing(1))!.health).toBe(100);
+  });
+
+  it('VANILLA QUIRK: two starts, two bodies: hurting the first ("voodoo doll") hurts the player in the second', () => {
+    const w = worldWith();
+    const doll = spawnPlayer(w, thing(1, 40, 64))!.mo;
+    const player = spawnPlayer(w, thing(1, 200, 64))!;
+    expect(player.mo === doll).toBe(false);
+    damageMobj(w, doll, 30);
+    expect([player.health, player.mo.health]).toEqual([70, 100]);
   });
 });
 

@@ -175,3 +175,17 @@ describe('playerThink and the sector under the player', () => {
     expect(player.secretcount).toBe(1);
   });
 });
+
+describe('playerInSpecialSector: the episode finale’s exit (11)', () => {
+  it('ends the level once health is 10 or less, checked on every tic', () => {
+    const exitAt = (health: number, leveltime: number): string | null => {
+      const world = standingIn(11);
+      const player = world.players[0]!;
+      player.health = player.mo.health = health;
+      world.leveltime = leveltime;
+      playerInSpecialSector(world, player);
+      return world.exit;
+    };
+    expect([exitAt(100, 0), exitAt(31, 0), exitAt(30, 0), exitAt(11, 1), exitAt(10, 1)]).toEqual([null, null, 'normal', null, 'normal']);
+  });
+});

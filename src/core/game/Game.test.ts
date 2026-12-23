@@ -1,8 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
+import { it_bluecard, pw_strength, wp_shotgun } from '../sim/items';
 import { MF_DROPOFF } from '../sim/mobjFlags';
 import { playerState, PST_DEAD, PST_LIVE, PST_REBORN } from '../sim/player';
 import { damageMobj } from '../sim/interaction';
-import { Game, TICRATE } from './Game';
+import { Game, type LevelSource, TICRATE } from './Game';
+import { DOOR_LINE, doorMap } from '../../../test/helpers/doorMap';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
@@ -267,7 +269,7 @@ describe('Game: dying and starting the level again (G_DoReborn)', () => {
   /** A game whose player walked off the start, armed, and was killed. */
   function deadGame(): Game {
     const game = new Game();
-    game.levelLoader = twoRooms;
+    game.levels = { maps: ['MAP01'], load: twoRooms };
     game.loadLevel(twoRooms());
     for (let i = 0; i < 20; i++) game.tick({ ...emptyTicCmd(), forwardmove: 25 });
     game.player!.weaponowned[2] = true;
@@ -309,7 +311,7 @@ describe('Game: dying and starting the level again (G_DoReborn)', () => {
 
   it('measures wall textures as the first load did', () => {
     const game = new Game();
-    game.levelLoader = twoRooms;
+    game.levels = { maps: ['MAP01'], load: twoRooms };
     game.loadLevel(twoRooms(), () => 7);
     damageMobj(game.world!, game.player!.mo, 100);
     game.tick(use);
@@ -317,10 +319,153 @@ describe('Game: dying and starting the level again (G_DoReborn)', () => {
     expect(game.world!.textureheight('STARTAN3')).toBe(7);
   });
 
-  it('with no levelLoader it can’t restart: an error that says so', () => {
+  it('with no `levels` it can’t restart: an error that says so', () => {
     const game = deadGame();
-    game.levelLoader = null;
+    game.levels = null;
     game.tick(use);
-    expect(() => game.tick(use)).toThrow(/levelLoader/);
+    expect(() => game.tick(use)).toThrow(/Game#levels/);
+  });
+});
+
+describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
+  const use: TicCmd = { ...emptyTicCmd(), buttons: BT_USE };
+  /** Every map is the door map, but the face in front of the start is an exit: special 11, or 51 on MAP15. */
+  const exitMaps = (maps: string[]): LevelSource => ({
+    maps,
+    load: (map) => loadLevel(Wad.fromBuffer(buildWad(mapLumps(map, doorMap({ [DOOR_LINE.westFace]: { special: map === 'MAP15' ? 51 : 11 } })))), map),
+  });
+  const ALL = ['MAP01', 'MAP02', 'MAP15', 'MAP16', 'MAP30', 'MAP31', 'E1M8'];
+
+  function gameOn(map: string, maps = ALL): Game {
+    const game = new Game();
+    game.levels = exitMaps(maps);
+    game.initNew(sk_medium, map);
+    return game;
+  }
+  /** Let go of use, then press it for a tic. */
+  function press(game: Game): void {
+    game.tick(emptyTicCmd());
+    game.tick(use);
+  }
+  /** Uses the exit switch and runs the tic that acts on it. */
+  function exit(game: Game): void {
+    press(game);
+    game.tick(use);
+  }
+
+  it('initNew: the skill, the map, a fresh player, and the random numbers from the start', () => {
+    const game = gameOn('MAP01');
+    for (let i = 0; i < 50; i++) game.rng.pRandom();
+    game.player!.health = 5;
+    const again = gameOn('MAP02');
+    game.initNew(sk_hard, 'MAP02');
+    expect(game).toMatchObject({ skill: sk_hard, gamestate: 'level', map: 'MAP02', leveltime: 0 });
+    expect(game.player!.health).toBe(100);
+    expect(game.world!.gamemap).toBe(2);
+    expect(game.rng.state).toEqual(again.rng.state);
+  });
+
+  it('the exit only leaves a note: the tic runs to its end, and the next one acts on it', () => {
+    const game = gameOn('MAP01');
+    press(game);
+    expect([game.gamestate, game.world!.exit, game.leveltime]).toEqual(['level', 'normal', 2]);
+    game.tick(use);
+    expect([game.gamestate, game.next, game.leveltime]).toEqual(['intermission', 'MAP02', 2]);
+  });
+
+  it('the intermission waits for a new press of use or fire; the level stands still', () => {
+    const game = gameOn('MAP01');
+    exit(game);
+    for (let i = 0; i < 50; i++) game.tick(use); // still held from the switch
+    expect(game).toMatchObject({ gamestate: 'intermission', map: 'MAP01', leveltime: 2 });
+    game.tick(emptyTicCmd());
+    game.tick({ ...emptyTicCmd(), buttons: BT_ATTACK });
+    game.tick(emptyTicCmd());
+    expect(game).toMatchObject({ gamestate: 'level', map: 'MAP02', leveltime: 1 });
+  });
+
+  it('carries the player over: weapons, ammo, armour, health; not keys, powers or counts (printed)', () => {
+    const game = gameOn('MAP01');
+    const p = game.player!;
+    Object.assign(p, { health: 42, armorpoints: 80, armortype: 1, readyweapon: wp_shotgun, killcount: 9, itemcount: 3, secretcount: 1 });
+    p.mo.health = 42;
+    p.weaponowned[wp_shotgun] = true;
+    p.ammo[1] = 20;
+    p.cards[it_bluecard] = true;
+    p.powers[pw_strength] = 1;
+    const body = p.mo;
+    const show = (when: string): void =>
+      console.log(`${when.padEnd(6)} health ${p.health}  armour ${p.armorpoints}  shells ${p.ammo[1]}  weapon ${p.readyweapon}  blue card ${p.cards[it_bluecard]}  berserk ${p.powers[pw_strength]! > 0}  kills ${p.killcount}`);
+    show('MAP01');
+    exit(game);
+    press(game);
+    game.tick(emptyTicCmd());
+    show('MAP02');
+    expect(game.map).toBe('MAP02');
+    expect(game.player === p).toBe(true);
+    expect(p.mo === body).toBe(false); // the same person in a new body
+    expect(p.mo.player === p).toBe(true);
+    expect(p.mo.health).toBe(42);
+    expect(p).toMatchObject({ health: 42, armorpoints: 80, armortype: 1, readyweapon: wp_shotgun, killcount: 0, itemcount: 0, secretcount: 0 });
+    expect([p.ammo[1], p.cards[it_bluecard], p.powers[pw_strength]]).toEqual([20, false, 0]);
+  });
+
+  it('dying after that starts the same map with nothing: what you brought is lost', () => {
+    const game = gameOn('MAP01');
+    game.player!.weaponowned[wp_shotgun] = true;
+    exit(game);
+    press(game);
+    game.tick(emptyTicCmd());
+    damageMobj(game.world!, game.player!.mo, 1000);
+    game.tick(use);
+    game.tick(use);
+    expect(game.map).toBe('MAP02');
+    expect([game.player!.health, game.player!.weaponowned[wp_shotgun]]).toEqual([100, false]);
+  });
+
+  it('a level ended by a dead player (a body sliding over the line): the next starts fresh', () => {
+    const game = gameOn('MAP01');
+    game.player!.weaponowned[wp_shotgun] = true;
+    damageMobj(game.world!, game.player!.mo, 100);
+    game.world!.exit = 'normal';
+    game.tick(emptyTicCmd());
+    press(game);
+    game.tick(emptyTicCmd());
+    expect(game.map).toBe('MAP02');
+    expect(game.player).toMatchObject({ health: 100, playerstate: PST_LIVE });
+    expect(game.player!.weaponowned[wp_shotgun]).toBe(false);
+  });
+
+  it('a restart and an exit asked for in the same tic: the restart wins', () => {
+    const game = gameOn('MAP01');
+    game.player!.playerstate = PST_REBORN;
+    game.world!.exit = 'normal';
+    game.tick(emptyTicCmd());
+    expect(game).toMatchObject({ gamestate: 'level', map: 'MAP01', leveltime: 1 });
+  });
+
+  it('the secret exit goes to MAP31, or to MAP16 if the WAD has no MAP31', () => {
+    const next = (maps: string[]): string | null => {
+      const game = gameOn('MAP15', maps);
+      exit(game);
+      return game.next;
+    };
+    expect([next(ALL), next(['MAP15', 'MAP16'])]).toEqual(['MAP31', 'MAP16']);
+  });
+
+  it('after MAP30’s intermission, or after the last map the WAD has, comes the finale; ExM8 goes straight there', () => {
+    for (const [map, maps] of [['MAP30', ALL], ['MAP02', ['MAP01', 'MAP02']]] as const) {
+      const game = gameOn(map, [...maps]);
+      exit(game);
+      expect(game).toMatchObject({ gamestate: 'intermission', next: null });
+      press(game);
+      game.tick(emptyTicCmd());
+      expect(game.gamestate).toBe('finale');
+      for (let i = 0; i < 10; i++) press(game); // nothing after it, yet
+      expect(game.gamestate).toBe('finale');
+    }
+    const game = gameOn('E1M8');
+    exit(game);
+    expect(game.gamestate).toBe('finale');
   });
 });

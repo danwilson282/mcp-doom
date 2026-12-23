@@ -1,14 +1,12 @@
 // What a sector does to a player standing in it: the damaging floors and
 // the secrets. Our P_PlayerInSpecialSector (p_spec.c).
-//
-// Not built yet: special 11's exit (Lesson 48).
 import { damageMobj, type DamageWorld } from '../interaction';
 import { pw_ironfeet } from '../items';
 import { CF_GODMODE, type Player } from '../player';
 import type { World } from '../spawn';
 
-/** What standing in a special sector needs: something to hurt with, and the clock it bites on. */
-export type SectorSpecialWorld = DamageWorld & Pick<World, 'leveltime'>;
+/** What standing in a special sector needs: something to hurt with, and the clock it bites on, and the exit note. */
+export type SectorSpecialWorld = DamageWorld & Pick<World, 'leveltime' | 'exit'>;
 
 /**
  * `player` is in a sector with a special: does what it says, if their feet
@@ -20,7 +18,7 @@ export type SectorSpecialWorld = DamageWorld & Pick<World, 'leveltime'>;
  * | 7 | nukage: 5 damage |
  * | 5 | hellslime: 10 damage |
  * | 16, 4 | super hellslime, and the strobing slime: 20 damage |
- * | 11 | the episode finale's floor: 20 damage, and god mode goes off (and, later, the exit) |
+ * | 11 | the episode finale's floor: 20 damage, and god mode goes off; at 10 health or less, the exit |
  * | 9 | a secret: one more in `secretcount`, and the special is cleared |
  *
  * The damage lands only on the tics when `leveltime & 0x1f` is 0, one in
@@ -64,10 +62,10 @@ export function playerInSpecialSector(world: SectorSpecialWorld, player: Player)
       sector.special = 0;
       break;
     case 11: // EXIT SUPER DAMAGE! (for E1M8 finale)
-      // No god mode here: the episode ends with you dying. Vanilla also exits
-      // the level once the player's health is 10 or less (Lesson 48).
+      // No god mode here: the episode ends with you nearly dead.
       player.cheats &= ~CF_GODMODE;
       if (bite) damageMobj(world, player.mo, 20);
+      if (player.health <= 10) world.exit = 'normal';
       break;
     default:
       throw new Error(`P_PlayerInSpecialSector: unknown special ${sector.special}`);

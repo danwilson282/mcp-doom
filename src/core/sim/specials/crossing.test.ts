@@ -263,3 +263,19 @@ describe('walking over a line (tryMove → level.crossSpecialLine → crossSpeci
     expect(east.specialdata).toMatchObject({ low: 0 }); // down to the doorway's floor
   });
 });
+
+describe('exit lines (P_CrossSpecialLine)', () => {
+  it.each([
+    [52, 'normal'],
+    [124, 'secret'],
+  ] as const)('%i asks for the %s exit when the player crosses it, from either side; monsters can’t', (special, exit) => {
+    for (const side of [0, 1] as const) {
+      const w = world();
+      const line = trigger(w, special);
+      crossSpecialLine(w, line, side, spawn(w, 'MT_TROOP'));
+      expect(w.exit).toBeNull();
+      crossSpecialLine(w, line, side, w.players[0]!.mo);
+      expect(w.exit).toBe(exit);
+    }
+  });
+});

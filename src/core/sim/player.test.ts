@@ -22,6 +22,7 @@ import {
   calcHeight,
   CF_GODMODE,
   deathThink,
+  finishLevel,
   INVERSECOLORMAP,
   MAXBOB,
   movePlayer,
@@ -65,7 +66,7 @@ const openField = (): Level =>
 const still = (angle = 0, spec: ThingSpec = {}): Player => playerAt(openField(), 0, 0, { angle, ...spec });
 const cmd = (fields: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...fields });
 /** What `playerThink` needs to start a door: the player's level and a thinker list of its own (these tests use none). */
-const noSpecials = (p: Player): UseWorld => ({ level: p.mo.level, thinkers: new ThinkerList(), rng: new Random(), leveltime: 0, activeceilings: [], activeplats: [], buttonlist: [], textureheight: () => 0, gamemap: 0, players: [p, null, null, null], playeringame: [true, false, false, false], netgame: false, skill: sk_medium, gametic: 0 });
+const noSpecials = (p: Player): UseWorld => ({ level: p.mo.level, thinkers: new ThinkerList(), rng: new Random(), leveltime: 0, activeceilings: [], activeplats: [], buttonlist: [], textureheight: () => 0, gamemap: 0, exit: null, players: [p, null, null, null], playeringame: [true, false, false, false], netgame: false, skill: sk_medium, gametic: 0 });
 
 /**
  * One whole tic for `p`, as `Game.tick` runs it: hand it the cmd, let the
@@ -715,5 +716,24 @@ describe('toggleGodMode (the god mode cheat)', () => {
     p.health = p.mo.health = 0;
     toggleGodMode(p);
     expect([p.cheats, p.health]).toEqual([0, 0]);
+  });
+});
+
+describe('finishLevel (G_PlayerFinishLevel): what leaving a level takes away', () => {
+  it('clears power-ups, keys, MF_SHADOW and what’s tinting the view; keeps the rest', () => {
+    const p = still();
+    p.powers.fill(100);
+    p.cards.fill(true);
+    p.mo.flags |= MF_SHADOW;
+    Object.assign(p, { extralight: 2, fixedcolormap: 32, damagecount: 50, bonuscount: 6, health: 42, armorpoints: 80, armortype: 2, backpack: true, cheats: CF_GODMODE });
+    p.ammo[1] = 20;
+    p.weaponowned[wp_shotgun] = true;
+    finishLevel(p);
+    expect(p.powers).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(p.cards).toEqual([false, false, false, false, false, false]);
+    expect(p.mo.flags & MF_SHADOW).toBe(0);
+    expect(p).toMatchObject({ extralight: 0, fixedcolormap: 0, damagecount: 0, bonuscount: 0 });
+    expect(p).toMatchObject({ health: 42, armorpoints: 80, armortype: 2, backpack: true, cheats: CF_GODMODE });
+    expect([p.ammo[1], p.weaponowned[wp_shotgun]]).toEqual([20, true]);
   });
 });
