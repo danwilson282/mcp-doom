@@ -16,6 +16,20 @@ import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Random, rndtable } from '../math/random';
 import { finecosine, finesine } from '../math/tables';
 import {
+  A_BabyMetal,
+  A_Fire,
+  A_FireCrackle,
+  A_Hoof,
+  A_Metal,
+  A_StartFire,
+  A_VileAttack,
+  A_VileChase,
+  A_VileStart,
+  A_VileTarget,
+  A_PainAttack,
+  A_PainDie,
+  A_SkullAttack,
+  SKULLSPEED,
   A_SkelFist,
   A_SkelMissile,
   A_SkelWhoosh,
@@ -67,8 +81,8 @@ import { BASETHRESHOLD, damageMobj } from './interaction';
 import { MT_PLAYER, mobjinfo, mobjType, states } from './info';
 import { Mobj } from './Mobj';
 import { MELEERANGE } from './attack';
-import { MF_AMBUSH, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
-import { FLOATSPEED } from './mobjMove';
+import { MF_AMBUSH, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID } from './mobjFlags';
+import { FLOATSPEED, zMovement } from './mobjMove';
 import type { Player } from './player';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
 
@@ -1284,5 +1298,332 @@ describe('A_Tracer: the revenant’s rocket steers every 4th gametic', () => {
     p.mo.health = 0;
     A_Tracer(mo);
     expect(mo.angle).toBe(ANG90);
+  });
+});
+
+describe('the lost soul: A_SkullAttack and the charge (MF_SKULLFLY)', () => {
+  /** A lost soul at (32, 64), just off the floor, after player 1 at (px, 64). */
+  function soul(px = 192): { world: World; skull: Mobj; p: Player } {
+    const world = scene([{}, {}, {}, {}]);
+    const p = player(world, px, 64);
+    const skull = monster(world, 'MT_SKULL', 32, 64);
+    skull.target = p.mo;
+    return { world, skull, p };
+  }
+  const charging = (mo: Mobj): boolean => (mo.flags & MF_SKULLFLY) !== 0;
+
+  it('throws itself at its target: SKULLSPEED (20) along its facing, climbing to the target’s middle', () => {
+    const { skull } = soul();
+    skull.angle = ANG90;
+    A_SkullAttack(skull);
+    expect(skull.angle).toBe(0); // turned to face
+    expect(charging(skull)).toBe(true);
+    expect(SKULLSPEED).toBe(20 * FRACUNIT);
+    expect(skull.momx).toBe(FixedMul(SKULLSPEED, finecosine[0]!));
+    expect(skull.momy).toBe(FixedMul(SKULLSPEED, finesine[0]!));
+    // 160 units at 20 a tic is 8 tics, to rise to half the player's 56 units.
+    expect(skull.momz).toBe(toFixed(28) / 8);
+  });
+
+  it('no target: stays put', () => {
+    const { skull } = soul();
+    skull.target = null;
+    A_SkullAttack(skull);
+    expect([charging(skull), skull.momx]).toEqual([false, 0]);
+  });
+
+  it('keeps its speed: no friction, even along the floor', () => {
+    const { skull } = soul();
+    skull.flags |= MF_SKULLFLY;
+    skull.momx = SKULLSPEED;
+    skull.think();
+    expect([skull.x, skull.momx]).toEqual([toFixed(52), SKULLSPEED]);
+  });
+
+  it('slams into a thing: ((P_Random % 8) + 1) × 3 damage, blamed on itself, and the charge is over', () => {
+    const { world, skull, p } = soul(80);
+    A_SkullAttack(skull);
+    const roll = rndtable[rolls(world.rng) + 1]!;
+    skull.think(); // 32 + 20 is inside 80 − 32
+    expect(p.health).toBe(100 - ((roll % 8) + 1) * 3);
+    expect(p.mo.target === skull).toBe(true);
+    expect([charging(skull), skull.momx, skull.momy, skull.momz]).toEqual([false, 0, 0, 0]);
+    // It moved half its step, then slammed; back in its idle state it saw the player and is already chasing.
+    expect(skull.x).toBeLessThan(toFixed(80 - 32));
+    expect(stateName(skull)).toBe('S_SKULL_RUN1');
+  });
+
+  it('VANILLA QUIRK: an item on the floor stops it too', () => {
+    const { world, skull } = soul();
+    spawnMobj(world, toFixed(80), toFixed(64), ONFLOORZ, mobjinfo[mobjType('MT_CLIP')]!);
+    A_SkullAttack(skull);
+    skull.think();
+    skull.think();
+    expect(charging(skull)).toBe(false);
+  });
+
+  it('a wall stops it dead; the charge ends a tic later', () => {
+    const { skull, p } = soul();
+    p.health = 0; // nobody to wake up for
+    skull.target = null;
+    skull.flags |= MF_SKULLFLY;
+    skull.momx = -SKULLSPEED; // the west wall is 16 units from its side
+    skull.think();
+    expect([charging(skull), skull.momx]).toEqual([true, 0]);
+    skull.think();
+    expect(charging(skull)).toBe(false);
+    expect(stateName(skull)).toMatch(/^S_SKULL_STND/);
+  });
+
+  it('bounces off the floor, but not off the ceiling', () => {
+    const { skull } = soul();
+    skull.flags |= MF_SKULLFLY;
+    skull.z = toFixed(2);
+    skull.momz = toFixed(-5);
+    zMovement(skull);
+    expect([skull.z, skull.momz]).toEqual([0, toFixed(5)]);
+
+    skull.z = (skull.ceilingz - skull.height - toFixed(2)) | 0;
+    zMovement(skull);
+    expect([skull.z, skull.momz]).toEqual([(skull.ceilingz - skull.height) | 0, 0]);
+  });
+
+  it('hurt mid-charge: stops dead without flinching, though it otherwise always flinches', () => {
+    const { world, skull, p } = soul();
+    A_SkullAttack(skull);
+    damageMobj(world, skull, 5, p.mo, p.mo);
+    expect(stateName(skull)).not.toMatch(/PAIN/);
+    expect(Math.abs(skull.momx)).toBeLessThan(2 * FRACUNIT); // only the shot's push is left
+    expect(charging(skull)).toBe(true);
+  });
+});
+
+describe('the pain elemental: A_PainAttack and A_PainDie spit out lost souls', () => {
+  /** A pain elemental at (160, 64) after player 1 at (px, 64). */
+  function elemental(px = 288): { world: World; pain: Mobj; p: Player } {
+    const world = scene([{}, {}, {}, {}, {}]);
+    const p = player(world, px, 64);
+    const pain = monster(world, 'MT_PAIN', 160, 64);
+    pain.target = p.mo;
+    return { world, pain, p };
+  }
+  const souls = (world: World): Mobj[] => [...world.thinkers].filter((t): t is Mobj => t instanceof Mobj && !t.removed && t.info.name === 'MT_SKULL');
+
+  it('spits one soul towards its target, just clear of its body and already charging', () => {
+    const { world, pain, p } = elemental();
+    A_PainAttack(pain);
+    const [skull, ...rest] = souls(world);
+    expect(rest).toHaveLength(0);
+    // 4 + 3 × (31 + 16) / 2 = 74.5 units out, 8 up.
+    const prestep = 4 * FRACUNIT + (3 * (31 + 16) * FRACUNIT) / 2;
+    expect([skull!.x, skull!.z]).toEqual([toFixed(160) + FixedMul(prestep, finecosine[0]!), toFixed(8)]);
+    expect(skull!.flags & MF_SKULLFLY).toBeTruthy();
+    expect(skull!.target === p.mo).toBe(true);
+  });
+
+  it('a soul with no room to appear is killed on the spot', () => {
+    const { world, pain } = elemental(210); // the player stands where it would appear
+    A_PainAttack(pain);
+    const [skull] = souls(world);
+    expect(skull!.health).toBeLessThanOrEqual(0);
+    expect(skull!.flags & MF_SKULLFLY).toBe(0);
+  });
+
+  it('the limit: with more than 20 souls on the level it spits none; dying ones still count', () => {
+    const { world, pain } = elemental();
+    for (let i = 0; i < 20; i++) monster(world, 'MT_SKULL', 32, 20);
+    A_PainAttack(pain);
+    expect(souls(world)).toHaveLength(21); // VANILLA QUIRK: “> 20”, so 20 there is still room for one
+    souls(world)[0]!.health = 0;
+    A_PainAttack(pain);
+    expect(souls(world)).toHaveLength(21);
+  });
+
+  it('dying, it stops being solid and lets out three: left, behind and right', () => {
+    const { world, pain } = elemental();
+    pain.flags |= MF_SOLID;
+    pain.angle = ANG90; // so left is west, behind south (into the wall), right east
+    A_PainDie(pain);
+    expect(pain.flags & MF_SOLID).toBe(0);
+    const out = souls(world).map((m) => [Math.sign(m.x - pain.x) * Number(Math.abs(m.x - pain.x) > FRACUNIT), m.health > 0]);
+    expect(out).toEqual([[-1, true], [0, false], [1, true]]);
+  });
+
+  it('no target: no attack', () => {
+    const { world, pain } = elemental();
+    pain.target = null;
+    A_PainAttack(pain);
+    expect(souls(world)).toHaveLength(0);
+  });
+});
+
+describe('the arch-vile raises the dead: A_VileChase', () => {
+  /** A `type` lying dead at (128, 64), and an arch-vile at (80, 64) walking `movedir`, after player 1 in the far room. */
+  function graveside(type = 'MT_POSSESSED', movedir = DI_EAST): { world: World; corpse: Mobj; vile: Mobj; p: Player } {
+    const world = scene([{}, {}, {}, {}, {}]);
+    const p = player(world, 288, 64);
+    const corpse = monster(world, type, 128, 64);
+    damageMobj(world, corpse, corpse.health);
+    for (let tic = 0; tic < 200 && corpse.tics !== -1; tic++) world.thinkers.run();
+    const vile = monster(world, 'MT_VILE', 80, 64);
+    vile.target = p.mo;
+    vile.movedir = movedir;
+    vile.movecount = 5;
+    return { world, corpse, vile, p };
+  }
+
+  it('a corpse by its next step gets up: raise state, full health, its type’s flags and height, no target', () => {
+    const { corpse, vile } = graveside();
+    expect(stateName(corpse)).toBe('S_POSS_DIE5');
+    A_VileChase(vile);
+    expect(stateName(corpse)).toBe('S_POSS_RAISE1');
+    expect([corpse.health, corpse.flags, corpse.height]).toEqual([20, corpse.info.flags, corpse.info.height]);
+    expect(corpse.target === null).toBe(true);
+  });
+
+  it('the vile stops, facing the corpse, for its healing frames; its own target is unchanged', () => {
+    const { vile, p } = graveside();
+    vile.angle = ANG90;
+    A_VileChase(vile);
+    expect(stateName(vile)).toBe('S_VILE_HEAL1');
+    expect(vile.angle).toBe(0);
+    expect(vile.target === p.mo).toBe(true);
+    expect(vile.x).toBe(toFixed(80));
+  });
+
+  it('the risen zombie walks again', () => {
+    const { world, corpse, vile } = graveside();
+    A_VileChase(vile);
+    for (let tic = 0; tic < 60 && stateName(corpse) !== 'S_POSS_RUN1'; tic++) corpse.think();
+    expect(stateName(corpse)).toBe('S_POSS_RUN1');
+    expect(world.players[0]!.killcount).toBe(1);
+    damageMobj(world, corpse, 20);
+    expect(world.players[0]!.killcount).toBe(2); // VANILLA QUIRK: killed twice, counted twice
+  });
+
+  /** Runs A_VileChase and says whether the corpse got up; if not, the vile chased as usual. */
+  function raises({ corpse, vile }: { corpse: Mobj; vile: Mobj }): boolean {
+    A_VileChase(vile);
+    const healing = stateName(vile) === 'S_VILE_HEAL1';
+    expect(corpse.health > 0).toBe(healing);
+    return healing;
+  }
+
+  it('not a body still falling, one of a type that can’t be raised, or one out of reach of its next step', () => {
+    expect(raises(graveside())).toBe(true);
+
+    const falling = graveside();
+    falling.corpse.tics = 3;
+    expect(raises(falling)).toBe(false);
+
+    expect(raises(graveside('MT_CYBORG'))).toBe(false); // no raisestate
+    expect(raises(graveside('MT_POSSESSED', DI_WEST))).toBe(false); // walking away from it
+    expect(raises(graveside('MT_POSSESSED', DI_NODIR))).toBe(false); // not walking at all
+  });
+
+  it('not one with something standing on it: there has to be room to get up', () => {
+    const scene1 = graveside();
+    monster(scene1.world, 'MT_TROOP', 140, 64);
+    expect(raises(scene1)).toBe(false);
+  });
+
+  it('VANILLA QUIRK: a body crushed to gibs gets up with no size: a “ghost” nothing can bump into', () => {
+    const { corpse, vile } = graveside();
+    corpse.height = 0;
+    corpse.radius = 0; // what changeSector does to a crushed body
+    A_VileChase(vile);
+    expect(corpse.health).toBe(20);
+    expect([corpse.height, corpse.radius]).toEqual([0, 0]);
+  });
+});
+
+describe('the arch-vile’s fire: A_VileTarget, A_Fire, A_VileAttack', () => {
+  /** An arch-vile at (32, 64) after player 1 at (160, 64), facing north, a wall between if `walled`. */
+  function duel(walled = false): { world: World; vile: Mobj; p: Player } {
+    const lines = walled ? { [rowBoundary(4, 1)]: { left: -1, flags: ML_BLOCKING } } : {};
+    const world = scene([{}, {}, {}, {}], { lines });
+    const p = player(world, 160, 64);
+    p.mo.angle = ANG90;
+    const vile = monster(world, 'MT_VILE', 32, 64);
+    vile.target = p.mo;
+    return { world, vile, p };
+  }
+  const inFront = (mo: Mobj): number[] => {
+    const an = toFineIndex(mo.angle);
+    return [mo.x + FixedMul(toFixed(24), finecosine[an]!), mo.y + FixedMul(toFixed(24), finesine[an]!), mo.z];
+  };
+
+  it('A_VileTarget lights a fire 24 units in front of the victim’s eyes', () => {
+    const { vile, p } = duel();
+    A_VileTarget(vile);
+    const fire = vile.tracer!;
+    expect(fire.info.name).toBe('MT_FIRE');
+    expect([fire.target === vile, fire.tracer === p.mo]).toEqual([true, true]);
+    expect([fire.x, fire.y, fire.z]).toEqual(inFront(p.mo));
+  });
+
+  it('VANILLA QUIRK: it’s spawned at (x, x), so out of the vile’s sight it stays at the wrong place', () => {
+    const { vile, p } = duel(true);
+    A_VileTarget(vile);
+    expect([vile.tracer!.x, vile.tracer!.y]).toEqual([p.mo.x, p.mo.x]);
+  });
+
+  it('the fire follows its victim (A_Fire, and the crackles), and is refiled in its new sector', () => {
+    const { vile, p } = duel();
+    A_VileTarget(vile);
+    const fire = vile.tracer!;
+    for (const [action, x] of [[A_Fire, 100], [A_FireCrackle, 180], [A_StartFire, 230]] as const) {
+      expect(tryMove(p.mo.level, p.mo, toFixed(x), toFixed(64))).toBe(true);
+      action(fire);
+      expect([fire.x, fire.y, fire.z]).toEqual(inFront(p.mo));
+      expect(fire.subsector === p.mo.subsector).toBe(true);
+    }
+  });
+
+  it('A_VileAttack: 20 damage, thrown upwards by 1000 / mass, then a 70-strength blast from the fire', () => {
+    const { vile, p } = duel();
+    A_VileTarget(vile);
+    A_VileAttack(vile);
+    expect(p.mo.momz).toBe(toFixed(10)); // mass 100
+    // The fire is moved to a hair under 24 units on the vile's side of the victim
+    // (the cosine table tops out at 65535): 70 − (23 − 16) = 63 more.
+    expect(vile.tracer!.x).toBe(p.mo.x - FixedMul(toFixed(24), finecosine[0]!));
+    expect(p.mo.health).toBe(100 - 20 - 63);
+    expect(p.mo.target === vile).toBe(false); // nobody holds a grudge against an arch-vile
+  });
+
+  it('out of sight when it goes off: unharmed', () => {
+    const { vile, p } = duel(true);
+    A_VileTarget(vile);
+    A_VileAttack(vile);
+    expect([p.mo.health, p.mo.momz]).toEqual([100, 0]);
+  });
+
+  it('no fire lit: still the 20 and the throw, but no blast', () => {
+    const { vile, p } = duel();
+    A_VileAttack(vile);
+    expect([p.mo.health, p.mo.momz]).toEqual([80, toFixed(10)]);
+  });
+
+  it('no target: nothing', () => {
+    const { vile } = duel();
+    vile.target = null;
+    A_VileStart(vile);
+    A_VileTarget(vile);
+    A_VileAttack(vile);
+    expect(vile.tracer === null).toBe(true);
+  });
+});
+
+describe('footsteps that walk: A_Hoof, A_Metal, A_BabyMetal', () => {
+  it('each takes a chase step as well as (Lesson 53) making its noise', () => {
+    for (const [type, action] of [['MT_CYBORG', A_Hoof], ['MT_CYBORG', A_Metal], ['MT_BABY', A_BabyMetal]] as const) {
+      const world = scene([{}, {}, {}, {}, {}, {}, {}, {}]);
+      const mo = monster(world, type, 160, 64);
+      mo.target = player(world, 440, 64).mo;
+      mo.movecount = 5;
+      action(mo);
+      expect(mo.x).toBe(toFixed(160 + mo.info.speed));
+    }
   });
 });

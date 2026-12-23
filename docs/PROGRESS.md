@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 46d
+**Current lesson:** 47
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -71,7 +71,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 46a | Monsters attack: melee & bullets | done | lesson/46a-monsters-attack-melee-bullets | 2026-12-22 | skipped |
 | 46b | Monster missiles | done | lesson/46b-monster-missiles | 2026-12-23 | skipped |
 | 46c | Pain, death & infighting | done | lesson/46c-pain-death-infighting | 2026-12-23 | skipped |
-| 46d | Special monsters: lost souls, pain elementals & arch-viles | todo | | | |
+| 46d | Special monsters: lost souls, pain elementals & arch-viles | done | lesson/46d-special-monsters | 2026-12-23 | skipped |
 | 47 | Damage, player death & restart | todo | | | |
 | 48 | Level flow & skill | todo | | | |
 | 49 | Fonts & HUD messages | todo | | | |
@@ -216,3 +216,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 46b: quiz skipped; take it later with `/quiz 46b`.
 - 2026-12-23 · Lesson 46c: pain, death & infighting. `interaction.ts`: `BASETHRESHOLD` (100), the retarget at the end of `damageMobj` (`target` = `source`, `threshold` = 100; not while a grudge lasts except MT_VILE, never self or MT_VILE; in `spawnstate` → `seestate`, VANILLA QUIRK: first idle frame only; the killing blow returns before it, so a one-hit barrel blames nobody), `killMobj(world, target, source)` with `Player.killcount` (MF_COUNTKILL; every monster death in single player). `enemy.ts`: `A_Chase` counts `threshold` down (0 if the enemy is dead) and, in a netgame, looks for a visible player; `A_Look` clears it; `A_Scream` (set roll: podth % 3, bgdth % 2), `A_Fall` (−MF_SOLID), `A_Pain`/`A_XScream` (sound only, Lesson 53); `MonsterStatus.target`. `MobjWorld` gains `netgame`. Test trap: a failing `toBe(mobj)` hangs Jest printing the linked world; compare with `===`. `e2e/infighting.spec.ts`: MAP01 (1168, 784), stray shot tic 113, shotgunner killed by the zombie tic 224.
 - 2026-12-23 · Lesson 46c: quiz skipped; take it later with `/quiz 46c`.
+- 2026-12-23 · Lesson 46d: special monsters. `enemy.ts`: `SKULLSPEED` (20), `A_SkullAttack` (MF_SKULLFLY, momentum at the target's middle), `painShootSkull` (limit "> 20" souls, prestep 4 + 1½ radii, no room → killed), `A_PainAttack`, `A_PainDie`, `A_VileChase` (`corpseToRaise` = `PIT_VileCheck`; VANILLA QUIRKS: crushed bodies rise as ghosts, re-kills count again), `A_VileStart`, `A_VileTarget` (VANILLA QUIRK: fire spawned at (x, x)), `A_StartFire`/`A_Fire`/`A_FireCrackle`, `A_VileAttack` (20, momz 1000 / mass, blast 70), `A_Hoof`/`A_Metal`/`A_BabyMetal` (= `A_Chase` + sound). `map.ts` `skullSlams` (items stop it too); `mobjMove.ts` no friction, the charge's end, the floor bounce (linuxdoom's order; Doom II 1.9's differs, see Lesson 57). Corpses sliding off ledges (`P_XYMovement`, MF_CORPSE) still has no lesson. `e2e/archvile.spec.ts`: MAP23 (`?map=MAP23`), shotgunner raised tic 136.
+- 2026-12-23 · Lesson 46d: quiz skipped; take it later with `/quiz 46d`.

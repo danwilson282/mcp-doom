@@ -51,7 +51,7 @@ export const MF_INFLOAT = 0x200000;
 export const MF_COUNTKILL = 0x400000;
 /** Counts towards the level's item percentage. */
 export const MF_COUNTITEM = 0x800000;
-/** A charging lost soul (Lesson 46): a hit stops it dead. */
+/** A charging lost soul (`A_SkullAttack`): it flies without friction and slams into what it hits; being hit stops it dead. */
 export const MF_SKULLFLY = 0x1000000;
 /** Not spawned in deathmatch (keys). */
 export const MF_NOTDMATCH = 0x2000000;

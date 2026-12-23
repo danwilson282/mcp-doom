@@ -21,7 +21,7 @@ import { MT_PLAYER, mobjinfo, mobjType, stateNum } from './info';
 import { damageMobj } from './interaction';
 import { type Intercept, pathTraverse, PT_ADDLINES } from './pathTraverse';
 import type { Mobj, MobjWorld } from './Mobj';
-import { MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_MISSILE, MF_NOBLOCKMAP, MF_NOSECTOR, MF_PICKUP, MF_SHOOTABLE, MF_SOLID, MF_SPECIAL } from './mobjFlags';
+import { MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_MISSILE, MF_NOBLOCKMAP, MF_NOSECTOR, MF_PICKUP, MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID, MF_SPECIAL } from './mobjFlags';
 import { removeMobj, setMobjState } from './mobjState';
 import { spawnMobj, type World } from './spawn';
 
@@ -362,7 +362,8 @@ function checkPositionHeights(level: Checking, thing: Mobj, x: number, y: number
  * shootable thing whose height it overlaps (`missileHits`), hurting the
  * shootable ones.
  *
- * Not built yet: a charging lost soul slamming into what it hits (Lesson 46).
+ * A charging lost soul (`MF_SKULLFLY`) slams into anything it touches
+ * (`skullSlams`). VANILLA QUIRK: even an item or a hanging lamp stops it.
  */
 function checkThing(level: Pick<Level, 'touchSpecialThing'>, thing: Mobj, x: number, y: number, other: Mobj): boolean {
   if (!(other.flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE))) return true;
@@ -374,6 +375,9 @@ function checkThing(level: Pick<Level, 'touchSpecialThing'>, thing: Mobj, x: num
 
   // Don't clip against self.
   if (other === thing) return true;
+
+  // Check for skulls slamming into things.
+  if (thing.flags & MF_SKULLFLY) return skullSlams(thing, other);
 
   // Missiles can hit other things.
   if (thing.flags & MF_MISSILE) return missileHits(thing, other);
@@ -387,6 +391,21 @@ function checkThing(level: Pick<Level, 'touchSpecialThing'>, thing: Mobj, x: num
   }
 
   return !(other.flags & MF_SOLID);
+}
+
+/**
+ * A charging lost soul hits `other`: `(P_Random % 8 + 1) × damage` (3) to it,
+ * and the charge is over: no momentum, back to its idle state, whose `A_Look`
+ * runs at once. Always false: it's stopped. The `MF_SKULLFLY` block of
+ * `PIT_CheckThing` (p_map.c).
+ */
+function skullSlams(skull: Mobj, other: Mobj): boolean {
+  const damage = ((skull.world.rng.pRandom() % 8) + 1) * skull.info.damage;
+  damageMobj(skull.world, other, damage, skull, skull);
+  skull.flags &= ~MF_SKULLFLY;
+  skull.momx = skull.momy = skull.momz = 0;
+  setMobjState(skull, skull.info.spawnstate);
+  return false; // stop moving
 }
 
 /** Hell knights and barons of hell: different types, but one species to their missiles. */
