@@ -2,12 +2,12 @@
 // Vanilla's `state_t` holds a C function pointer (`actionf_t`); our states
 // hold the function's name, and `setMobjState` looks it up here.
 //
-// Behaviours not built yet are stubs that do nothing: a boss
-// dies but the level doesn't end. The lessons that build each behaviour
-// swap the stub for the real thing. The weapon actions (`A_WeaponReady` … `A_FireBFG`) aren't
+// Behaviours not built yet are stubs that do nothing: only the MAP30 boss
+// brain's are left. The weapon actions (`A_WeaponReady` … `A_FireBFG`) aren't
 // here: the player's psprites run them, with (player, psprite), from
 // their own registry (weapons.ts).
 import { A_BFGSpray, A_Explode } from './attack';
+import { A_BossDeath, A_KeenDie } from './bosses';
 import {
   A_BabyMetal,
   A_BruisAttack,
@@ -55,10 +55,8 @@ import type { Mobj } from './Mobj';
 /** What a state runs when a mobj enters it: vanilla's `actionf_p1`. */
 export type ActionFn = (mo: Mobj) => void;
 
-/** Every mobj action info.c names, still a stub, with the lesson that builds it. */
+/** Every mobj action info.c names, still a stub. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 48c: bosses that end a level.
-  'A_BossDeath', 'A_KeenDie',
   // The MAP30 boss brain (no lesson yet).
   'A_BrainPain', 'A_BrainScream', 'A_BrainDie', 'A_BrainAwake', 'A_BrainSpit', 'A_SpawnSound', 'A_SpawnFly',
   'A_BrainExplode',
@@ -71,6 +69,7 @@ export const actions: Record<string, ActionFn> = {
   ...Object.fromEntries(STUBBED_ACTIONS.map((name) => [name, stub])),
   A_BabyMetal,
   A_BFGSpray,
+  A_BossDeath,
   A_BruisAttack,
   A_BspiAttack,
   A_Chase,
@@ -88,6 +87,7 @@ export const actions: Record<string, ActionFn> = {
   A_FireCrackle,
   A_HeadAttack,
   A_Hoof,
+  A_KeenDie,
   A_Look,
   A_Metal,
   A_Pain,

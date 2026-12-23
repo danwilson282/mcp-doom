@@ -755,9 +755,9 @@ Every lesson below uses these fields:
 ### Lesson 48c: Boss deaths
 - **Goal:** Killing the last boss of a level opens the way out, or ends the level.
 - **Concepts:** Scripting by map number: "when the last of these dies on this map, move this sector"; checking the thinker list for living brothers; junk lines that carry only a tag.
-- **You'll build:** `A_BossDeath` and `A_KeenDie` in `enemy.ts`.
+- **You'll build:** `src/core/sim/bosses.ts`: a table of boss deaths, `A_BossDeath` and `A_KeenDie`.
 - **Tests:** The table of maps, monsters and effects; nothing happens while one is alive or every player is dead.
-- **Observable outcome:** Killing MAP07's last mancubus lowers the walls. A test prints the table of what each boss death does.
+- **Observable outcome:** 📸 Killing MAP07's last mancubus lowers a wall; screenshots. A test prints the table of what each boss death does.
 - **Done when:** Boss deaths work as in vanilla. (The MAP30 brain has no lesson yet.)
 - **Original refs:** `p_enemy.c` (`A_BossDeath`, `A_KeenDie`).
 - **Size:** S

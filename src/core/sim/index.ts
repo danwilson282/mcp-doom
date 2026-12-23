@@ -14,7 +14,7 @@
  * shared plane mover and re-fitting things under it), 38a (lifts and
  * walk-over lines), 38b–40d, 41 (`pathTraverse`: lines and things along a trace), 42a (the weapon psprites),
  * 42b (hitscan: autoaim, bullets, puffs and blood), 43a–44, 45 (monsters
- * look, hear and chase) to 47.
+ * look, hear and chase) to 48c (boss deaths).
  */
 
 export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
