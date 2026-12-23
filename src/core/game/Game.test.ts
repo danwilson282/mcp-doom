@@ -356,6 +356,13 @@ describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
     game.tick(use);
   }
 
+  /** Gets through the intermission: a press to finish the counting, one to go on, and 10 tics of the next level's name. */
+  function moveOn(game: Game): void {
+    press(game);
+    press(game);
+    for (let i = 0; i < 10; i++) game.tick(use);
+  }
+
   it('initNew: the skill, the map, a fresh player, and the random numbers from the start', () => {
     const game = gameOn('MAP01');
     for (let i = 0; i < 50; i++) game.rng.pRandom();
@@ -381,10 +388,41 @@ describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
     exit(game);
     for (let i = 0; i < 50; i++) game.tick(use); // still held from the switch
     expect(game).toMatchObject({ gamestate: 'intermission', map: 'MAP01', leveltime: 2 });
+    expect(game.intermission.counts.stage).toBeLessThan(10);
     game.tick(emptyTicCmd());
     game.tick({ ...emptyTicCmd(), buttons: BT_ATTACK });
+    expect(game.intermission.counts.stage).toBe(10); // the first press only finishes the counting
+    for (let i = 0; i < 50; i++) game.tick({ ...emptyTicCmd(), buttons: BT_ATTACK });
+    expect(game.intermission.screen).toBe('stats');
+    press(game);
+    expect(game.intermission.screen).toBe('leaving');
+    for (let i = 0; i < 10; i++) game.tick(emptyTicCmd());
+    expect(game.gamestate).toBe('intermission');
     game.tick(emptyTicCmd());
     expect(game).toMatchObject({ gamestate: 'level', map: 'MAP02', leveltime: 1 });
+  });
+
+  it('the tally: what the player did, what the level had, the time and the par', () => {
+    const game = gameOn('MAP01');
+    Object.assign(game.player!, { killcount: 3, itemcount: 1, secretcount: 1 });
+    Object.assign(game.world!, { totalkills: 4, totalitems: 2, totalsecret: 3, leveltime: 35 * 40 });
+    exit(game);
+    press(game);
+    expect(game.intermission.counts).toEqual({ stage: 10, kills: 75, items: 50, secrets: 33, time: 40, par: 30 });
+  });
+
+  it('ExMy: finishing the secret level is remembered for the episode’s map, until you die or start again', () => {
+    const game = gameOn('E1M9', ['E1M4', 'E1M5', 'E1M9']);
+    exit(game);
+    expect(game.player!.didsecret).toBe(true);
+    press(game);
+    press(game);
+    expect(game.intermission.screen).toBe('map');
+    moveOn(game);
+    game.tick(emptyTicCmd());
+    expect([game.map, game.player!.didsecret]).toEqual(['E1M4', true]);
+    game.initNew(sk_medium, 'E1M4');
+    expect(game.player!.didsecret).toBe(false);
   });
 
   it('carries the player over: weapons, ammo, armour, health; not keys, powers or counts (printed)', () => {
@@ -401,7 +439,7 @@ describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
       console.log(`${when.padEnd(6)} health ${p.health}  armour ${p.armorpoints}  shells ${p.ammo[1]}  weapon ${p.readyweapon}  blue card ${p.cards[it_bluecard]}  berserk ${p.powers[pw_strength]! > 0}  kills ${p.killcount}`);
     show('MAP01');
     exit(game);
-    press(game);
+    moveOn(game);
     game.tick(emptyTicCmd());
     show('MAP02');
     expect(game.map).toBe('MAP02');
@@ -417,7 +455,7 @@ describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
     const game = gameOn('MAP01');
     game.player!.weaponowned[wp_shotgun] = true;
     exit(game);
-    press(game);
+    moveOn(game);
     game.tick(emptyTicCmd());
     damageMobj(game.world!, game.player!.mo, 1000);
     game.tick(use);
@@ -432,7 +470,7 @@ describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
     damageMobj(game.world!, game.player!.mo, 100);
     game.world!.exit = 'normal';
     game.tick(emptyTicCmd());
-    press(game);
+    moveOn(game);
     game.tick(emptyTicCmd());
     expect(game.map).toBe('MAP02');
     expect(game.player).toMatchObject({ health: 100, playerstate: PST_LIVE });
@@ -461,7 +499,7 @@ describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
       const game = gameOn(map, [...maps]);
       exit(game);
       expect(game).toMatchObject({ gamestate: 'intermission', next: null });
-      press(game);
+      moveOn(game);
       game.tick(emptyTicCmd());
       expect(game.gamestate).toBe('finale');
       for (let i = 0; i < 10; i++) press(game); // nothing after it, yet

@@ -9,11 +9,13 @@ import type { PicAnimation } from '../sim/specials/animations';
 import { spawnSpecials, updateSpecials } from '../sim/specials/specials';
 import type { KeyEvent } from '../ui/events';
 import { Hud } from '../ui/hud';
+import { Intermission } from '../ui/intermission';
 import { Menu } from '../ui/menu';
 import { defaultOptions, type Options } from '../ui/options';
 import { StatusBar } from '../ui/statusbar';
 import { Title } from '../ui/title';
 import { endsEpisode, mapNumber, nextMap } from './mapOrder';
+import { parTime } from './parTimes';
 import { type Skill, sk_medium } from './skill';
 import { BT_ATTACK, BT_USE, emptyTicCmd, type TicCmd } from './ticcmd';
 
@@ -112,6 +114,8 @@ export class Game {
   readonly hud = new Hud();
   /** The status bar's face, which has a clock of its own. The platform draws the bar (`StatusBar#drawer`). */
   readonly statusbar = new StatusBar();
+  /** The figures between levels, while the gamestate is `intermission`. The platform draws them (`Intermission#drawer`). */
+  readonly intermission = new Intermission();
   /** The title and the pages it takes turns with, while the gamestate is `demoscreen`. */
   readonly title = new Title();
   /** The player's settings. The platform reads the view's size and the mouse's sensitivity; the options menu changes them. */
@@ -280,35 +284,50 @@ export class Game {
 
   /**
    * An exit was used in the last tic: the level is over. Takes back what the
-   * player can't keep, works out the next map, and shows the intermission,
-   * or the finale after ExM8. Our `G_DoCompleted` (g_game.c).
+   * player can't keep, works out the next map, and shows the intermission
+   * with the level's figures, or the finale after ExM8. Our `G_DoCompleted` (g_game.c).
    */
   private doCompleted(exit: LevelExit): void {
-    if (!this.map || !this.player) return;
-    finishLevel(this.player);
-    if (endsEpisode(this.map)) {
+    const { map, player, world } = this;
+    if (!map || !player || !world) return;
+    finishLevel(player);
+    if (endsEpisode(map)) {
       this.gamestate = 'finale'; // ga_victory
       return;
     }
+    if (/^E\dM9$/.test(map)) player.didsecret = true;
     // A WAD with no MAP31 has no secret levels (vanilla's check for the
     // German release, which left them out).
     const maps = this.levels?.maps ?? [];
-    const secret = exit === 'secret' && (!this.map.startsWith('MAP') || maps.includes('MAP31'));
-    const next = nextMap(this.map, secret);
+    const secret = exit === 'secret' && (!map.startsWith('MAP') || maps.includes('MAP31'));
+    const next = nextMap(map, secret);
     // Not vanilla, which quits with an error: after the last map a WAD has, the finale.
     this.next = next && maps.includes(next) ? next : null;
     this.gamestate = 'intermission';
+    this.intermission.start({
+      last: map,
+      next: this.next,
+      didsecret: player.didsecret,
+      kills: player.killcount,
+      maxkills: world.totalkills,
+      items: player.itemcount,
+      maxitems: world.totalitems,
+      secrets: player.secretcount,
+      maxsecrets: world.totalsecret,
+      time: world.leveltime,
+      par: parTime(map),
+    });
   }
 
   /**
-   * One tic of the wait between levels: a new press of fire or use moves on
-   * (`WI_checkForAccelerate`, wi_stuff.c). A placeholder: the screen of
-   * kills, items and secrets is Lesson 52b's.
+   * One tic between levels: a new press of fire or use hurries it along.
+   * Our `WI_checkForAccelerate` (wi_stuff.c).
    */
   private intermissionTicker(player: Player, { buttons }: TicCmd): void {
     const attack = (buttons & BT_ATTACK) !== 0;
     const use = (buttons & BT_USE) !== 0;
-    if ((attack && !player.attackdown) || (use && !player.usedown)) this.worldIsDone = true; // G_WorldDone
+    const pressed = (attack && !player.attackdown) || (use && !player.usedown);
+    if (this.intermission.ticker(pressed)) this.worldIsDone = true; // G_WorldDone
     player.attackdown = attack;
     player.usedown = use;
   }
@@ -345,7 +364,7 @@ export class Game {
    *   moves, the player's body in its turn among them; then the level-wide
    *   specials: animated pictures, scrolling walls, buttons; then the status bar's
    *   face (`ST_Ticker`) and the HUD (`HU_Ticker`), so a message shows from the tic it's sent;
-   * - in the intermission, wait for a press;
+   * - in the intermission, `WI_Ticker`: count up the figures and wait for a press;
    * - in the finale, nothing yet (Lesson 52c);
    * - on the title, turn its pages.
    *
