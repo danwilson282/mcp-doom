@@ -494,20 +494,73 @@ describe('Game: from level to level (G_DoCompleted, G_WorldDone)', () => {
     expect([next(ALL), next(['MAP15', 'MAP16'])]).toEqual(['MAP31', 'MAP16']);
   });
 
-  it('after MAP30’s intermission, or after the last map the WAD has, comes the finale; ExM8 goes straight there', () => {
-    for (const [map, maps] of [['MAP30', ALL], ['MAP02', ['MAP01', 'MAP02']]] as const) {
-      const game = gameOn(map, [...maps]);
-      exit(game);
-      expect(game).toMatchObject({ gamestate: 'intermission', next: null });
+  it('after the last map the WAD has, back to the title', () => {
+    const game = gameOn('MAP02', ['MAP01', 'MAP02']);
+    exit(game);
+    expect(game).toMatchObject({ gamestate: 'intermission', next: null });
+    moveOn(game);
+    game.tick(emptyTicCmd());
+    expect(game.gamestate).toBe('demoscreen');
+  });
+
+  /** Runs tics without input until the game shows something else, and returns how many. */
+  function ticsHere(game: Game): number {
+    const { gamestate } = game;
+    let tics = 0;
+    for (; game.gamestate === gamestate && tics < 5000; tics++) game.tick(emptyTicCmd());
+    return tics;
+  }
+
+  it('some MAPxx levels have a text between the intermission and the next level, until a button is pressed', () => {
+    const game = gameOn('MAP06', ['MAP06', 'MAP07']);
+    exit(game);
+    moveOn(game);
+    expect(game).toMatchObject({ gamestate: 'finale', next: 'MAP07' });
+    expect(ticsHere(game)).toBe(5000); // it waits
+    game.tick(use);
+    expect(game.gamestate).toBe('finale');
+    game.tick(emptyTicCmd());
+    expect(game).toMatchObject({ gamestate: 'level', map: 'MAP07', leveltime: 1 });
+  });
+
+  it('MAP15 has one only by its secret exit', () => {
+    const states = (['secret', 'normal'] as const).map((kind) => {
+      const game = gameOn('MAP15');
+      game.world!.exit = kind;
+      game.tick(emptyTicCmd());
       moveOn(game);
       game.tick(emptyTicCmd());
-      expect(game.gamestate).toBe('finale');
-      for (let i = 0; i < 10; i++) press(game); // nothing after it, yet
-      expect(game.gamestate).toBe('finale');
-    }
+      return [game.gamestate, game.map];
+    });
+    expect(states).toEqual([['finale', 'MAP15'], ['level', 'MAP16']]);
+  });
+
+  it('MAP30’s text leads back to the title', () => {
+    const game = gameOn('MAP30');
+    exit(game);
+    moveOn(game);
+    expect(game.gamestate).toBe('finale');
+    for (let i = 0; i < 60; i++) game.tick(emptyTicCmd());
+    game.tick(use);
+    game.tick(emptyTicCmd());
+    expect(game.gamestate).toBe('demoscreen');
+  });
+
+  it('ExM8 has no intermission: the text, then a melt to the picture, which stays until a new game', () => {
     const game = gameOn('E1M8');
     exit(game);
-    expect(game.gamestate).toBe('finale');
+    expect([game.gamestate, game.finale.stage, game.wipes]).toEqual(['finale', 'text', true]);
+    game.wiped();
+    let melts = 0;
+    for (let i = 0; i < 5000; i++) {
+      game.tick(i % 2 ? use : emptyTicCmd());
+      if (game.wipes) melts++;
+      game.wiped();
+    }
+    expect([game.gamestate, game.finale.stage, melts]).toEqual(['finale', 'picture', 1]);
+    game.deferInitNew(sk_medium, 'MAP01');
+    game.tick(emptyTicCmd());
+    expect(game).toMatchObject({ gamestate: 'level', map: 'MAP01' });
   });
 });
 

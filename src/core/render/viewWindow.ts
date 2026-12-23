@@ -2,7 +2,7 @@
 // doesn't fill it. Our R_ExecuteSetViewSize (r_main.c), R_InitBuffer and
 // R_FillBackScreen (r_draw.c).
 import type { Wad } from '../wad/Wad';
-import { FLATWIDTH, loadFlats } from './flats';
+import { loadFlats, tileFlat } from './flats';
 import { type Framebuffer, SCREENHEIGHT, SCREENWIDTH } from './Framebuffer';
 import { decodePatch, drawPatch, type Patch } from './patch';
 import { ST_HEIGHT } from './view';
@@ -67,10 +67,7 @@ export function loadViewBorder(wad: Wad, mapxx: boolean): ViewBorder {
  */
 export function drawViewBorder(fb: Framebuffer, border: ViewBorder, { x, y, width, height }: ViewWindow): void {
   if (width === SCREENWIDTH) return;
-  for (let row = 0; row < SCREENHEIGHT - ST_HEIGHT; row++) {
-    const start = (row % FLATWIDTH) * FLATWIDTH;
-    for (let col = 0; col < SCREENWIDTH; col++) fb.setPixel(col, row, border.flat[start + (col % FLATWIDTH)]!);
-  }
+  tileFlat(fb, border.flat, SCREENHEIGHT - ST_HEIGHT);
   for (let i = 0; i < width; i += 8) {
     drawPatch(fb, x + i, y - 8, border.t);
     drawPatch(fb, x + i, y + height, border.b);

@@ -8,7 +8,7 @@
  * skill. Will own: demo playback. This is the `step(ticcmd) → observation` boundary that the
  * platforms (and the future MCP server) call.
  *
- * Built in: Lessons 14, 35a (skill levels), 47, 48a, 51a, 52b and 57.
+ * Built in: Lessons 14, 35a (skill levels), 47, 48a, 51a, 52b, 52c and 57.
  */
 
 export { Game, type GameState, type LevelSource, TICRATE } from './Game';

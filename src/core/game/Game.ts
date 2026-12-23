@@ -8,6 +8,7 @@ import { type LevelExit, newWorld, spawnMapThings, type World } from '../sim/spa
 import type { PicAnimation } from '../sim/specials/animations';
 import { spawnSpecials, updateSpecials } from '../sim/specials/specials';
 import type { KeyEvent } from '../ui/events';
+import { Finale, type Story, storyAfter } from '../ui/finale';
 import { Hud } from '../ui/hud';
 import { Intermission } from '../ui/intermission';
 import { Menu } from '../ui/menu';
@@ -91,7 +92,7 @@ export class Game {
   private get showsSomething(): boolean {
     return this.gamestate !== 'level' || this.level !== null;
   }
-  /** During an intermission, the map to play next, or null if the game ends here (`wminfo.next`). */
+  /** During an intermission, or the text after it, the map to play next, or null if the game ends here (`wminfo.next`). */
   next: string | null = null;
   /**
    * Why the level is missing some of its things, or null: the map has a
@@ -116,6 +117,10 @@ export class Game {
   readonly statusbar = new StatusBar();
   /** The figures between levels, while the gamestate is `intermission`. The platform draws them (`Intermission#drawer`). */
   readonly intermission = new Intermission();
+  /** The story's texts and closing pictures, while the gamestate is `finale`. The platform draws them (`Finale#drawer`). */
+  readonly finale = new Finale();
+  /** The text to show between this intermission and the next level, or null. */
+  private story: Story | null = null;
   /** The title and the pages it takes turns with, while the gamestate is `demoscreen`. */
   readonly title = new Title();
   /** The player's settings. The platform reads the view's size and the mouse's sensitivity; the options menu changes them. */
@@ -292,7 +297,9 @@ export class Game {
     if (!map || !player || !world) return;
     finishLevel(player);
     if (endsEpisode(map)) {
-      this.gamestate = 'finale'; // ga_victory
+      const story = storyAfter(map, false);
+      if (story) this.startFinale(story); // ga_victory
+      else this.startTitle(); // an episode vanilla never had
       return;
     }
     if (/^E\dM9$/.test(map)) player.didsecret = true;
@@ -301,7 +308,8 @@ export class Game {
     const maps = this.levels?.maps ?? [];
     const secret = exit === 'secret' && (!map.startsWith('MAP') || maps.includes('MAP31'));
     const next = nextMap(map, secret);
-    // Not vanilla, which quits with an error: after the last map a WAD has, the finale.
+    this.story = storyAfter(map, secret);
+    // Not vanilla, which quits with an error: after the last map a WAD has, the title.
     this.next = next && maps.includes(next) ? next : null;
     this.gamestate = 'intermission';
     this.intermission.start({
@@ -327,21 +335,37 @@ export class Game {
     const attack = (buttons & BT_ATTACK) !== 0;
     const use = (buttons & BT_USE) !== 0;
     const pressed = (attack && !player.attackdown) || (use && !player.usedown);
-    if (this.intermission.ticker(pressed)) this.worldIsDone = true; // G_WorldDone
+    if (this.intermission.ticker(pressed)) {
+      // G_WorldDone
+      if (this.story) this.startFinale(this.story);
+      else this.worldIsDone = true;
+    }
     player.attackdown = attack;
     player.usedown = use;
   }
 
   /**
-   * The intermission is over: on to the next map, with the player as they
-   * are, or fresh if they died getting out. After the last map, the finale.
-   * Our `G_DoWorldDone` (g_game.c). Not built: the story texts after some
-   * maps (Lesson 52c).
+   * The intermission, and any text after it, is over: on to the next map, with the player as they
+   * are, or fresh if they died getting out. After the last map, the title.
+   * Our `G_DoWorldDone` (g_game.c).
    */
   private doWorldDone(): void {
     this.worldIsDone = false;
     if (this.next) this.playMap(this.next, this.player?.playerstate === PST_LIVE ? this.player : null);
-    else this.gamestate = 'finale';
+    else this.startTitle();
+  }
+
+  /** Our `F_StartFinale` (f_finale.c). */
+  private startFinale(story: Story): void {
+    this.gamestate = 'finale';
+    this.finale.start(story);
+  }
+
+  /** One tic of the finale. */
+  private finaleTicker({ buttons }: TicCmd): void {
+    const event = this.finale.ticker(buttons !== 0);
+    if (event === 'done') this.worldIsDone = true;
+    if (event === 'picture') this.wipegamestate = null; // "force a wipe"
   }
 
   /** One tic of a level that isn't paused. Our `P_Ticker` (p_tick.c). */
@@ -365,7 +389,7 @@ export class Game {
    *   specials: animated pictures, scrolling walls, buttons; then the status bar's
    *   face (`ST_Ticker`) and the HUD (`HU_Ticker`), so a message shows from the tic it's sent;
    * - in the intermission, `WI_Ticker`: count up the figures and wait for a press;
-   * - in the finale, nothing yet (Lesson 52c);
+   * - in the finale, `F_Ticker`: type out the text, then show the picture;
    * - on the title, turn its pages.
    *
    * An open menu holds the level still, but not its face or messages.
@@ -381,6 +405,7 @@ export class Game {
 
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
     if (this.gamestate === 'demoscreen') this.title.ticker();
+    else if (this.gamestate === 'finale') this.finaleTicker(this.cmd);
     else if (this.player && this.world) {
       if (this.gamestate === 'level') {
         // "Pause if in menu and at least one tic has been run."
