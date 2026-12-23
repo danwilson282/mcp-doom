@@ -3,6 +3,7 @@
 // hurt or dies. Our `mobjinfo[NUMMOBJTYPES]` (info.c) and `mobjtype_t`
 // (info.h). The rows themselves are ported in mobjinfoRows.ts; this turns
 // their state names into numbers.
+import type { SfxName } from '../../audio/sounds';
 import { MOBJINFO_ROWS } from './mobjinfoRows';
 import { stateNum } from './states';
 
@@ -19,14 +20,14 @@ export interface MobjInfo {
   readonly spawnhealth: number;
   /** Where a monster goes on seeing a target: its walk. */
   readonly seestate: number;
-  readonly seesound: string | null;
+  readonly seesound: SfxName | null;
   /** Tics a monster waits before its first attack. */
   readonly reactiontime: number;
-  readonly attacksound: string | null;
+  readonly attacksound: SfxName | null;
   readonly painstate: number;
   /** Out of 256: the chance a hit sends it to `painstate`. */
   readonly painchance: number;
-  readonly painsound: string | null;
+  readonly painsound: SfxName | null;
   /** Its close attack, or S_NULL. */
   readonly meleestate: number;
   /** Its ranged attack, or S_NULL. */
@@ -34,7 +35,7 @@ export interface MobjInfo {
   readonly deathstate: number;
   /** Its gibbed death, or S_NULL. */
   readonly xdeathstate: number;
-  readonly deathsound: string | null;
+  readonly deathsound: SfxName | null;
   /** Map units per step for monsters; fixed point per tic for missiles. */
   readonly speed: number;
   /** Half the width of its square box, fixed. */
@@ -46,7 +47,7 @@ export interface MobjInfo {
   /** A missile's damage factor. */
   readonly damage: number;
   /** What a monster mutters while it walks. */
-  readonly activesound: string | null;
+  readonly activesound: SfxName | null;
   /** `MF_*` bits it starts with. */
   readonly flags: number;
   /** Where an arch-vile's resurrection sends its corpse, or S_NULL. */

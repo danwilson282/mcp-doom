@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 53
+**Current lesson:** 53b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -83,7 +83,8 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 52a | The screen melt | done | lesson/52a-screen-melt | 2026-12-23 | skipped |
 | 52b | The intermission | done | lesson/52b-intermission | 2026-12-23 | skipped |
 | 52c | The finale | done | lesson/52c-finale | 2026-12-23 | skipped |
-| 53 | Sound effects | todo | | | |
+| 53a | Sound effects | done | lesson/53a-sound-effects | 2026-12-23 | skipped |
+| 53b | Giving everything a voice | todo | | | |
 | 54 | Positional sound & channels | todo | | | |
 | 55 | MUS music: parsing & sequencing | todo | | | |
 | 56 | OPL2 FM synthesis with GENMIDI *(stretch)* | todo | | | |
@@ -248,3 +249,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 52b: quiz skipped; take it later with `/quiz 52b`.
 - 2026-12-23 · Lesson 52c: the finale. `ui/finale.ts` (`storyAfter`, `Finale`, `loadFinale`), `tileFlat` shared with the view border. The words are our own. Game over (MAP30, or a WAD's last map) goes back to the title. Not built: the monster parade after MAP30 and episode 3's shot letters.
 - 2026-12-23 · Lesson 52c: quiz skipped; take it later with `/quiz 52c`.
+- 2026-12-23 · Lesson 53 split in two: 53a decodes and plays sounds (doors, weapons, pickups), 53b wires up everything else that makes one.
+- 2026-12-23 · Lesson 53a: DMX sounds decoded, the sim leaves sound events (`startSound`, `Game#sounds`), and WebAudio plays them after the first key or click. Everything is equally loud until Lesson 54.
+- 2026-12-23 · Lesson 53a: quiz skipped; take it later with `/quiz 53a`.

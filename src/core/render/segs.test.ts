@@ -140,6 +140,7 @@ describe('classifyLine: solid, pass or skip (the two-sided branch of R_AddLine)'
     specialdata: null,
     soundtarget: null,
     soundtraversed: 0,
+    soundorg: { x: 0, y: 0 },
     validcount: 0,
     ...extra,
   });

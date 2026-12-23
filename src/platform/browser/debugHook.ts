@@ -2,6 +2,7 @@
 // The test hook: a small object on `window` that lets Playwright (and you, in
 // the devtools console) drive the engine and read its state. Dev/test builds
 // only.
+import type { SfxName } from '../../core/audio';
 import type { GameState, TicCmd } from '../../core/game';
 import type { FrameStats } from '../../core/render';
 import type { MonsterStatus, PlayerState, PlayerStats, ThingLinks } from '../../core/sim';
@@ -54,6 +55,8 @@ export interface McpDoomDebugHook {
   options(): Options;
   /** Whether the page has hold of the mouse (a click on the 3D view takes it, Escape lets go) (Lesson 51b). */
   mouseLocked(): boolean;
+  /** Whether the browser lets us make a noise yet, and the last 100 sounds it played, oldest first (Lesson 53a). */
+  audio(): { state: 'locked' | 'running'; played: SfxName[] };
   /** Whether the screen is melting: until it's done, tics go to the melt, not the game (Lesson 52a). */
   melting(): boolean;
   /** Start a new game on a map by name, the random numbers from the start, and reset the automap to its start view (like the map selector). */

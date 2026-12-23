@@ -341,3 +341,18 @@ describe('exit switches (P_UseSpecialLine)', () => {
     expect(world.exit).toBeNull();
   });
 });
+
+describe('using a wall', () => {
+  it('grunts at a wall within reach, and says nothing at thin air', () => {
+    const { world, player } = doorWorld(doorMap({ [DOOR_LINE.westFace]: { special: 0 } }));
+    world.sounds.length = 0;
+    const { lines } = world.level;
+    const face = lines[DOOR_LINE.westFace]!;
+    placePlayer(world.level, player, face.v1.x - 32 * FRACUNIT, (face.v1.y + face.v2.y) >> 1, 0);
+    useLines(world, player);
+    expect(world.sounds).toEqual([{ sfx: 'noway', origin: player.mo }]);
+    placePlayer(world.level, player, face.v1.x - 70 * FRACUNIT, (face.v1.y + face.v2.y) >> 1, 0);
+    useLines(world, player);
+    expect(world.sounds).toHaveLength(1);
+  });
+});

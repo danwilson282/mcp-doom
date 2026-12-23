@@ -211,7 +211,7 @@ const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -m
  * it does nothing and the skull just skims along. (Doom II's 1.9 program had
  * the floor's in that useless order too; we follow the released source.)
  *
- * Not built yet: the hard landing's "oof" sound (Lesson 53).
+ * Not built yet: the hard landing's "oof" sound (Lesson 53b).
  */
 export function zMovement(mo: Mobj): void {
   const { player } = mo;

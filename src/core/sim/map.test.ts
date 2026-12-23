@@ -108,6 +108,7 @@ const sector = (floor: number, ceiling: number): Sector => ({
   specialdata: null,
   soundtarget: null,
   soundtraversed: 0,
+  soundorg: { x: 0, y: 0 },
   validcount: 0,
 });
 

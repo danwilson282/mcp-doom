@@ -1,5 +1,6 @@
 // Browser entry point: our equivalent of the original's i_main.c / i_video.c
 // layer. It owns the canvas and the WAD bytes; core owns everything drawn.
+import { loadSound, type SfxName, type SoundEvent } from '../../core/audio';
 import { Game, scaleMouse, type Skill, SKILLS, TicCmdBuilder } from '../../core/game';
 import { type Level, loadLevel } from '../../core/map/Level';
 import { pointInSubsector, renderBspNode } from '../../core/render/bsp';
@@ -55,6 +56,7 @@ import { loadTitlePictures, type TitlePictures } from '../../core/ui/title';
 import { Wipe } from '../../core/ui/wipe';
 import { engineBanner } from '../../core/version';
 import { listMaps, Wad } from '../../core/wad';
+import { SoundPlayer } from './audio';
 import { blit, buildPaletteLut, palette332 } from './blit';
 import { installDebugHook, type View, VIEWS, type WadSummary } from './debugHook';
 import { KeyboardInput, MouseInput, toKeyEvent } from './input';
@@ -100,6 +102,18 @@ const game = new Game();
 game.skill = SKILLS[Number(params.get('skill')) - 1] ?? game.skill;
 // ?nomonsters=1: vanilla's -nomonsters, a level with no monsters in it.
 game.nomonsters = params.get('nomonsters') === '1';
+/** The speakers. `?sound=0` never turns them on. */
+const speakers = new SoundPlayer(() => new AudioContext());
+const soundOn = params.get('sound') !== '0';
+/** The last sounds played, for the debug hook. */
+const played: SfxName[] = [];
+
+/** Plays what the last tic asked for. Where each came from makes no difference until Lesson 54. */
+function playSounds(events: readonly SoundEvent[]): void {
+  for (const { sfx } of events) if (speakers.play(sfx)) played.push(sfx);
+  if (played.length > 100) played.splice(0, played.length - 100);
+}
+
 let view: View = VIEWS.find((v) => v === params.get('view')) ?? 'automap';
 
 // --- The level being played, and what the automap is looking at ---
@@ -609,6 +623,7 @@ function loadWad(name: string, buffer: ArrayBuffer): void {
     const maps = `${wad.maps.length} map${wad.maps.length === 1 ? '' : 's'}`;
     const problems = loadColourLumps(parsed) + loadWallTextures(parsed) + loadFloorFlats(parsed) + loadPicAnims() + loadSprites(parsed) + loadHudFont(parsed) + loadBarGraphics(parsed) + loadFrontEnd(parsed) + loadBorder(parsed) + loadEndScreens(parsed);
     setLevelSource(parsed);
+    speakers.load((sfx) => loadSound(parsed, sfx));
     level = null;
     automap = null;
     mapName = null;
@@ -698,6 +713,7 @@ function runTic(): void {
   const { gamestate, starting } = game;
   const move = scaleMouse(mouse.take(), game.options.mouseSensitivity);
   game.tick(cmdBuilder.build(mouse.addTo(input.keys()), move));
+  playSounds(game.sounds);
   if (game.level !== level) followLevel();
   else if (game.gamestate !== gamestate) showStatus();
   if (starting) setView('3d'); // G_InitNew: automapactive = false
@@ -812,6 +828,18 @@ function automapKeyDown(code: string): boolean {
 // the texture and sprite browsers) the arrows. V cycles
 // the views; [ and ] step through the 14 palettes (the screen-flash
 // effects); K steps to the next skill (reloading the map); G is god mode; P pauses.
+// A browser keeps a page silent until its user does something. Any key or
+// click will do, wherever it lands, so these run before the real handlers.
+for (const type of ['keydown', 'mousedown'] as const) {
+  window.addEventListener(
+    type,
+    () => {
+      if (soundOn) speakers.unlock().catch((err: unknown) => console.warn('no sound:', err));
+    },
+    { capture: true },
+  );
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
   // A held key repeats; vanilla's keyboard driver sent one press. (Else one long Enter would go through every menu.)
@@ -916,6 +944,7 @@ installDebugHook({
   menu: () => (game.menu.active ? { menu: game.menu.current, item: game.menu.itemOn, message: game.menu.message } : null),
   options: () => ({ ...game.options }),
   mouseLocked,
+  audio: () => ({ state: speakers.state, played: [...played] }),
   melting: () => wipe !== null,
   loadMap,
   gametic: () => game.gametic,

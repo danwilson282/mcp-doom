@@ -157,6 +157,7 @@ describe('pointInSubsector: walking the tree', () => {
     specialdata: null,
     soundtarget: null,
     soundtraversed: 0,
+    soundorg: { x: 0, y: 0 },
     validcount: 0,
   });
   const node = (x: number, y: number, dx: number, dy: number, right: number, left: number): Node => ({

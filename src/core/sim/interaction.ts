@@ -6,6 +6,7 @@
 // away from whatever hit it (kickback) and the grudge against whoever did
 // it (infighting). For a player (Lesson 47): armour, the red flash, god mode,
 // half damage on the easiest skill, and dying.
+import { type SfxName, startSound } from '../audio/sounds';
 import { sk_baby, sk_nightmare } from '../game/skill';
 import { ANG180, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
@@ -79,7 +80,7 @@ export function giveArmor(player: Player, armortype: number): boolean {
 }
 
 /** What picking things up needs from the world: the skill (double ammo) and, for weapons, the kind of game. */
-export type PickupWorld = Pick<World, 'skill' | 'netgame' | 'deathmatch'>;
+export type PickupWorld = Pick<World, 'skill' | 'netgame' | 'deathmatch' | 'sounds'>;
 
 /**
  * Gives `player` `num` clips of ammo `ammo` (`clipammo` each), or half a
@@ -326,7 +327,10 @@ const AMMO_ITEMS: Readonly<Record<string, readonly [AmmoType, number]>> = {
  *
  * It leaves the player the item's message (`PICKUP_MESSAGES`), for the HUD.
  *
- * Not built yet: the pickup sounds (Lesson 53), and vanilla leaves a megasphere alone outside Doom II (`gamemode !=
+ * And it plays a chime, in the player's own head: `wpnup` for a weapon,
+ * `getpow` for the big ones, `itemup` for the rest.
+ *
+ * Not built yet: vanilla leaves a megasphere alone outside Doom II (`gamemode !=
  * commercial`), which we don't track.
  */
 export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mobj): void {
@@ -452,6 +456,13 @@ export function touchSpecialThing(world: PickupWorld, special: Mobj, toucher: Mo
   if (special.flags & MF_COUNTITEM) player.itemcount++;
   removeMobj(special);
   player.bonuscount += BONUSADD;
+  startSound(world, null, pickupSound(sprite));
+}
+
+/** The chime for picking up the item with this sprite. */
+function pickupSound(sprite: string): SfxName {
+  if (sprite in WEAPON_ITEMS) return 'wpnup';
+  return sprite in POWER_ITEMS || sprite === 'SOUL' || sprite === 'MEGA' ? 'getpow' : 'itemup';
 }
 
 /**

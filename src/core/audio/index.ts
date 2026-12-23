@@ -1,11 +1,13 @@
 /**
  * core/audio: sound and music *decoders*. The data side of s_sound.c / sounds.c.
  *
- * Will own: decoding DMX sound lumps (DS*) and MUS music into plain data, and
- * the channel or positional logic that turns sim sound events into "play X at
- * volume V, separation S". Actual playback (WebAudio) lives in platform/.
+ * Owns: decoding DMX sound lumps (DS*) into plain data, and the sound events
+ * the sim leaves for the platform. Will own: MUS music, and the channel and
+ * positional logic that turns events into "play X at volume V, separation
+ * S". Actual playback (WebAudio) lives in platform/.
  *
- * Built in: Lessons 53–56.
+ * Built in: Lessons 53a–56.
  */
 
-export {};
+export { decodeDmx, type DmxSound, loadSound } from './dmx';
+export { SFX_NAMES, type SfxName, type SoundEvent, type SoundOrigin, startSound } from './sounds';

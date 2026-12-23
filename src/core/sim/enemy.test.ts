@@ -1616,7 +1616,7 @@ describe('the arch-vile’s fire: A_VileTarget, A_Fire, A_VileAttack', () => {
 });
 
 describe('footsteps that walk: A_Hoof, A_Metal, A_BabyMetal', () => {
-  it('each takes a chase step as well as (Lesson 53) making its noise', () => {
+  it('each takes a chase step as well as (Lesson 53b) making its noise', () => {
     for (const [type, action] of [['MT_CYBORG', A_Hoof], ['MT_CYBORG', A_Metal], ['MT_BABY', A_BabyMetal]] as const) {
       const world = scene([{}, {}, {}, {}, {}, {}, {}, {}]);
       const mo = monster(world, type, 160, 64);

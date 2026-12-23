@@ -58,6 +58,7 @@ describe('loadSectors (P_LoadSectors)', () => {
         specialdata: null,
         soundtarget: null,
         soundtraversed: 0,
+        soundorg: { x: 0, y: 0 },
         validcount: 0,
       },
       {
@@ -74,6 +75,7 @@ describe('loadSectors (P_LoadSectors)', () => {
         specialdata: null,
         soundtarget: null,
         soundtraversed: 0,
+        soundorg: { x: 0, y: 0 },
         validcount: 0,
       },
     ]);
@@ -268,6 +270,7 @@ describe('loadGeometry (the start of P_SetupLevel)', () => {
       specialdata: null,
       soundtarget: null,
       soundtraversed: 0,
+      soundorg: { x: 0, y: 0 },
       validcount: 0,
     });
     for (const [i, line] of map.lines.entries()) {

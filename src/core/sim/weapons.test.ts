@@ -433,10 +433,12 @@ describe('the projectile weapons: A_FireMissile, A_FirePlasma, A_FireBFG', () =>
     expect(missiles('MT_BFG')).toHaveLength(1);
   });
 
-  it('A_BFGsound is only a sound (Lesson 53): no ammo, no missile, no roll', () => {
+  it('A_BFGsound is only a sound: no ammo, no missile, no roll', () => {
     const p = ready(wp_bfg, [0, 0, 100, 0]);
     const before = world.rng.state;
-    A_BFGsound();
+    world.sounds.length = 0;
+    A_BFGsound(world, p);
+    expect(world.sounds).toEqual([{ sfx: 'bfg', origin: p.mo }]);
     expect(p.ammo[am_cell]).toBe(100);
     expect(world.rng.state).toEqual(before);
   });
@@ -522,5 +524,78 @@ describe('A_Saw: the chainsaw', () => {
     expect(trail.slice(first, first + 9)).toEqual(['S_SAW1', 'S_SAW1', 'S_SAW1', 'S_SAW1', 'S_SAW2', 'S_SAW2', 'S_SAW2', 'S_SAW2', 'S_SAW1']);
     const cutOn = health.flatMap((h, i) => (h < (i ? health[i - 1]! : 1000) ? [i - first] : []));
     expect(cutOn).toEqual([0, 4, 8]);
+  });
+});
+
+describe('the weapons’ sounds (S_StartSound)', () => {
+  /** The sounds of `n` tics with fire held, as "tic sfx", from a silent start. */
+  function heard(weapon: WeaponType, n: number, fire = true, ammo = [50, 50, 50, 300]): string[] {
+    const p = ready(weapon, ammo);
+    world.sounds.length = 0;
+    p.cmd = { ...emptyTicCmd(), buttons: fire ? BT_ATTACK : 0 };
+    const out: string[] = [];
+    for (let tic = 1; tic <= n; tic++) {
+      movePsprites(world, p);
+      for (const { sfx } of world.sounds.splice(0)) out.push(`${tic} ${sfx}`);
+    }
+    return out;
+  }
+
+  it('a pistol shot is one event, from the player (printed: a second of holding fire)', () => {
+    const p = ready();
+    world.sounds.length = 0;
+    p.cmd = { ...emptyTicCmd(), buttons: BT_ATTACK };
+    const rows: string[] = [];
+    for (let tic = 1; tic <= 35; tic++) {
+      movePsprites(world, p);
+      for (const { sfx, origin } of world.sounds.splice(0)) {
+        expect(origin).toBe(p.mo);
+        rows.push(`tic ${String(tic).padStart(2)}  ${sfx}  from (${p.mo.x / FRACUNIT}, ${p.mo.y / FRACUNIT})`);
+      }
+    }
+    console.log(rows.join('\n'));
+    expect(rows).toEqual(['tic  5  pistol  from (64, 64)', 'tic 19  pistol  from (64, 64)', 'tic 33  pistol  from (64, 64)']);
+  });
+
+  it('each gun has its own; the super shotgun’s reload has three', () => {
+    const names = (weapon: WeaponType, n: number): string[] => heard(weapon, n).map((s) => s.split(' ')[1]!);
+    expect(names(wp_shotgun, 20)).toEqual(['shotgn']);
+    expect(names(wp_supershotgun, 55).slice(0, 4)).toEqual(['dshtgn', 'dbopn', 'dbload', 'dbcls']);
+    expect(names(wp_chaingun, 8)).toEqual(['pistol', 'pistol']); // a bullet every 4 tics
+    // The plasma gun's sound is its ball's launch.
+    expect(names(wp_missile, 12)).toEqual(['rlaunc']);
+    expect(names(wp_plasma, 5)).toEqual(['plasma', 'plasma']);
+    expect(names(wp_bfg, 35)).toEqual(['bfg']); // the charge: its ball has no launch sound
+  });
+
+  it('the chaingun’s last bullet sounds twice: it bangs before it looks for ammo', () => {
+    expect(heard(wp_chaingun, 9, true, [1, 0, 0, 0]).map((s) => s.split(' ')[1])).toEqual(['pistol', 'pistol']);
+  });
+
+  it('the chainsaw starts up, idles every 8 tics, and changes its note on meat', () => {
+    const p = ready(wp_chainsaw);
+    expect(world.sounds.map(({ sfx }) => sfx)).toContain('sawup');
+    expect(p.readyweapon).toBe(wp_chainsaw);
+    const idle = heard(wp_chainsaw, 32, false).map((s) => s.split(' '));
+    expect(new Set(idle.map(([, sfx]) => sfx))).toEqual(new Set(['sawidl']));
+    expect(Number(idle[1]![0]) - Number(idle[0]![0])).toBe(8);
+    const saw = ready(wp_chainsaw);
+    world.sounds.length = 0;
+    A_Saw(world, saw);
+    spawnMobj(world, saw.mo.x + 40 * FRACUNIT, saw.mo.y, ONFLOORZ, mobjinfo[mobjType('MT_TROOP')]!);
+    saw.mo.angle = 0;
+    A_Saw(world, saw);
+    expect(world.sounds.map(({ sfx }) => sfx)).toEqual(['sawful', 'sawhit']);
+  });
+
+  it('a punch only makes a sound if it lands', () => {
+    const p = ready(wp_fist);
+    world.sounds.length = 0;
+    A_Punch(world, p);
+    expect(world.sounds).toEqual([]);
+    spawnMobj(world, p.mo.x + 40 * FRACUNIT, p.mo.y, ONFLOORZ, mobjinfo[mobjType('MT_TROOP')]!);
+    p.mo.angle = 0;
+    A_Punch(world, p);
+    expect(world.sounds.map(({ sfx }) => sfx)).toEqual(['punch']);
   });
 });
