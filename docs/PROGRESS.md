@@ -77,7 +77,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 48b | Skill levels | done | lesson/48b-skill-levels | 2026-12-23 | skipped |
 | 48c | Boss deaths | done | lesson/48c-boss-deaths | 2026-12-23 | skipped |
 | 49 | Fonts & HUD messages | done | lesson/49-fonts-hud-messages | 2026-12-23 | skipped |
-| 50 | The status bar | done | lesson/50-status-bar | | 2026-12-23 |
+| 50 | The status bar | done | lesson/50-status-bar | 2026-12-23 | skipped |
 | 51 | The menu system | todo | | | |
 | 52 | Screen melt, intermission & finale | todo | | | |
 | 53 | Sound effects | todo | | | |
