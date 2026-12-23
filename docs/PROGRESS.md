@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 56
+**Current lesson:** 56b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -88,7 +88,8 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 54 | Positional sound & channels | done | lesson/54-positional-sound | 2026-12-23 | skipped |
 | 55a | Reading the music: MUS & MIDI | done | lesson/55a-mus-and-midi | 2026-12-23 | skipped |
 | 55b | Playing the music | done | lesson/55b-playing-the-music | 2026-12-23 | skipped |
-| 56 | OPL2 FM synthesis with GENMIDI *(stretch)* | todo | | | |
+| 56a | FM synthesis with GENMIDI *(stretch)* | done | lesson/56a-fm-synthesis | 2026-12-23 | skipped |
+| 56b | The OPL2 sound chip *(stretch)* | todo | | | |
 | 57 | Demo playback: the determinism test | todo | | | |
 | 58 | Headless runner: hand-off to the MCP phase | todo | | | |
 
@@ -262,3 +263,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 55a: quiz skipped; take it later with `/quiz 55a`.
 - 2026-12-23 · Lesson 55b: `Game#music` names the song, a look-ahead sequencer schedules it on the audio clock, and a simple synth plays it. `?music=0` turns it off.
 - 2026-12-23 · Lesson 55b: quiz skipped; take it later with `/quiz 55b`.
+- 2026-12-23 · Lesson 56 split in two: 56a reads the instruments and builds one FM voice, 56b puts nine of them in the browser.
+- 2026-12-23 · Lesson 56a: `parseGenMidi` reads the WAD's 175 instruments, and `FmVoice` plays one with two operators, as the OPL2 does. The game doesn't use it until 56b.
+- 2026-12-23 · Lesson 56a: quiz skipped; take it later with `/quiz 56a`.
