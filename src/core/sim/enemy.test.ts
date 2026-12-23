@@ -49,6 +49,7 @@ import {
   A_CPosAttack,
   A_Fall,
   A_Pain,
+  A_PlayerScream,
   A_Scream,
   A_XScream,
   A_CPosRefire,
@@ -1616,7 +1617,7 @@ describe('the arch-vile’s fire: A_VileTarget, A_Fire, A_VileAttack', () => {
 });
 
 describe('footsteps that walk: A_Hoof, A_Metal, A_BabyMetal', () => {
-  it('each takes a chase step as well as (Lesson 53b) making its noise', () => {
+  it('each takes a chase step as well as making its noise', () => {
     for (const [type, action] of [['MT_CYBORG', A_Hoof], ['MT_CYBORG', A_Metal], ['MT_BABY', A_BabyMetal]] as const) {
       const world = scene([{}, {}, {}, {}, {}, {}, {}, {}]);
       const mo = monster(world, type, 160, 64);
@@ -1625,5 +1626,152 @@ describe('footsteps that walk: A_Hoof, A_Metal, A_BabyMetal', () => {
       action(mo);
       expect(mo.x).toBe(toFixed(160 + mo.info.speed));
     }
+  });
+});
+
+describe('the monsters’ sounds (S_StartSound)', () => {
+  const heardFrom = (world: World, mo: Mobj): string[] =>
+    world.sounds.splice(0).map(({ sfx, origin }) => (origin === mo ? sfx : origin ? `${sfx} from elsewhere` : `${sfx} everywhere`));
+
+  it('a zombie’s life (printed): it wakes, shoots, is hit and dies', () => {
+    const world = scene([{}, {}, {}, {}]);
+    const p = player(world, 230, 40);
+    p.health = p.mo.health = 10000; // the zombie dies first
+    const zombie = monster(world, 'MT_POSSESSED', 32, 40);
+    const rows: string[] = [];
+    let shots = 0;
+    for (let tic = 1; tic <= 1000 && zombie.tics !== -1; tic++) {
+      world.thinkers.run();
+      world.leveltime++;
+      for (const sfx of heardFrom(world, zombie)) {
+        rows.push(`tic ${String(tic).padStart(3)}  ${sfx.padEnd(6)}  ${stateName(zombie)}`);
+        if (sfx === 'pistol' && ++shots === 1) damageMobj(world, zombie, 5, null, p.mo);
+        if (sfx === 'popain') damageMobj(world, zombie, 15, null, p.mo);
+      }
+    }
+    console.log(rows.join('\n'));
+    const names = rows.map((row) => row.split(/ +/)[2]!);
+    expect(names[0]).toMatch(/^posit[123]$/);
+    expect(names).toContain('pistol');
+    expect(names).toContain('popain');
+    expect(names.at(-1)).toMatch(/^podth[123]$/);
+  });
+
+  it('a set’s sound is picked by the roll it always made: P_Random % 3 for a zombie, % 2 for an imp', () => {
+    for (const [type, see, die, n] of [['MT_POSSESSED', 'posit', 'podth', 3], ['MT_TROOP', 'bgsit', 'bgdth', 2]] as const) {
+      const heard = new Set<string>();
+      for (let skip = 0; skip < 20; skip++) {
+        const world = scene([{}, {}, {}]);
+        player(world, 160, 40);
+        const mo = monster(world, type, 32, 40);
+        for (let i = 0; i < skip; i++) world.rng.pRandom();
+        const roll = rndtable[rolls(world.rng) + 1]!; // the next one
+        A_Look(mo);
+        expect(heardFrom(world, mo)[0]).toBe(`${see}${(roll % n) + 1}`);
+        const next = rndtable[rolls(world.rng) + 1]!;
+        A_Scream(mo);
+        expect(heardFrom(world, mo)).toEqual([`${die}${(next % n) + 1}`]);
+        heard.add(`${see}${(roll % n) + 1}`);
+      }
+      expect(heard.size).toBe(n);
+    }
+  });
+
+  it('the two big bosses are heard everywhere, waking and dying', () => {
+    for (const [type, see, die] of [['MT_CYBORG', 'cybsit', 'cybdth'], ['MT_SPIDER', 'spisit', 'spidth']] as const) {
+      const world = scene([{ ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }]);
+      const mo = monster(world, type, 32, 40);
+      player(world, 230, 40);
+      A_Look(mo);
+      expect(heardFrom(world, mo)[0]).toBe(`${see} everywhere`);
+      A_Scream(mo);
+      expect(heardFrom(world, mo)).toEqual([`${die} everywhere`]);
+    }
+  });
+
+  /** What `type` sounds like doing `action` with its target `gap` map units away. */
+  function doing(type: string, action: (mo: Mobj) => void, gap: number): string[] {
+    const world = scene([{ ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }]);
+    const mo = monster(world, type, 32, 40);
+    mo.target = player(world, 32 + gap, 40).mo;
+    action(mo);
+    return heardFrom(world, mo);
+  }
+
+  it.each<[string, (mo: Mobj) => void, number, string[]]>([
+    // Guns.
+    ['MT_POSSESSED', A_PosAttack, 190, ['pistol']],
+    ['MT_SHOTGUY', A_SPosAttack, 190, ['shotgn']],
+    ['MT_CHAINGUY', A_CPosAttack, 190, ['shotgn']], // not the player's chaingun's sound
+    ['MT_SPIDER', A_SPosAttack, 190, ['shotgn']],
+    // Claws; a miss throws, and the missile makes the sound.
+    ['MT_TROOP', A_TroopAttack, 43, ['claw']],
+    ['MT_TROOP', A_TroopAttack, 190, ['firsht from elsewhere']],
+    ['MT_BRUISER', A_BruisAttack, 48, ['claw']],
+    ['MT_HEAD', A_HeadAttack, 48, []], // VANILLA QUIRK: a silent bite
+    ['MT_UNDEAD', A_SkelWhoosh, 43, ['skeswg']],
+    ['MT_UNDEAD', A_SkelFist, 43, ['skepch']],
+    ['MT_UNDEAD', A_SkelFist, 190, []],
+    // Charges, chants and roars.
+    ['MT_SKULL', A_SkullAttack, 190, ['sklatk']],
+    ['MT_FATSO', A_FatRaise, 190, ['manatk']],
+    ['MT_VILE', A_VileStart, 190, ['vilatk']],
+    ['MT_VILE', A_VileAttack, 190, ['barexp']],
+    // The rest.
+    ['MT_POSSESSED', A_Pain, 190, ['popain']],
+    ['MT_SERGEANT', A_Pain, 190, ['dmpain']],
+    ['MT_POSSESSED', A_XScream, 190, ['slop']],
+    ['MT_SERGEANT', A_Scream, 190, ['sgtdth']],
+    ['MT_BARREL', A_Scream, 190, ['barexp']],
+    ['MT_FIRE', A_StartFire, 190, ['flamst']],
+    ['MT_FIRE', A_FireCrackle, 190, ['flame']],
+  ])('%s: %p, target %i away: %j', (type, action, gap, expected) => {
+    expect(doing(type, action, gap)).toEqual(expected);
+  });
+
+  it('a melee attack starts with its attack sound (the demon’s snap), before the bite', () => {
+    expect(doing('MT_SERGEANT', A_Chase, 48)).toEqual(['sgtatk']);
+    expect(doing('MT_SERGEANT', A_SargAttack, 48)).toEqual([]); // the bite itself
+  });
+
+  it('A_Chase mutters when its last roll is under 3', () => {
+    const world = scene([{}, {}, {}, {}, {}, {}, {}, {}]);
+    const mo = monster(world, 'MT_SERGEANT', 100, 64);
+    mo.target = player(world, 440, 64).mo;
+    let mutters = 0;
+    for (let i = 0; i < 3000; i++) {
+      mo.movecount = 5; // one step on, so the only roll is the mutter's
+      mo.x = toFixed(100);
+      const before = rolls(world.rng);
+      A_Chase(mo);
+      const under3 = rolls(world.rng) !== before && rndtable[rolls(world.rng)]! < 3;
+      const heard = heardFrom(world, mo);
+      expect(heard).toEqual(under3 ? ['dmact'] : []);
+      mutters += heard.length;
+    }
+    expect(mutters).toBeGreaterThan(0);
+  });
+
+  it('the big ones’ feet', () => {
+    expect(doing('MT_CYBORG', A_Hoof, 190)[0]).toBe('hoof');
+    expect(doing('MT_CYBORG', A_Metal, 190)[0]).toBe('metal');
+    expect(doing('MT_BABY', A_BabyMetal, 190)[0]).toBe('bspwlk');
+  });
+});
+
+describe('A_PlayerScream', () => {
+  function cry(health: number, map = 'MAP01'): string[] {
+    const world = scene([{}]);
+    const p = player(world, 32, 40);
+    p.mo.world = world;
+    p.mo.health = health;
+    Object.assign(world.level, { name: map });
+    A_PlayerScream(p.mo);
+    expect(world.sounds.every(({ origin }) => origin === p.mo)).toBe(true);
+    return world.sounds.map(({ sfx }) => sfx);
+  }
+
+  it('a worse cry below -50, but only in a MAPxx game', () => {
+    expect([cry(0), cry(-50), cry(-51), cry(-51, 'E1M1')]).toEqual([['pldeth'], ['pldeth'], ['pdiehi'], ['pldeth']]);
   });
 });

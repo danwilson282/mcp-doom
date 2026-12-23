@@ -5,8 +5,7 @@
 //
 // SWITCH_LIST is alphSwitchList from linuxdoom-1.10 p_switch.c,
 // Copyright (C) 1993-1996 id Software, Inc., GPL-2.0 (see LICENSE).
-//
-// Not built yet: the click sounds (Lesson 53b).
+import { type SoundOrigin, startSound } from '../../audio/sounds';
 import type { Line, Side } from '../../map/types';
 import type { World } from '../spawn';
 
@@ -77,6 +76,17 @@ export const MAXBUTTONS = 16;
 /** How long a button stays lit, in tics (p_spec.h): 1 second. */
 export const BUTTONTIME = 35;
 
+/** The line special of an exit switch. */
+const EXIT_SWITCH = 11;
+
+/**
+ * VANILLA QUIRK: where a button clicks as it pops back out. Vanilla passes
+ * the address of the button's `soundorg` pointer instead of the pointer, so
+ * the game reads its position out of the next button's fields: tiny
+ * numbers, which as fixed point are the map's (0, 0).
+ */
+const POP_ORIGIN: SoundOrigin = { x: 0, y: 0 };
+
 /** Which part of a side a button's texture is on (`bwhere_e`). */
 export type ButtonWhere = 'top' | 'middle' | 'bottom';
 
@@ -94,7 +104,7 @@ export interface Button {
 export const emptyButton = (): Button => ({ line: null, where: 'top', btexture: '-', btimer: 0 });
 
 /** What switches need from the world: the level's sides, and the button list. */
-export type SwitchWorld = Pick<World, 'level' | 'buttonlist'>;
+export type SwitchWorld = Pick<World, 'level' | 'buttonlist' | 'sounds'>;
 
 const PART: Record<ButtonWhere, keyof Pick<Side, 'toptexture' | 'midtexture' | 'bottomtexture'>> = {
   top: 'toptexture',
@@ -112,16 +122,23 @@ const PART: Record<ButtonWhere, keyof Pick<Side, 'toptexture' | 'midtexture' | '
  * and bottom against each entry in turn, so a side with two switch
  * textures flips the one earlier in the *list*, not the top one.
  *
- * VANILLA QUIRK (for Lesson 53b): the exit switch's own sound is chosen by
- * `line->special == 11`, checked after a once-only switch has cleared it,
- * so it never plays from S1 exit switches.
+ * VANILLA QUIRK: the exit switch has its own sound (`swtchx`), chosen by
+ * `line->special == 11`. But that's checked after a once-only switch has
+ * cleared it, and exits are once-only, so it never plays.
+ *
+ * VANILLA QUIRK: the click comes from the first *lit button's* room, not
+ * this switch's (`buttonlist->soundorg`, where `[i]` was surely meant). With
+ * none lit there's no origin, so you hear it at full volume: the usual case,
+ * and why it was never noticed.
  */
 export function changeSwitchTexture(world: SwitchWorld, line: Line, useAgain: boolean): void {
   if (!useAgain) line.special = 0;
+  const sfx = line.special === EXIT_SWITCH ? 'swtchx' : 'swtchn';
   const side = world.level.sides[line.sidenum[0]]!;
   for (let i = 0; i < switchlist.length; i++) {
     for (const where of ['top', 'middle', 'bottom'] as const) {
       if (switchlist[i] !== side[PART[where]]) continue;
+      startSound(world, world.buttonlist[0]?.line?.frontsector.soundorg ?? null, sfx);
       side[PART[where]] = switchlist[i ^ 1]!;
       if (useAgain) startButton(world, line, where, switchlist[i]!, BUTTONTIME);
       return;
@@ -153,6 +170,7 @@ export function updateButtons(world: SwitchWorld): void {
   for (const button of world.buttonlist) {
     if (!button.btimer || --button.btimer) continue;
     world.level.sides[button.line!.sidenum[0]]![PART[button.where]] = button.btexture;
+    startSound(world, POP_ORIGIN, 'swtchn');
     Object.assign(button, emptyButton());
   }
 }

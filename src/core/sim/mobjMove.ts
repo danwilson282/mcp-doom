@@ -2,6 +2,7 @@
 // p_mobj.c (P_XYMovement, P_ZMovement, P_MobjThinker). The same code moves
 // the player's body and every other mobj; where they differ, it asks
 // `mo.player`.
+import { startSound } from '../audio/sounds';
 import { sk_nightmare } from '../game/skill';
 import { FixedMul, FRACUNIT } from '../math/fixed';
 import { S_PLAY, S_PLAY_RUN1, states } from './info';
@@ -195,7 +196,7 @@ const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -m
  *    up, an eighth of the way a tic, eased by `calcHeight`.
  * 2. Move by `momz`.
  * 3. On or below the floor: land. A player landing faster than 8 units a tic
- *    squats (the eyes dip). Above it: gravity, −2 on the first tic of a fall
+ *    squats (the eyes dip) and grunts. Above it: gravity, −2 on the first tic of a fall
  *    and one more each tic after, unless MF_NOGRAVITY.
  * 4. Head through the ceiling: put it back under, and stop rising.
  *
@@ -210,8 +211,6 @@ const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -m
  * round. VANILLA QUIRK: the ceiling's bounce comes after `momz` is zeroed, so
  * it does nothing and the skull just skims along. (Doom II's 1.9 program had
  * the floor's in that useless order too; we follow the released source.)
- *
- * Not built yet: the hard landing's "oof" sound (Lesson 53b).
  */
 export function zMovement(mo: Mobj): void {
   const { player } = mo;
@@ -240,7 +239,10 @@ export function zMovement(mo: Mobj): void {
     if (mo.flags & MF_SKULLFLY) mo.momz = -mo.momz | 0; // the skull slammed into something
     if (mo.momz < 0) {
       // Squat down: dip the view for a moment after landing hard.
-      if (player && mo.momz < -GRAVITY * 8) player.deltaviewheight = mo.momz >> 3;
+      if (player && mo.momz < -GRAVITY * 8) {
+        player.deltaviewheight = mo.momz >> 3;
+        startSound(mo.world, mo, 'oof');
+      }
       mo.momz = 0;
     }
     mo.z = mo.floorz;

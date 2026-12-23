@@ -40,6 +40,7 @@ function world(things: MapThingSpec[] = [{ x: 224, y: 64, angle: 90, type: DEST 
 
 const teleportLine = (w: World) => w.level.lines[6]!;
 const fogs = (w: World): Mobj[] => [...w.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === 'MT_TFOG');
+const heard = (w: World): string[] => w.sounds.splice(0).map(({ sfx }) => sfx);
 const spawn = (w: World, type: string, x: number, y: number): Mobj => spawnMobj(w, toFixed(x), toFixed(y), ONFLOORZ, mobjinfo[mobjType(type)]!);
 
 describe('evTeleport (EV_Teleport)', () => {
@@ -174,5 +175,19 @@ describe('the teleport lines in crossSpecialLine (39, 97, 125, 126)', () => {
     const shot = spawn(w, 'MT_FATSHOT', 140, 32);
     crossSpecialLine(w, teleportLine(w), 0, shot);
     expect(shot.x).toBe(toFixed(140));
+  });
+});
+
+describe('the teleport sound', () => {
+  it('once at each fog', () => {
+    const w = world();
+    const mo = w.players[0]!.mo;
+    w.sounds.length = 0;
+    evTeleport(w, teleportLine(w), 1, mo); // from behind: nothing
+    expect(w.sounds).toEqual([]);
+    evTeleport(w, teleportLine(w), 0, mo);
+    const [from, to] = fogs(w);
+    expect(w.sounds.map(({ origin }) => (origin === from ? 'from' : origin === to ? 'to' : 'elsewhere'))).toEqual(['from', 'to']);
+    expect(heard(w)).toEqual(['telept', 'telept']);
   });
 });

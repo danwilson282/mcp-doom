@@ -3,6 +3,7 @@
 // Not built: loading and saving games, the help screens, the sound volumes
 // and low detail (every other column, for slow machines). Their items are
 // left out, not dead.
+import type { SfxName } from '../audio/sounds';
 import { type Skill, sk_medium, sk_nightmare, SKILLS } from '../game/skill';
 import type { Framebuffer } from '../render/Framebuffer';
 import { decodePatch, drawPatch, type Patch } from '../render/patch';
@@ -40,6 +41,8 @@ export interface MenuHost {
   endGame(): void;
   /** Turn the messages off, or back on, and say so. */
   toggleMessages(): void;
+  /** Make a noise. */
+  startSound(sfx: SfxName): void;
 }
 
 export type MenuId = 'main' | 'episode' | 'skill' | 'options';
@@ -203,6 +206,10 @@ export class Menu {
 
   constructor(private readonly host: MenuHost) {}
 
+  private sound(sfx: SfxName): void {
+    this.host.startSound(sfx);
+  }
+
   /** Opens the main menu, unless one is open. Our `M_StartControlPanel`. */
   open(): void {
     if (this.active) return;
@@ -240,12 +247,14 @@ export class Menu {
       const { onYes } = this;
       this.close(); // whatever the answer, the menu goes too
       if (key === 'y') onYes();
+      this.sound('swtchx');
       return true;
     }
 
     if (!this.active) {
       if (key !== 'escape') return false;
       this.open();
+      this.sound('swtchn');
       return true;
     }
 
@@ -254,27 +263,40 @@ export class Menu {
       case 'down':
         do this.itemOn = (this.itemOn + 1) % items.length;
         while (!items[this.itemOn]);
+        this.sound('pstop');
         return true;
       case 'up':
         do this.itemOn = (this.itemOn + items.length - 1) % items.length;
         while (!items[this.itemOn]);
+        this.sound('pstop');
         return true;
       case 'left':
-      case 'right':
-        items[this.itemOn]!.slide?.(this.options, key === 'left' ? -1 : 1);
+      case 'right': {
+        const { slide } = items[this.itemOn]!;
+        if (!slide) return true;
+        this.sound('stnmov');
+        slide(this.options, key === 'left' ? -1 : 1);
         return true;
-      case 'enter':
+      }
+      case 'enter': {
+        const item = items[this.itemOn]!;
         this.lastOn[this.current] = this.itemOn;
-        items[this.itemOn]!.choose(this, this.itemOn);
+        item.choose(this, this.itemOn);
+        this.sound(item.slide ? 'stnmov' : 'pistol');
         return true;
+      }
       case 'escape':
         this.lastOn[this.current] = this.itemOn;
         this.close();
+        this.sound('swtchx');
         return true;
       case 'backspace': {
         this.lastOn[this.current] = this.itemOn;
         const prev = MENUS[this.current].prev(this.host);
-        if (prev) this.goTo(prev);
+        if (prev) {
+          this.goTo(prev);
+          this.sound('swtchn');
+        }
         return true;
       }
       default: {
@@ -283,6 +305,7 @@ export class Menu {
         if (found < 0) found = items.findIndex((item) => item?.key === key);
         if (found < 0) return false;
         this.itemOn = found;
+        this.sound('pstop');
         return true;
       }
     }
@@ -358,9 +381,10 @@ export class Menu {
     this.goTo('options');
   }
 
-  /** Our `M_EndGame`. Nothing to end on the title (vanilla only makes a noise). */
+  /** Our `M_EndGame`. Nothing to end on the title: just a grunt. */
   endGame(): void {
     if (this.host.playing()) this.startMessage(ENDGAME_MESSAGE, () => this.host.endGame());
+    else this.sound('oof');
   }
 
   /** Our `M_ChangeMessages`. */

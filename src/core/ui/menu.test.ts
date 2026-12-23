@@ -15,6 +15,7 @@ const down = (key: string): KeyEvent => ({ type: 'keydown', key });
 function setup(episodes: readonly number[] = [], playing = true) {
   const asked: string[] = [];
   const options = defaultOptions();
+  const sounds: string[] = [];
   const menu = new Menu({
     episodes: () => episodes,
     newGame: (skill, episode) => asked.push(`new game: skill ${skill}, episode ${episode}`),
@@ -23,10 +24,17 @@ function setup(episodes: readonly number[] = [], playing = true) {
     playing: () => playing,
     endGame: () => asked.push('end game'),
     toggleMessages: () => (options.showMessages = !options.showMessages),
+    startSound: (sfx) => sounds.push(sfx),
   });
   const press = (...keys: string[]): boolean[] => keys.map((key) => menu.responder(down(key)));
   const at = (): string => (menu.active ? `${menu.current} ${menu.itemOn}` : 'closed');
-  return { menu, asked, press, at, options };
+  /** The sounds pressing `keys` makes. */
+  const heard = (...keys: string[]): string => {
+    sounds.length = 0;
+    press(...keys);
+    return sounds.join(' ');
+  };
+  return { menu, asked, press, at, options, heard };
 }
 
 describe('Menu#responder (M_Responder): moving about', () => {
@@ -244,5 +252,34 @@ describe('Menu#drawer (M_Drawer)', () => {
   it('needs the pictures every WAD has; the episodes’ only for the episodes there are', () => {
     expect(() => loadMenuGraphics(wadOf(NAMES.slice(1)))).toThrow(/M_DOOM/);
     expect(loadMenuGraphics(wadOf([...NAMES, 'M_EPISOD', 'M_EPI1'])).patches.has('M_EPI1')).toBe(true);
+  });
+});
+
+describe('Menu: the sounds', () => {
+  it('one for each kind of thing you can do', () => {
+    const { heard } = setup([], true);
+    expect(heard('escape')).toBe('swtchn'); // open
+    expect(heard('down', 'up', 'o')).toBe('pstop pstop pstop'); // move, or jump
+    expect(heard('enter')).toBe('pistol'); // choose
+    expect(heard('down', 'right', 'left')).toBe('pstop'); // not a slider: nothing to slide
+    expect(heard('s', 'right', 'left', 'enter')).toBe('pstop stnmov stnmov stnmov');
+    expect(heard('backspace')).toBe('swtchn');
+    expect(heard('backspace')).toBe(''); // nowhere further back
+    expect(heard('escape')).toBe('swtchx'); // close
+  });
+
+  it('a question’s answer closes it, with the closing sound', () => {
+    const { heard } = setup([], true);
+    heard('escape', 'q', 'enter');
+    expect(heard('n')).toBe('swtchx');
+    heard('escape', 'q', 'enter');
+    expect(heard('y')).toBe('swtchx');
+    expect(heard('y')).toBe(''); // closed: not ours
+  });
+
+  it('End Game with no game on grunts, as well as the usual bang', () => {
+    const { heard } = setup([], false);
+    heard('escape', 'o', 'enter', 'e');
+    expect(heard('enter')).toBe('oof pistol');
   });
 });

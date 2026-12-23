@@ -2,7 +2,7 @@
 // P_SpawnPlayer, P_SpawnMapThing). Filing them where they can be found is
 // in map.ts.
 import { sk_baby, sk_nightmare, type Skill } from '../game/skill';
-import type { SoundEvent } from '../audio/sounds';
+import { type SoundEvent, startSound } from '../audio/sounds';
 import type { Level } from '../map/Level';
 import { MTF_AMBUSH, MTF_NOTSINGLE } from '../map/loadThings';
 import type { Line, MapThing } from '../map/types';
@@ -336,8 +336,8 @@ export function nightmareRespawn(mobj: Mobj): void {
 
   // Fog at the old spot because of the removal of the body, and at the new one.
   const fog = mobjinfo[mobjType('MT_TFOG')]!;
-  spawnMobj(world, mobj.x, mobj.y, mobj.subsector.sector.floorheight, fog);
-  spawnMobj(world, x, y, ONFLOORZ, fog);
+  startSound(world, spawnMobj(world, mobj.x, mobj.y, mobj.subsector.sector.floorheight, fog), 'telept');
+  startSound(world, spawnMobj(world, x, y, ONFLOORZ, fog), 'telept');
 
   const z = mobj.info.flags & MF_SPAWNCEILING ? ONCEILINGZ : ONFLOORZ;
   const mo = spawnMobj(world, x, y, z, mobj.info);

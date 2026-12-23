@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 53b
+**Current lesson:** 54
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -84,7 +84,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 52b | The intermission | done | lesson/52b-intermission | 2026-12-23 | skipped |
 | 52c | The finale | done | lesson/52c-finale | 2026-12-23 | skipped |
 | 53a | Sound effects | done | lesson/53a-sound-effects | 2026-12-23 | skipped |
-| 53b | Giving everything a voice | todo | | | |
+| 53b | Giving everything a voice | done | lesson/53b-giving-everything-a-voice | 2026-12-23 | skipped |
 | 54 | Positional sound & channels | todo | | | |
 | 55 | MUS music: parsing & sequencing | todo | | | |
 | 56 | OPL2 FM synthesis with GENMIDI *(stretch)* | todo | | | |
@@ -252,3 +252,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 53 split in two: 53a decodes and plays sounds (doors, weapons, pickups), 53b wires up everything else that makes one.
 - 2026-12-23 · Lesson 53a: DMX sounds decoded, the sim leaves sound events (`startSound`, `Game#sounds`), and WebAudio plays them after the first key or click. Everything is equally loud until Lesson 54.
 - 2026-12-23 · Lesson 53a: quiz skipped; take it later with `/quiz 53a`.
+- 2026-12-23 · Lesson 53b: monsters, the player, lifts, floors, ceilings, switches, teleports, the menu and the intermission make their sounds. The random picks use rolls the sim already made, so no game plays out differently.
+- 2026-12-23 · Lesson 53b: quiz skipped; take it later with `/quiz 53b`.

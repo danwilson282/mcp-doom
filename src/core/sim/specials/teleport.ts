@@ -1,6 +1,7 @@
 // Teleporters: a line that moves whoever crosses it to a destination thing
 // in the sector its tag names. Our p_telept.c (EV_Teleport), which is the
 // whole of that file.
+import { startSound } from '../../audio/sounds';
 import type { Line } from '../../map/types';
 import { ANGLETOFINESHIFT } from '../../math/angle';
 import { finecosine, finesine } from '../../math/tables';
@@ -31,9 +32,7 @@ export const TELEPORT_FREEZE = 18;
  *   destination is tried.
  * - Then: feet on the floor, facing the destination's way, momentum gone,
  *   and a player frozen for 18 tics. Fog (MT_TFOG) appears where it was,
- *   and 20 units in front of where it now stands.
- *
- * Not built yet: the teleport sound at each fog (Lesson 54).
+ *   and 20 units in front of where it now stands, each with the sound.
  */
 export function evTeleport(world: TeleportWorld, line: Pick<Line, 'tag'>, side: LineSide, thing: Mobj): boolean {
   // Don't teleport missiles.
@@ -59,9 +58,10 @@ export function evTeleport(world: TeleportWorld, line: Pick<Line, 'tag'>, side: 
       if (thing.player) thing.player.viewz = (thing.z + thing.player.viewheight) | 0;
 
       // Spawn teleport fog at source and destination.
-      spawnMobj(world, oldx, oldy, oldz, mobjinfo[MT_TFOG]!);
+      startSound(world, spawnMobj(world, oldx, oldy, oldz, mobjinfo[MT_TFOG]!), 'telept');
       const an = m.angle >>> ANGLETOFINESHIFT;
-      spawnMobj(world, (m.x + 20 * finecosine[an]!) | 0, (m.y + 20 * finesine[an]!) | 0, thing.z, mobjinfo[MT_TFOG]!);
+      const fog = spawnMobj(world, (m.x + 20 * finecosine[an]!) | 0, (m.y + 20 * finesine[an]!) | 0, thing.z, mobjinfo[MT_TFOG]!);
+      startSound(world, fog, 'telept');
 
       // Don't move for a bit.
       if (thing.player) thing.reactiontime = TELEPORT_FREEZE;

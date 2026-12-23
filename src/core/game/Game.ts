@@ -1,7 +1,7 @@
 // The game: owns time (gametic), the level, the player and the world of
 // thinkers, and which level comes next. Our g_game.c. Platforms call `tick` once per tic; they decide
 // when a tic is due, the game never asks the clock.
-import type { SoundEvent } from '../audio/sounds';
+import { type SoundEvent, startSound } from '../audio/sounds';
 import type { Level } from '../map/Level';
 import { Random } from '../math/random';
 import { finishLevel, type Player, playerThink, PST_LIVE, PST_REBORN } from '../sim/player';
@@ -79,6 +79,8 @@ export class Game {
    * game with no speakers ignores them.
    */
   readonly sounds: SoundEvent[] = [];
+  /** The menu's sounds: keys come between tics, so these wait for the next. */
+  private readonly waiting = { sounds: [] as SoundEvent[] };
   /** What the game is showing: a level, the wait between two, the end, or the title. */
   gamestate: GameState = 'level';
   /**
@@ -123,7 +125,7 @@ export class Game {
   /** The status bar's face, which has a clock of its own. The platform draws the bar (`StatusBar#drawer`). */
   readonly statusbar = new StatusBar();
   /** The figures between levels, while the gamestate is `intermission`. The platform draws them (`Intermission#drawer`). */
-  readonly intermission = new Intermission();
+  readonly intermission = new Intermission(this);
   /** The story's texts and closing pictures, while the gamestate is `finale`. The platform draws them (`Finale#drawer`). */
   readonly finale = new Finale();
   /** The text to show between this intermission and the next level, or null. */
@@ -141,6 +143,7 @@ export class Game {
     playing: () => this.gamestate !== 'demoscreen',
     endGame: () => this.startTitle(),
     toggleMessages: () => this.toggleMessages(),
+    startSound: (sfx) => startSound(this.waiting, null, sfx),
   });
   /** The game the menu asked for, which the next tic starts (`d_skill`, `d_map`; `gameaction == ga_newgame`). */
   private newGame: { skill: Skill; map: string } | null = null;
@@ -404,6 +407,7 @@ export class Game {
    */
   tick(cmd: TicCmd): void {
     this.sounds.length = 0;
+    this.sounds.push(...this.waiting.sounds.splice(0));
     this.menu.ticker(); // M_Ticker
     if (this.newGame) this.initNew(this.newGame.skill, this.newGame.map); // G_DoNewGame
     // Do player reborns if needed. (Before an exit used in the same tic:
