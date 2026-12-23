@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 55
+**Current lesson:** 55b
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -86,7 +86,8 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 53a | Sound effects | done | lesson/53a-sound-effects | 2026-12-23 | skipped |
 | 53b | Giving everything a voice | done | lesson/53b-giving-everything-a-voice | 2026-12-23 | skipped |
 | 54 | Positional sound & channels | done | lesson/54-positional-sound | 2026-12-23 | skipped |
-| 55 | MUS music: parsing & sequencing | todo | | | |
+| 55a | Reading the music: MUS & MIDI | done | lesson/55a-mus-and-midi | 2026-12-23 | skipped |
+| 55b | Playing the music | todo | | | |
 | 56 | OPL2 FM synthesis with GENMIDI *(stretch)* | todo | | | |
 | 57 | Demo playback: the determinism test | todo | | | |
 | 58 | Headless runner: hand-off to the MCP phase | todo | | | |
@@ -256,3 +257,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 53b: quiz skipped; take it later with `/quiz 53b`.
 - 2026-12-23 · Lesson 54: sounds have a volume and a side, worked out again every tic, on 8 channels with vanilla's priorities (`SoundChannels`). It all stays out of the sim.
 - 2026-12-23 · Lesson 54: quiz skipped; take it later with `/quiz 54`.
+- 2026-12-23 · Lesson 55 split in two: 55a reads the music, 55b plays it. Freedoom's music lumps are all MIDI files, not MUS, so 55a reads both.
+- 2026-12-23 · Lesson 55a: MUS and MIDI lumps both become one list of events timed in seconds (`loadSong`); `levelMusic` says which lump a level plays. Nothing is heard yet.
+- 2026-12-23 · Lesson 55a: quiz skipped; take it later with `/quiz 55a`.
