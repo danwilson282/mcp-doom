@@ -55,8 +55,12 @@ export interface McpDoomDebugHook {
   options(): Options;
   /** Whether the page has hold of the mouse (a click on the 3D view takes it, Escape lets go) (Lesson 51b). */
   mouseLocked(): boolean;
-  /** Whether the browser lets us make a noise yet, and the last 100 sounds it played, oldest first (Lesson 53a). */
-  audio(): { state: 'locked' | 'running'; played: SfxName[] };
+  /**
+   * Whether the browser lets us make a noise yet (Lesson 53a); the last 100
+   * sounds the game asked for, and that were played, oldest first; and what
+   * each channel is playing, how loud and where (Lesson 54).
+   */
+  audio(): { state: 'locked' | 'running'; asked: SfxName[]; played: SfxName[]; channels: ({ sfx: SfxName; volume: number; sep: number } | null)[] };
   /** Whether the screen is melting: until it's done, tics go to the melt, not the game (Lesson 52a). */
   melting(): boolean;
   /** Start a new game on a map by name, the random numbers from the start, and reset the automap to its start view (like the map selector). */
