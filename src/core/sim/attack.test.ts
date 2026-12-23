@@ -14,6 +14,7 @@ import { Wad } from '../wad/Wad';
 import { A_BFGSpray, aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE, radiusAttack, spawnBlood, spawnPuff } from './attack';
 import { damageMobj } from './interaction';
 import { mobjinfo, mobjType, stateNum, states } from './info';
+import { setMobjState } from './mobjState';
 import { explodeMissile } from './missiles';
 import { Mobj } from './Mobj';
 import { MF_SHOOTABLE } from './mobjFlags';
@@ -466,6 +467,8 @@ describe('A_BFGSpray: the BFG’s 40 tracers', () => {
     // outlasts every tracer (a baron would die partway, and the rest would
     // skip its corpse).
     const cyber = monster(world, 100, 64, 'MT_CYBORG');
+    // On its second idle frame a hit doesn't wake it: its first chase step would roll dice of its own.
+    setMobjState(cyber, states[cyber.info.spawnstate]!.nextstate);
     const mo = ball(world, shooter, 200, 64);
     // Replay the dice: per hit, the flash's spawn roll, 15 damage rolls, the pain roll.
     const twin = new Random();

@@ -21,6 +21,19 @@ export { type ActionFn, actionFor, actions, STUBBED_ACTIONS } from './actions';
 export { type Aim, aimLineAttack, type AttackWorld, lineAttack, MELEERANGE, MISSILERANGE, spawnBlood, spawnPuff } from './attack';
 export { blockLinesIterator, blockThingsIterator } from './blockIter';
 export {
+  A_BabyMetal,
+  A_Fire,
+  A_FireCrackle,
+  A_Hoof,
+  A_Metal,
+  A_PainAttack,
+  A_PainDie,
+  A_SkullAttack,
+  A_StartFire,
+  A_VileAttack,
+  A_VileChase,
+  A_VileStart,
+  A_VileTarget,
   A_BruisAttack,
   A_BspiAttack,
   A_CyberAttack,
@@ -59,6 +72,7 @@ export {
   move,
   newChaseDir,
   noiseAlert,
+  SKULLSPEED,
   TRACEANGLE,
   tryWalk,
 } from './enemy';

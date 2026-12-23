@@ -3,22 +3,25 @@
 // P_TryWalk, P_NewChaseDir, A_Chase, A_FaceTarget), the attacks, and the
 // pain and death actions (A_Pain, A_Scream, A_XScream, A_Fall).
 import { sk_nightmare } from '../game/skill';
+import { MAXRADIUS } from '../map/groupLines';
 import type { Level } from '../map/Level';
+import { MAPBLOCKSHIFT } from '../map/loadBlockmap';
 import { ML_SOUNDBLOCK, ML_TWOSIDED, type Sector } from '../map/types';
-import { ANG270, ANG90, toFineIndex } from '../math/angle';
+import { ANG180, ANG270, ANG90, toFineIndex } from '../math/angle';
 import { FixedMul, FRACBITS, FRACUNIT } from '../math/fixed';
-import { mobjinfo, mobjType, S_NULL, states } from './info';
+import { mobjinfo, mobjType, S_NULL, stateNum, states } from './info';
 import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
-import { aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE, spawnPuff } from './attack';
+import { aimLineAttack, lineAttack, MELEERANGE, MISSILERANGE, radiusAttack, spawnPuff } from './attack';
+import { blockThingsIterator } from './blockIter';
 import { damageMobj } from './interaction';
-import { approxDistance, attemptMove, lineOpening } from './map';
+import { approxDistance, attemptMove, checkPosition, lineOpening, setThingPosition, tryMove, unsetThingPosition } from './map';
 import { spawnMissile } from './missiles';
 import { spawnMobj } from './spawn';
 import { FLOATSPEED } from './mobjMove';
 import { Mobj, type MobjWorld } from './Mobj';
 import type { MobjInfo } from './info';
-import { MF_AMBUSH, MF_COUNTKILL, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { MF_AMBUSH, MF_CORPSE, MF_COUNTKILL, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID } from './mobjFlags';
 import { setMobjState } from './mobjState';
 import { checkSight } from './sight';
 import type { Thinker } from './thinkers';
@@ -812,6 +815,278 @@ export function A_Tracer(actor: Mobj): void {
   const slope = Math.trunc(((dest.z + 40 * FRACUNIT - actor.z) | 0) / dist);
   if (slope < actor.momz) actor.momz = (actor.momz - FRACUNIT / 8) | 0;
   else actor.momz = (actor.momz + FRACUNIT / 8) | 0;
+}
+
+/** How fast a lost soul charges (p_enemy.c): 20 units a tic. */
+export const SKULLSPEED = 20 * FRACUNIT;
+
+/**
+ * A lost soul throws itself at its target. Our `A_SkullAttack` (p_enemy.c).
+ *
+ * It's a missile's aim (`spawnMissile`) on the monster's own body: along its
+ * facing at SKULLSPEED, climbing so as to arrive level with the target's
+ * middle. MF_SKULLFLY then makes the movement code treat it as a missile: no
+ * friction, no steering, until it hits something (`checkThing`,
+ * `xyMovement`). The sound (`attacksound`): Lesson 53.
+ */
+export function A_SkullAttack(actor: Mobj): void {
+  const dest = actor.target;
+  if (!dest) return;
+  actor.flags |= MF_SKULLFLY;
+  A_FaceTarget(actor);
+  const an = toFineIndex(actor.angle);
+  actor.momx = FixedMul(SKULLSPEED, finecosine[an]!);
+  actor.momy = FixedMul(SKULLSPEED, finesine[an]!);
+  let dist = Math.trunc(approxDistance((dest.x - actor.x) | 0, (dest.y - actor.y) | 0) / SKULLSPEED);
+  if (dist < 1) dist = 1;
+  actor.momz = Math.trunc(((dest.z + (dest.height >> 1) - actor.z) | 0) / dist);
+}
+
+/** No new soul is spat with more than this many on the level (`A_PainShootSkull`). */
+const MAXSOULS = 20;
+
+/** Enough to kill a soul that has no room to appear. */
+const STILLBORN_DAMAGE = 10000;
+
+/**
+ * Spits one lost soul out of `actor` along `angle`, already charging at
+ * `actor`'s target. Our `A_PainShootSkull` (p_enemy.c).
+ *
+ * It appears just clear of both bodies (1½ times their radii, plus 4) and 8
+ * units up. If it doesn't fit there it's killed at once, so a pain
+ * elemental with its face to a wall wastes its attack.
+ *
+ * VANILLA QUIRK: the limit is "more than 20", so a level can reach 21, and
+ * every soul counts: the map's own, and dying ones until they've burnt out.
+ *
+ * VANILLA QUIRK: only the spot itself is checked, not the way there, so a
+ * soul can appear on the far side of a thin wall.
+ */
+function painShootSkull(actor: Mobj, angle: number): void {
+  // Count total number of skulls currently on the level.
+  let count = 0;
+  for (const t of actor.world.thinkers) if (t instanceof Mobj && !t.removed && t.type === MT_SKULL) count++;
+  if (count > MAXSOULS) return;
+
+  // Okay, there's place for another one.
+  const info = mobjinfo[MT_SKULL]!;
+  const an = toFineIndex(angle);
+  const prestep = (4 * FRACUNIT + Math.trunc((3 * (actor.info.radius + info.radius)) / 2)) | 0;
+  const x = (actor.x + FixedMul(prestep, finecosine[an]!)) | 0;
+  const y = (actor.y + FixedMul(prestep, finesine[an]!)) | 0;
+  const skull = spawnMobj(actor.world, x, y, (actor.z + 8 * FRACUNIT) | 0, info);
+
+  // Check for movements.
+  if (!tryMove(actor.level, skull, skull.x, skull.y)) {
+    damageMobj(actor.world, skull, STILLBORN_DAMAGE, actor, actor); // kill it immediately
+    return;
+  }
+  skull.target = actor.target;
+  A_SkullAttack(skull);
+}
+
+/** A pain elemental spits a lost soul at its target. Our `A_PainAttack` (p_enemy.c). */
+export function A_PainAttack(actor: Mobj): void {
+  if (!actor.target) return;
+  A_FaceTarget(actor);
+  painShootSkull(actor, actor.angle);
+}
+
+/** A dying pain elemental bursts: not solid any more, and three last souls, left, behind and right. Our `A_PainDie` (p_enemy.c). */
+export function A_PainDie(actor: Mobj): void {
+  A_Fall(actor);
+  painShootSkull(actor, (actor.angle + ANG90) >>> 0);
+  painShootSkull(actor, (actor.angle + ANG180) >>> 0);
+  painShootSkull(actor, (actor.angle + ANG270) >>> 0);
+}
+
+const S_VILE_HEAL1 = stateNum('S_VILE_HEAL1');
+
+/**
+ * The corpse an arch-vile about to step to (x, y) can raise, or null. Our
+ * `PIT_VileCheck` (p_enemy.c), over the blocks around the spot. The first
+ * thing found that:
+ *
+ * - is a corpse, lying still (its last death frame, which lasts forever);
+ * - is of a type that can be raised (`raisestate`: not the two bosses, lost
+ *   souls or other arch-viles. Pain elementals have one, but burn away and
+ *   leave no body);
+ * - is within reach: closer than the two radii on both axes;
+ * - has room to stand up again where it lies (`checkPosition`).
+ */
+function corpseToRaise(level: Level, x: number, y: number): Mobj | null {
+  const { bmaporgx, bmaporgy } = level.blockmap;
+  const xl = ((x - bmaporgx - MAXRADIUS * 2) | 0) >> MAPBLOCKSHIFT;
+  const xh = ((x - bmaporgx + MAXRADIUS * 2) | 0) >> MAPBLOCKSHIFT;
+  const yl = ((y - bmaporgy - MAXRADIUS * 2) | 0) >> MAPBLOCKSHIFT;
+  const yh = ((y - bmaporgy + MAXRADIUS * 2) | 0) >> MAPBLOCKSHIFT;
+
+  let found: Mobj | null = null;
+  const vileCheck = (thing: Mobj): boolean => {
+    if (!(thing.flags & MF_CORPSE)) return true; // not a monster
+    if (thing.tics !== -1) return true; // not lying still yet
+    if (thing.info.raisestate === S_NULL) return true; // monster doesn't have a raise state
+    const maxdist = thing.info.radius + mobjinfo[MT_VILE]!.radius;
+    if (Math.abs((thing.x - x) | 0) > maxdist || Math.abs((thing.y - y) | 0) > maxdist) return true; // not actually touching
+
+    thing.momx = thing.momy = 0;
+    thing.height <<= 2;
+    const fits = checkPosition(level, thing, thing.x, thing.y) !== null;
+    thing.height >>= 2;
+    if (!fits) return true; // doesn't fit here
+    found = thing;
+    return false; // got one, so stop checking
+  };
+  for (let bx = xl; bx <= xh; bx++) {
+    for (let by = yl; by <= yh; by++) if (!blockThingsIterator(level, bx, by, vileCheck)) return found;
+  }
+  return null;
+}
+
+/**
+ * An arch-vile's walk: raise a corpse if there's one by its next step,
+ * otherwise an ordinary `A_Chase`. Our `A_VileChase` (p_enemy.c).
+ *
+ * The body never stopped being the same mobj, so raising it is putting its
+ * numbers back: its type's flags and full health, the height that dying
+ * quartered, no target (it looks for a new one), and its death animation
+ * played backwards (`raisestate`), ending in its walk.
+ *
+ * VANILLA QUIRK: the height is multiplied by 4 instead of read from the
+ * type, and the radius isn't touched. A body crushed to gibs has 0 for
+ * both, so it gets up as a "ghost" that walks through walls and that shots
+ * pass through (only blasts hurt it).
+ *
+ * VANILLA QUIRK: a raised monster still counts when it's killed again, so the
+ * end-of-level kills can pass 100%.
+ */
+export function A_VileChase(actor: Mobj): void {
+  if (actor.movedir !== DI_NODIR) {
+    // Check for corpses to raise.
+    const { speed } = actor.info;
+    const x = (actor.x + Math.imul(speed, xspeed[actor.movedir]!)) | 0;
+    const y = (actor.y + Math.imul(speed, yspeed[actor.movedir]!)) | 0;
+    const corpse = corpseToRaise(actor.level, x, y);
+    if (corpse) {
+      // Got one! Face it, not the enemy.
+      const temp = actor.target;
+      actor.target = corpse;
+      A_FaceTarget(actor);
+      actor.target = temp;
+      setMobjState(actor, S_VILE_HEAL1);
+
+      // The squelch: Lesson 53.
+      const { info } = corpse;
+      setMobjState(corpse, info.raisestate);
+      corpse.height <<= 2;
+      corpse.flags = info.flags;
+      corpse.health = info.spawnhealth;
+      corpse.target = null;
+      return;
+    }
+  }
+  // Return to normal attack.
+  A_Chase(actor);
+}
+
+/** An arch-vile begins its attack: only its chant (Lesson 53). Our `A_VileStart` (p_enemy.c). */
+export function A_VileStart(_actor: Mobj): void {}
+
+/** How far from its victim the arch-vile's fire stands (p_enemy.c's `24*FRACUNIT`). */
+const FIRE_DISTANCE = 24 * FRACUNIT;
+
+const MT_FIRE = mobjType('MT_FIRE');
+
+/**
+ * The arch-vile's fire keeps itself in front of its victim's eyes (`tracer`):
+ * 24 units along their facing, at their feet's height. Our `A_Fire`
+ * (p_enemy.c), every 2 tics. It stays where it is while the arch-vile
+ * (`target`) can't see them.
+ */
+export function A_Fire(actor: Mobj): void {
+  const dest = actor.tracer;
+  if (!dest) return;
+  // Don't move it if the vile lost sight.
+  if (!actor.target || !checkSight(actor.level, actor.target, dest)) return;
+  const an = toFineIndex(dest.angle);
+  unsetThingPosition(actor.level, actor);
+  actor.x = (dest.x + FixedMul(FIRE_DISTANCE, finecosine[an]!)) | 0;
+  actor.y = (dest.y + FixedMul(FIRE_DISTANCE, finesine[an]!)) | 0;
+  actor.z = dest.z;
+  setThingPosition(actor.level, actor);
+}
+
+/** The fire's first frame: a whoosh (Lesson 53), and `A_Fire`. Our `A_StartFire` (p_enemy.c). */
+export function A_StartFire(actor: Mobj): void {
+  A_Fire(actor);
+}
+
+/** A crackle (Lesson 53), and `A_Fire`. Our `A_FireCrackle` (p_enemy.c). */
+export function A_FireCrackle(actor: Mobj): void {
+  A_Fire(actor);
+}
+
+/**
+ * The arch-vile lights a fire on its target: the warning. Our
+ * `A_VileTarget` (p_enemy.c).
+ *
+ * VANILLA QUIRK: the fire is spawned at (x, x), a typo for (x, y). `A_Fire`
+ * puts it right at once, unless the target has already got out of sight;
+ * then it burns at that wrong spot, which may be anywhere on the map.
+ */
+export function A_VileTarget(actor: Mobj): void {
+  const { target } = actor;
+  if (!target) return;
+  A_FaceTarget(actor);
+  const fog = spawnMobj(actor.world, target.x, target.x, target.z, mobjinfo[MT_FIRE]!);
+  actor.tracer = fog;
+  fog.target = actor;
+  fog.tracer = target;
+  A_Fire(fog);
+}
+
+/**
+ * The arch-vile's fire goes off. Our `A_VileAttack` (p_enemy.c), 56 tics
+ * after `A_VileTarget`. Nothing happens if the target is out of sight at
+ * this moment. Otherwise they take 20, are thrown up at 1000 / mass units a
+ * tic (10 for a player), and the fire, moved to the vile's side of them,
+ * goes off with a 70-strength blast that also hurts whoever is near.
+ *
+ * VANILLA QUIRK: the fire's x and y are written without refiling it, so
+ * the blast's line-of-sight checks start from the subsector it was in.
+ */
+export function A_VileAttack(actor: Mobj): void {
+  const { target } = actor;
+  if (!target) return;
+  A_FaceTarget(actor);
+  if (!checkSight(actor.level, actor, target)) return;
+
+  // The bang: Lesson 53.
+  damageMobj(actor.world, target, 20, actor, actor);
+  target.momz = Math.trunc((1000 * FRACUNIT) / target.info.mass);
+
+  const fire = actor.tracer;
+  if (!fire) return;
+  // Move the fire between the vile and the player.
+  const an = toFineIndex(actor.angle);
+  fire.x = (target.x - FixedMul(FIRE_DISTANCE, finecosine[an]!)) | 0;
+  fire.y = (target.y - FixedMul(FIRE_DISTANCE, finesine[an]!)) | 0;
+  radiusAttack(actor.world, fire, actor, 70);
+}
+
+/** The cyberdemon's hoof lands (Lesson 53's sound), and it walks on. Our `A_Hoof` (p_enemy.c). */
+export function A_Hoof(actor: Mobj): void {
+  A_Chase(actor);
+}
+
+/** The cyberdemon's and spider mastermind's metal foot lands, and it walks on. Our `A_Metal` (p_enemy.c). */
+export function A_Metal(actor: Mobj): void {
+  A_Chase(actor);
+}
+
+/** The arachnotron's small metal feet land, and it walks on. Our `A_BabyMetal` (p_enemy.c). */
+export function A_BabyMetal(actor: Mobj): void {
+  A_Chase(actor);
 }
 
 /** The death sounds that come in sets, as `SEESOUND_SETS`: the zombies' three "podth"s, the imps' two "bgdth"s. */

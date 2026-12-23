@@ -30,11 +30,13 @@ export const FLOATSPEED = FRACUNIT * 4;
  * moving to the next state when they run out (which may remove it). A
  * move that removed the thing (a missile into the sky) ends its tic there.
  *
- * Not built yet: lost souls' charge (MF_SKULLFLY) and nightmare
- * respawning of things in a state that lasts forever (Lesson 48).
+ * A charging lost soul (MF_SKULLFLY) goes through `xyMovement` even with no
+ * momentum: that's how it notices it has been stopped.
+ *
+ * Not built yet: nightmare respawning of things in a state that lasts forever (Lesson 48).
  */
 export function mobjThinker(mo: Mobj): void {
-  if (mo.momx || mo.momy) {
+  if (mo.momx || mo.momy || mo.flags & MF_SKULLFLY) {
     xyMovement(mo.level, mo);
     if (mo.removed) return; // mobj was removed
   }
@@ -58,16 +60,27 @@ export function mobjThinker(mo: Mobj): void {
  * sector's and block's lists. When a step is blocked, a player slides along
  * the wall (`slideMove`); a missile explodes (`explodeMissile`), unless
  * it hit the wall under a sky, where it vanishes (the sky hack); anything
- * else stops dead. Missiles never feel friction.
+ * else stops dead. Missiles and charging lost souls never feel friction.
  *
- * Not built yet: lost souls (MF_SKULLFLY), corpses sliding off ledges
+ * A charging lost soul with no momentum has slammed into a wall (or been
+ * shot) last tic: the charge ends, and it goes back to its idle state.
+ *
+ * Not built yet: corpses sliding off ledges
  * (MF_CORPSE) and the no-momentum cheat.
  *
  * When friction stops a player, their body goes from running back to
  * standing (`S_PLAY`).
  */
 export function xyMovement(level: Moving, mo: Mobj): void {
-  if (!mo.momx && !mo.momy) return;
+  if (!mo.momx && !mo.momy) {
+    if (mo.flags & MF_SKULLFLY) {
+      // The skull slammed into something.
+      mo.flags &= ~MF_SKULLFLY;
+      mo.momx = mo.momy = mo.momz = 0;
+      setMobjState(mo, mo.info.spawnstate);
+    }
+    return;
+  }
 
   mo.momx = clamp(mo.momx, MAXMOVE);
   mo.momy = clamp(mo.momy, MAXMOVE);
@@ -121,8 +134,8 @@ export function xyMovement(level: Moving, mo: Mobj): void {
     }
   } while (xmove || ymove);
 
-  // No friction for missiles ever (vanilla: or charging lost souls).
-  if (mo.flags & MF_MISSILE) return;
+  // No friction for missiles or charging lost souls ever.
+  if (mo.flags & (MF_MISSILE | MF_SKULLFLY)) return;
   // Friction, on the ground only: in the air you keep your speed.
   if (mo.z > mo.floorz) return;
   const cmd = mo.player?.cmd;
@@ -167,8 +180,12 @@ const clamp = (v: number, max: number): number => (v > max ? max : v < -max ? -m
  * three times the height between them, so a cacodemon comes down to meet
  * you as it closes in.
  *
- * Not built yet: lost souls (MF_SKULLFLY, Lesson 46), the hard landing's
- * "oof" sound (Lesson 53).
+ * A charging lost soul (MF_SKULLFLY) bounces off the floor: its `momz` turns
+ * round. VANILLA QUIRK: the ceiling's bounce comes after `momz` is zeroed, so
+ * it does nothing and the skull just skims along. (Doom II's 1.9 program had
+ * the floor's in that useless order too; we follow the released source.)
+ *
+ * Not built yet: the hard landing's "oof" sound (Lesson 53).
  */
 export function zMovement(mo: Mobj): void {
   const { player } = mo;
@@ -194,6 +211,7 @@ export function zMovement(mo: Mobj): void {
 
   if (mo.z <= mo.floorz) {
     // Hit the floor.
+    if (mo.flags & MF_SKULLFLY) mo.momz = -mo.momz | 0; // the skull slammed into something
     if (mo.momz < 0) {
       // Squat down: dip the view for a moment after landing hard.
       if (player && mo.momz < -GRAVITY * 8) player.deltaviewheight = mo.momz >> 3;
