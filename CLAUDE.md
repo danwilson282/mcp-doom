@@ -53,7 +53,7 @@ src/
     ui/                 # menus, HUD, status bar, wipes, drawn into the framebuffer
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
-    node/               # (Lesson 58+) headless runner used by the future MCP server
+    node/               # headless Session (step, observe, snapshot) and PNG writer, for the future MCP server
 tools/                  # CLIs (e.g. wad-info), run with tsx
 test/helpers/           # synthetic WAD builder, describeIfWad(), framebuffer helpers
 e2e/                    # Playwright specs + screenshot baselines
@@ -102,6 +102,7 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
   - `npm run typecheck`: `tsc` for both the app and core configs
   - `npm run wad-info -- <wad> [lump|map]`: WAD inspection CLI (added in Lesson 04; a bare file name is looked up in `wads/`)
   - `npm run demo-trace -- <wad> [demo] [--every tics] [--state tic]`: plays a demo headless and prints a trace, for finding desyncs (added in Lesson 57)
+  - `npx tsx tools/headless-demo.ts [wad] [folder]`: plays a scripted game with no browser and writes PNGs to `headless/` (gitignored; added in Lesson 58)
   - `npm run check`: typecheck + test + test:e2e (used by `/finish-lesson`)
 
 ## Testing conventions
@@ -135,7 +136,7 @@ After the curriculum, a Node MCP server will let agents play. Keep these propert
 - Core runs **headless in Node** with no browser.
 - A clean **`step(ticcmd[]) → observation`** boundary. Observations include the framebuffer, player state and level info.
 - **Deterministic** given (WAD, map, skill, ticcmd sequence).
-- Lesson 58 builds the headless runner that the MCP server will wrap.
+- Lesson 58 built the headless runner the MCP server will wrap: `createSession` in `src/platform/node/Session.ts`.
 
 ## References
 
