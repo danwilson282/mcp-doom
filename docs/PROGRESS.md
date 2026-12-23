@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 56b
+**Current lesson:** 57
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -89,7 +89,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 55a | Reading the music: MUS & MIDI | done | lesson/55a-mus-and-midi | 2026-12-23 | skipped |
 | 55b | Playing the music | done | lesson/55b-playing-the-music | 2026-12-23 | skipped |
 | 56a | FM synthesis with GENMIDI *(stretch)* | done | lesson/56a-fm-synthesis | 2026-12-23 | skipped |
-| 56b | The OPL2 sound chip *(stretch)* | todo | | | |
+| 56b | The OPL2 sound chip *(stretch)* | done | lesson/56b-the-sound-chip | 2026-12-23 | skipped |
 | 57 | Demo playback: the determinism test | todo | | | |
 | 58 | Headless runner: hand-off to the MCP phase | todo | | | |
 
@@ -266,3 +266,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 56 split in two: 56a reads the instruments and builds one FM voice, 56b puts nine of them in the browser.
 - 2026-12-23 · Lesson 56a: `parseGenMidi` reads the WAD's 175 instruments, and `FmVoice` plays one with two operators, as the OPL2 does. The game doesn't use it until 56b.
 - 2026-12-23 · Lesson 56a: quiz skipped; take it later with `/quiz 56a`.
+- 2026-12-23 · Lesson 56b: the music plays on nine FM voices in an AudioWorklet, with the WAD's instruments and vanilla's rules for giving notes up. `?synth=simple` is the old synth.
+- 2026-12-23 · Lesson 56b: quiz skipped; take it later with `/quiz 56b`.

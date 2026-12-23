@@ -180,6 +180,11 @@ function vibratoOf(fnum: number, step: number): number {
   return step & 4 ? -move : move;
 }
 
+/** How far below full a sine is at a point, whichever way up: one quarter, and its mirror image. */
+function quarter(at: number): number {
+  return LOG_SINE[(at & 256 ? ~at : at) & 255]!;
+}
+
 /**
  * The height of wave `shape` at `point` (0 to 1023), turned down by `down`.
  * The chip stores only a quarter of a sine, and gets everything else by
@@ -188,7 +193,6 @@ function vibratoOf(fnum: number, step: number): number {
  */
 function waveAt(shape: number, point: number, down: number): number {
   const secondHalf = (point & 512) !== 0;
-  const quarter = (at: number): number => LOG_SINE[(at & 256 ? ~at : at) & 255]!;
   let log: number;
   let negative = false;
   switch (shape) {

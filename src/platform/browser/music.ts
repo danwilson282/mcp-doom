@@ -15,11 +15,14 @@ export class MusicPlayer {
   private found = false;
   private paused = false;
 
-  /** `connect` makes the sequencer, or returns null while the browser won't let the page make noise. */
+  /** `connect` makes a sequencer for the WAD's instruments, or returns null while there can't be one: the page may not make noise yet, or the synth is loading. */
   constructor(private readonly connect: () => MusicPlayer['sequencer']) {}
 
-  /** The songs of a new WAD. */
+  /** The songs of a new WAD, on its own instruments. */
   load(find: (lump: string) => Song | null): void {
+    this.sequencer?.stop();
+    this.sequencer = null;
+    this.paused = false;
     this.find = find;
     this.current = undefined;
   }
