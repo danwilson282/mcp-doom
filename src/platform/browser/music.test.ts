@@ -73,11 +73,24 @@ describe('MusicPlayer', () => {
     warn.mockRestore();
   });
 
+  it('another WAD can have other instruments, so it’s connected again', () => {
+    let connected = 0;
+    const player = new MusicPlayer(() => {
+      connected++;
+      return null;
+    });
+    player.follow(one, false);
+    player.load(() => TUNE);
+    player.follow(one, false);
+    expect(connected).toBe(2);
+  });
+
   it('another WAD has its own songs, even under the same name', () => {
     const { player, told } = setup({ D_ONE: TUNE });
     player.follow(one, false);
     player.load(() => TUNE);
+    expect(player.song).toBeNull();
     player.follow(one, false);
-    expect(told()).toEqual(['loop', 'loop']);
+    expect(told()).toEqual(['loop', 'stop', 'loop']);
   });
 });

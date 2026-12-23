@@ -900,7 +900,7 @@ Every lesson below uses these fields:
 - **Goal:** Replace the simple synth with nine FM voices playing the WAD's instruments.
 - **Concepts:** Voice allocation across 9 OPL channels, and which note to give up when they run out; layered instruments (two voices a note); generating samples in an `AudioWorklet`.
 - **You'll build:** the rest of `src/platform/browser/opl/`: the chip (nine voices), the allocator, and the worklet that plays them.
-- **Tests:** Voice-allocation stealing rules; volume, pan and bends; Playwright: FM music reaches the speakers.
+- **Tests:** Voice-allocation stealing rules; volume and bends (the OPL2 is mono, so there's no pan); Playwright: FM music reaches the speakers.
 - **Observable outcome:** Music plays through the FM synth and sounds period-correct.
 - **Done when:** Music sounds recognisably like period-correct FM music.
 - **Original refs:** `i_sound.c` (`I_PlaySong`), DMX/OPL documentation.

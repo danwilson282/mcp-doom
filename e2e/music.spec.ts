@@ -79,12 +79,12 @@ test.describe('music', () => {
   test('silent until a key is pressed, then the level’s music reaches the speakers; another level, another song', async ({ page }) => {
     const loudest = await listenIn(page);
     await ready(page, '/?map=MAP01&view=3d&nomonsters=1');
-    expect(await music(page)).toEqual({ wanted: 'D_RUNNIN', playing: null });
+    expect(await music(page)).toEqual({ wanted: 'D_RUNNIN', playing: null, synth: null });
     await page.keyboard.press('Shift');
-    await expect.poll(() => music(page)).toEqual({ wanted: 'D_RUNNIN', playing: 'D_RUNNIN' });
+    await expect.poll(() => music(page)).toEqual({ wanted: 'D_RUNNIN', playing: 'D_RUNNIN', synth: 'fm' });
     await expect.poll(loudest).toBeGreaterThan(0.02);
     await page.evaluate(() => window.__mcpDoom!.loadMap('MAP02'));
-    await expect.poll(() => music(page)).toEqual({ wanted: 'D_STALKS', playing: 'D_STALKS' });
+    await expect.poll(() => music(page)).toEqual({ wanted: 'D_STALKS', playing: 'D_STALKS', synth: 'fm' });
     await expect.poll(loudest).toBeGreaterThan(0.02);
   });
 
@@ -102,15 +102,23 @@ test.describe('music', () => {
   test('the title has its own; ?music=0 has none, but still has sound effects', async ({ page }) => {
     await ready(page, '/');
     await page.keyboard.press('Shift');
-    await expect.poll(() => music(page)).toEqual({ wanted: 'D_DM2TTL', playing: 'D_DM2TTL' });
+    await expect.poll(() => music(page)).toEqual({ wanted: 'D_DM2TTL', playing: 'D_DM2TTL', synth: 'fm' });
     await ready(page, '/?map=MAP01&view=3d&music=0');
     await page.keyboard.press('Shift');
     await expect.poll(() => page.evaluate(() => window.__mcpDoom!.audio().state)).toBe('running');
     await page.waitForTimeout(300);
-    expect(await music(page)).toEqual({ wanted: 'D_RUNNIN', playing: null });
+    expect(await music(page)).toEqual({ wanted: 'D_RUNNIN', playing: null, synth: null });
   });
 
-  test('the synth is in tune, and bends', async ({ page }) => {
+  test('?synth=simple plays it on Lesson 55b’s synth instead', async ({ page }) => {
+    const loudest = await listenIn(page);
+    await ready(page, '/?map=MAP01&view=3d&nomonsters=1&synth=simple');
+    await page.keyboard.press('Shift');
+    await expect.poll(() => music(page)).toEqual({ wanted: 'D_RUNNIN', playing: 'D_RUNNIN', synth: 'simple' });
+    await expect.poll(loudest).toBeGreaterThan(0.02);
+  });
+
+  test('the simple synth is in tune, and bends', async ({ page }) => {
     await ready(page, '/?paused=1');
     const flute = { time: 0, channel: 0, type: 'program', program: 73 } as const;
     const a = { time: 0, channel: 0, type: 'on', note: 69, velocity: 127 } as const;
@@ -120,7 +128,7 @@ test.describe('music', () => {
     expect(Math.abs(bent.hertz - 392)).toBeLessThan(2); // two semitones down: G
   });
 
-  test('real songs are audible, and never so loud they distort (printed)', async ({ page }) => {
+  test('on the simple synth, real songs are audible, and never so loud they distort (printed)', async ({ page }) => {
     await ready(page, '/?paused=1');
     const wad = Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer);
     const rows: string[] = [];

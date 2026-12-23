@@ -61,8 +61,8 @@ export interface McpDoomDebugHook {
    * each channel is playing, how loud and where (Lesson 54).
    */
   audio(): { state: 'locked' | 'running'; asked: SfxName[]; played: SfxName[]; channels: ({ sfx: SfxName; volume: number; sep: number } | null)[] };
-  /** The song the game wants, and the one that's playing, by lump: null for none, and until the page is unlocked (Lesson 55b). */
-  music(): { wanted: string | null; playing: string | null };
+  /** The song the game wants, and the one that's playing, by lump: null for none, and until the page is unlocked (Lesson 55b); and what's playing it (Lesson 56b). */
+  music(): { wanted: string | null; playing: string | null; synth: 'fm' | 'simple' | null };
   /** Whether the screen is melting: until it's done, tics go to the melt, not the game (Lesson 52a). */
   melting(): boolean;
   /** Start a new game on a map by name, the random numbers from the start, and reset the automap to its start view (like the map selector). */
