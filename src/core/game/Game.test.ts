@@ -6,7 +6,9 @@ import { damageMobj } from '../sim/interaction';
 import { mobjinfo, mobjType } from '../sim/info';
 import { ONFLOORZ, spawnMobj } from '../sim/spawn';
 import { FACE_LUMPS } from '../ui/statusbar';
+import type { PlayableDemo } from './demo';
 import { Game, type LevelSource, TICRATE } from './Game';
+import { stateHash } from './trace';
 import { DOOR_LINE, doorMap } from '../../../test/helpers/doorMap';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
@@ -880,5 +882,100 @@ describe('Game: the music (S_ChangeMusic)', () => {
     game.tick(emptyTicCmd());
     expect(game.leveltime).toBe(1);
     expect(game.music).toBe(music); // the very same object: that's how a player can tell
+  });
+});
+
+describe('Game: demos (G_DoPlayDemo, D_AdvanceDemo)', () => {
+  const north: TicCmd = { ...emptyTicCmd(), forwardmove: 50 };
+  const demo = (tics: number, more: Partial<PlayableDemo> = {}): PlayableDemo => ({
+    ...{ skill: sk_hard, episode: 1, map: 1, mapName: 'MAP01', deathmatch: false, respawn: false, fast: false, nomonsters: true, consoleplayer: 0 },
+    players: [true, false, false, false],
+    cmds: Array<TicCmd>(tics).fill(north),
+    ...more,
+  });
+  function gameWith(demos: Record<string, PlayableDemo> = {}, maps = ['MAP01', 'MAP02']): Game {
+    const game = new Game();
+    game.levels = { maps, load: (map) => loadLevel(Wad.fromBuffer(buildWad(mapLumps(map, TWO_ROOM_MAP))), map), demo: (name) => demos[name] ?? null };
+    return game;
+  }
+  const tics = (game: Game, n: number, cmd = emptyTicCmd()): void => {
+    for (let i = 0; i < n; i++) game.tick(cmd);
+  };
+
+  it('starts on the next tic, which plays its first cmd; the keyboard is ignored', () => {
+    const game = gameWith();
+    game.playDemo(demo(10));
+    expect([game.demo, game.starting]).toEqual([null, true]);
+    game.tick({ ...emptyTicCmd(), sidemove: 40 });
+    expect(game).toMatchObject({ gamestate: 'level', map: 'MAP01', skill: sk_hard, leveltime: 1, cmd: north, demo: { tic: 1, length: 10 } });
+  });
+
+  it('plays the same as giving the cmds by hand', () => {
+    const [recorded, byHand] = [gameWith(), gameWith()];
+    recorded.playDemo(demo(30));
+    tics(recorded, 30);
+    byHand.nomonsters = true;
+    byHand.initNew(sk_hard, 'MAP01');
+    tics(byHand, 30, north);
+    expect(stateHash(recorded)).toBe(stateHash(byHand));
+  });
+
+  it('at its end the title carries on, and your own settings are back', () => {
+    const game = gameWith();
+    game.skill = sk_easy;
+    game.startTitle();
+    game.playDemo(demo(5));
+    tics(game, 5);
+    expect(game.gamestate).toBe('level');
+    game.tick(emptyTicCmd());
+    expect(game).toMatchObject({ gamestate: 'demoscreen', demo: null, skill: sk_easy, nomonsters: false });
+  });
+
+  it('the title and the demos take turns; ones it can’t play are left out', () => {
+    const game = gameWith({ DEMO1: demo(20), DEMO3: demo(30, { mapName: 'MAP02' }) });
+    game.startTitle();
+    const shown: [string, number][] = [];
+    for (let i = 0; i < 385 + 20 + 200 + 385 + 30 + 5; i++) {
+      game.tick(emptyTicCmd());
+      const now = game.demo ? game.map! : game.title.page;
+      if (shown.at(-1)?.[0] === now) shown.at(-1)![1]++;
+      else shown.push([now, 1]);
+    }
+    expect(shown.map(([what]) => what)).toEqual(['TITLEPIC', 'MAP01', 'CREDIT', 'TITLEPIC', 'MAP02', 'TITLEPIC']);
+    expect([shown[1]![1], shown[4]![1]]).toEqual([20, 30]);
+    expect(game.music).toEqual({ lump: 'D_DM2TTL', looping: false }); // again, after the level's
+  });
+
+  it('any key brings up the menu, which doesn’t hold a demo still; a new game ends it', () => {
+    const game = gameWith();
+    game.playDemo(demo(500));
+    tics(game, 5);
+    expect(game.responder({ type: 'keydown', key: 'a' })).toBe(true);
+    expect(game.menu.active).toBe(true);
+    tics(game, 5);
+    expect(game.leveltime).toBe(10);
+    game.deferInitNew(sk_easy, 'MAP02');
+    tics(game, 1);
+    expect(game).toMatchObject({ map: 'MAP02', demo: null, skill: sk_easy, nomonsters: false });
+  });
+
+  it('counts its tics from its own start, however long the title was up: homing rockets steer on every 4th', () => {
+    const game = gameWith();
+    game.startTitle();
+    tics(game, 3);
+    game.playDemo(demo(10));
+    tics(game, 1);
+    expect(game.world!.gametic).toBe(0);
+    tics(game, 4);
+    expect([game.world!.gametic, game.gametic]).toEqual([4, 8]);
+  });
+
+  it('going to the title ends it too', () => {
+    const game = gameWith();
+    game.playDemo(demo(500));
+    tics(game, 5);
+    game.startTitle();
+    tics(game, 5);
+    expect(game).toMatchObject({ gamestate: 'demoscreen', demo: null });
   });
 });

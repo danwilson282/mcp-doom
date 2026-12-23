@@ -17,6 +17,7 @@ import { Menu } from '../ui/menu';
 import { defaultOptions, type Options } from '../ui/options';
 import { StatusBar } from '../ui/statusbar';
 import { Title } from '../ui/title';
+import type { PlayableDemo } from './demo';
 import { endsEpisode, mapNumber, nextMap } from './mapOrder';
 import { parTime } from './parTimes';
 import { type Skill, sk_medium } from './skill';
@@ -44,6 +45,8 @@ export interface LevelSource {
   load(map: string): Level;
   /** The wall textures' heights by name (see `Game#loadLevel`). */
   readonly textureheight?: World['textureheight'];
+  /** The demo in lump `name`, or null if there isn't one we can play. The title plays them between its pages. */
+  demo?(name: string): PlayableDemo | null;
 }
 
 /** A song the game wants playing: its lump, and whether it starts again at the end. */
@@ -153,16 +156,26 @@ export class Game {
     newGame: (skill, episode) => this.deferInitNew(skill, this.firstMap(episode)),
     quit: () => this.startTitle(),
     options: this.options,
-    playing: () => this.gamestate !== 'demoscreen',
+    playing: () => this.gamestate !== 'demoscreen' && !this.playback, // usergame
     endGame: () => this.startTitle(),
     toggleMessages: () => this.toggleMessages(),
     startSound: (sfx) => startSound(this.waiting, null, sfx),
   });
   /** The game the menu asked for, which the next tic starts (`d_skill`, `d_map`; `gameaction == ga_newgame`). */
   private newGame: { skill: Skill; map: string } | null = null;
-  /** Whether the next tic starts a new game. */
+  /** The demo the next tic starts (`defdemoname`; `gameaction == ga_playdemo`). */
+  private newDemo: PlayableDemo | null = null;
+  /** The demo playing (`demoplayback`), its next cmd (`demo_p`), and the player's settings, to put back after it. */
+  private playback: { demo: PlayableDemo; tic: number; skill: Skill; nomonsters: boolean } | null = null;
+  /** `gametic` when the demo playing started, or 0. */
+  private basetic = 0;
+  /** Whether the next tic starts a new game, or a demo. */
   get starting(): boolean {
-    return this.newGame !== null;
+    return this.newGame !== null || this.newDemo !== null;
+  }
+  /** How far the demo playing has got, or null if somebody's playing. */
+  get demo(): { tic: number; length: number } | null {
+    return this.playback && { tic: this.playback.tic, length: this.playback.demo.cmds.length };
   }
   /** Tics run in this level (`leveltime`, kept by the world): restarts at 0 for each level. */
   get leveltime(): number {
@@ -175,6 +188,7 @@ export class Game {
    * its tables here for nightmare's fast monsters: see sim/fast.ts.)
    */
   initNew(skill: Skill, map: string): void {
+    this.stopDemo();
     this.newGame = null;
     this.skill = skill;
     this.rng.clear(); // M_ClearRandom
@@ -188,16 +202,62 @@ export class Game {
    */
   deferInitNew(skill: Skill, map: string): void {
     this.newGame = { skill, map };
+    this.newDemo = null; // there's one gameaction: the last asked for wins
+  }
+
+  /** Asks for a demo, which the next tic starts. Until it ends, its cmds are played, not the ones `tick` is given. Our `G_DeferedPlayDemo` (g_game.c). */
+  playDemo(demo: PlayableDemo): void {
+    this.newDemo = demo;
+    this.newGame = null;
+  }
+
+  /** Our `G_DoPlayDemo` (g_game.c). */
+  private doPlayDemo(demo: PlayableDemo): void {
+    this.stopDemo();
+    const { skill, nomonsters } = this;
+    this.nomonsters = demo.nomonsters;
+    this.initNew(demo.skill, demo.mapName);
+    this.playback = { demo, tic: 0, skill, nomonsters };
+    this.basetic = this.gametic;
+  }
+
+  /** Stops the demo playing or asked for, if any, and puts the player's settings back. The level stays. The first half of `G_CheckDemoStatus` (g_game.c). */
+  stopDemo(): void {
+    this.newDemo = null;
+    if (!this.playback) return;
+    this.skill = this.playback.skill;
+    this.nomonsters = this.playback.nomonsters;
+    this.playback = null;
+    this.basetic = 0;
+  }
+
+  /**
+   * On from a page of the title, or from a demo that's over: to the next
+   * page, or the next demo there is. Our `D_DoAdvanceDemo` (d_main.c).
+   */
+  private advanceTitle(): void {
+    this.stopDemo();
+    for (let lump = this.title.next(); lump !== null; lump = this.title.next()) {
+      const demo = this.levels?.demo?.(lump);
+      if (demo) return this.playDemo(demo);
+    }
+    this.gamestate = 'demoscreen';
+    // VANILLA QUIRK: only the title has a tune, so the others keep the demo's level music.
+    if (this.title.page === 'TITLEPIC') this.titleMusic();
+  }
+
+  private titleMusic(): void {
+    this.changeMusic(this.episodes().length === 0 ? 'D_DM2TTL' : 'D_INTRO', false);
   }
 
   /** Shows the title, from its first page. A level that was being played stays behind it, stopped. Our `D_StartTitle` (d_main.c). */
   startTitle(): void {
+    this.stopDemo();
     this.gamestate = 'demoscreen';
     this.newGame = null; // gameaction = ga_nothing
     this.worldIsDone = false;
-    const mapxx = this.episodes().length === 0;
-    this.title.start(mapxx);
-    this.changeMusic(mapxx ? 'D_DM2TTL' : 'D_INTRO', false);
+    this.title.start(this.episodes().length === 0);
+    this.titleMusic();
   }
 
   /**
@@ -240,7 +300,7 @@ export class Game {
    */
   responder(event: KeyEvent): boolean {
     if (this.menu.responder(event)) return true;
-    if (this.gamestate === 'demoscreen') {
+    if (this.gamestate === 'demoscreen' || this.playback) {
       // Any other key pops up the menu.
       if (event.type !== 'keydown') return false;
       this.menu.open();
@@ -412,7 +472,11 @@ export class Game {
 
   /** One tic of a level that isn't paused. Our `P_Ticker` (p_tick.c). */
   private levelTicker(world: World, player: Player): void {
-    world.gametic = this.gametic; // the thinkers see this tic's number
+    // The thinkers see this tic's number. Not vanilla: in a demo we count
+    // from its start. A demo is recorded from gametic 0, but one the title
+    // plays starts later, and vanilla's homing rockets, which steer on every
+    // 4th gametic, could then steer on other tics than they did.
+    world.gametic = this.gametic - this.basetic;
     player.cmd = this.cmd;
     playerThink(world, player, world.leveltime);
     world.thinkers.run(); // P_RunThinkers
@@ -434,26 +498,33 @@ export class Game {
    * - in the finale, `F_Ticker`: type out the text, then show the picture;
    * - on the title, turn its pages.
    *
-   * An open menu holds the level still, but not its face or messages.
+   * An open menu holds the level still, but not its face or messages; and
+   * not a demo, which carries on behind it.
+   *
+   * While a demo plays, `cmd` is ignored and the demo's next one is used.
    */
   tick(cmd: TicCmd): void {
     this.sounds.length = 0;
     this.sounds.push(...this.waiting.sounds.splice(0));
     this.menu.ticker(); // M_Ticker
-    if (this.newGame) this.initNew(this.newGame.skill, this.newGame.map); // G_DoNewGame
+    if (this.playback && this.playback.tic >= this.playback.demo.cmds.length && !this.starting) this.advanceTitle();
+    if (this.newDemo) this.doPlayDemo(this.newDemo); // G_DoPlayDemo
+    else if (this.newGame) this.initNew(this.newGame.skill, this.newGame.map); // G_DoNewGame
     // Do player reborns if needed. (Before an exit used in the same tic:
     // vanilla's reborn overwrites the `gameaction` the exit set.)
     else if (this.gamestate === 'level' && this.player?.playerstate === PST_REBORN) this.doReborn();
     else if (this.gamestate === 'level' && this.world?.exit) this.doCompleted(this.world.exit);
     else if (this.worldIsDone) this.doWorldDone();
 
-    this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
-    if (this.gamestate === 'demoscreen') this.title.ticker();
-    else if (this.gamestate === 'finale') this.finaleTicker(this.cmd);
+    const { playback } = this;
+    this.cmd = { ...(playback ? playback.demo.cmds[playback.tic++]! : cmd) }; // a copy: the caller may reuse its object next tic
+    if (this.gamestate === 'demoscreen') {
+      if (this.title.ticker()) this.advanceTitle();
+    } else if (this.gamestate === 'finale') this.finaleTicker(this.cmd);
     else if (this.player && this.world) {
       if (this.gamestate === 'level') {
         // "Pause if in menu and at least one tic has been run."
-        if (!this.menu.active || this.world.leveltime === 0) this.levelTicker(this.world, this.player);
+        if (!this.menu.active || playback || this.world.leveltime === 0) this.levelTicker(this.world, this.player);
         this.statusbar.ticker(this.player, this.rng.mRandom()); // ST_Ticker
         this.hud.ticker(this.player, this.options.showMessages); // HU_Ticker
       } else if (this.gamestate === 'intermission') this.intermissionTicker(this.player, this.cmd);

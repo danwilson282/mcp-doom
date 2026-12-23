@@ -101,6 +101,7 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
   - `npm run test:e2e`: Playwright
   - `npm run typecheck`: `tsc` for both the app and core configs
   - `npm run wad-info -- <wad> [lump|map]`: WAD inspection CLI (added in Lesson 04; a bare file name is looked up in `wads/`)
+  - `npm run demo-trace -- <wad> [demo] [--every tics] [--state tic]`: plays a demo headless and prints a trace, for finding desyncs (added in Lesson 57)
   - `npm run check`: typecheck + test + test:e2e (used by `/finish-lesson`)
 
 ## Testing conventions

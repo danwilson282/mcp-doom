@@ -168,11 +168,11 @@ function isSubMarker(wad: Wad, index: number): boolean {
 }
 
 /** Finds the WAD: the path as given, or a bare file name inside wads/. */
-function resolveWadPath(arg: string): string {
+export function resolveWadPath(arg: string): string {
   if (existsSync(arg)) return arg;
   const inWads = join(import.meta.dirname, '..', 'wads', arg);
   if (existsSync(inWads)) return inWads;
-  throw new Error(`wad-info: ${arg} not found (see wads/README.md)`);
+  throw new Error(`${arg} not found (see wads/README.md)`);
 }
 
 function main(args: string[]): void {

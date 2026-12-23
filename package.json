@@ -14,7 +14,8 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.core.json --noEmit",
     "check": "npm run typecheck && npm test && npm run test:e2e",
-    "wad-info": "tsx tools/wad-info.ts"
+    "wad-info": "tsx tools/wad-info.ts",
+    "demo-trace": "tsx tools/demo-trace.ts"
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
