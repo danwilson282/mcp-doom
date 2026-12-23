@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 46b
+**Current lesson:** 46c
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -69,7 +69,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 44 | Line of sight | done | lesson/44-line-of-sight | 2026-12-22 | skipped |
 | 45 | Monster AI I: look, wake & chase | done | lesson/45-monster-ai-look-wake-chase | 2026-12-22 | skipped |
 | 46a | Monsters attack: melee & bullets | done | lesson/46a-monsters-attack-melee-bullets | 2026-12-22 | skipped |
-| 46b | Monster missiles | todo | | | |
+| 46b | Monster missiles | done | lesson/46b-monster-missiles | 2026-12-23 | skipped |
 | 46c | Pain, death & infighting | todo | | | |
 | 46d | Special monsters: lost souls, pain elementals & arch-viles | todo | | | |
 | 47 | Damage, player death & restart | todo | | | |
@@ -212,3 +212,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-22 · Lesson 46 split into 46a (monsters attack: melee & bullets), 46b (monster missiles), 46c (pain, death & infighting) and 46d (lost souls, pain elementals & arch-viles): about 35 actions across four ideas. `A_BossDeath`/`A_KeenDie` stay in Lesson 48. Lesson count 71.
 - 2026-12-22 · Lesson 46a: monsters attack, melee & bullets. `enemy.ts`: `checkMeleeRange` (< MELEERANGE − 20 + target `info.radius`, sight), `checkMissileRange` (sight; MF_JUSTHIT → yes, cleared; reactiontime → no; dist − 64, − 128 with no meleestate, whole units; vile > 896 no; undead < 196 no then /2; skull/cyborg/spider /2; cap 200, cyborg 160; `P_Random >= dist`), `A_Chase` attack half (melee, then missile unless movecount left below nightmare; MF_JUSTATTACKED), `A_PosAttack`/`A_CPosAttack` (aim, spray `(P_Random − P_Random) << 20` left first, ((r % 5) + 1) × 3), `A_SPosAttack` (3 pellets), `A_CPosRefire`/`A_SpidRefire` (< 40 / < 10 fire on), `A_SargAttack` ((r % 10) + 1) × 4 if still in reach). `Level.shootSpecialLine` hook (set by `newWorld`): `lineAttack` takes `AttackWorld`; `HitscanWorld` removed; `WeaponWorld` = leveltime + `AttackWorld`. Stub list relabelled 46b/46c/46d. `enemy.table.test.ts` now the walk-and-shoot table (player health column, facing in whole degrees; first shot tic 64 → 97). `chase.spec`: checks 20/250/411, compares health (82 at 411), saves `46a-zombie-shoots.png`, no longer re-saves `45-chase-close.png`/`45-chase-automap.png`. Regenerated: `42b-barrel.png`, `40c-blue-door-open.png`.
 - 2026-12-22 · Lesson 46a: quiz skipped; take it later with `/quiz 46a`.
+- 2026-12-22 · Lesson 46b: monster missiles. `missiles.ts`: `spawnMissile` (= `P_SpawnMissile`: z + 32, `target` = thrower, aimed by `pointToAngle2` at dest, MF_SHADOW `(P_Random − P_Random) << 20` left first, flight = trunc(approxDistance / speed) ≥ 1, `momz` = trunc(dz / flight), `checkMissileSpawn`). `enemy.ts`: `clawOrThrow` behind `A_TroopAttack` (×3 of r%8+1 / MT_TROOPSHOT), `A_HeadAttack` (×10 of r%6+1 / MT_HEADSHOT), `A_BruisAttack` (no A_FaceTarget; ×10 of r%8+1 / MT_BRUISERSHOT); `A_BspiAttack` (MT_ARACHPLAZ), `A_CyberAttack` (MT_ROCKET); `FATSPREAD`, `veer`, `A_FatRaise`, `A_FatAttack1` (0, +1), `2` (0, −2), `3` (±½) (VANILLA QUIRK: the mancubus's own turn changes nothing); `A_SkelWhoosh`, `A_SkelFist` (×6 of r%10+1), `A_SkelMissile` (z + 16, extra step unlinked: quirk, `tracer`), `TRACEANGLE` 0xC000000, `A_Tracer` (`gametic & 3`; puff with `Level.attackrange`: quirk; MT_SMOKE at x − momx, momz 1, tics − r&3; turn/snap; momz ± 1/8 towards z + 40). New state: `Mobj.tracer`, `World.gametic` (in `MobjWorld`, set by `Game.tick`), `Level.attackrange` (set by `aimLineAttack`/`lineAttack`). `sectorSpecials.freedoom.test` (MAP03 nukage) now runs `nomonsters`. New e2e `fireball.spec.ts` (MAP01 (1328, −48) facing south; the imp at (1328, −432) throws on 54, bursts on the player on 91: 79 health; checks 80 and 93; screenshots `46b-fireball-flying.png`, `46b-fireball-burst.png`).
+- 2026-12-23 · Lesson 46b: quiz skipped; take it later with `/quiz 46b`.

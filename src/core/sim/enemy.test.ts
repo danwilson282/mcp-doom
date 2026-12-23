@@ -10,12 +10,28 @@ import { loadLevel } from '../map/Level';
 import { ML_BLOCKING, ML_BLOCKMONSTERS, ML_SOUNDBLOCK, ML_TWOSIDED } from '../map/types';
 import { Wad } from '../wad/Wad';
 import { tryMove } from './map';
-import { ANG180, ANG45, ANG90 } from '../math/angle';
+import { ANG180, ANG45, ANG90, toFineIndex } from '../math/angle';
 import { pointToAngle2 } from '../math/pointToAngle';
-import { toFixed } from '../math/fixed';
+import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { Random, rndtable } from '../math/random';
+import { finecosine, finesine } from '../math/tables';
 import {
+  A_SkelFist,
+  A_SkelMissile,
+  A_SkelWhoosh,
+  A_Tracer,
+  TRACEANGLE,
+  A_BruisAttack,
+  A_FatAttack1,
+  A_FatAttack2,
+  A_FatAttack3,
+  A_FatRaise,
+  FATSPREAD,
+  A_BspiAttack,
   A_Chase,
+  A_CyberAttack,
+  A_HeadAttack,
+  A_TroopAttack,
   A_CPosAttack,
   A_CPosRefire,
   A_FaceTarget,
@@ -45,6 +61,7 @@ import {
 import { actions } from './actions';
 import { MT_PLAYER, mobjinfo, mobjType, states } from './info';
 import { Mobj } from './Mobj';
+import { MELEERANGE } from './attack';
 import { MF_AMBUSH, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
 import { FLOATSPEED } from './mobjMove';
 import type { Player } from './player';
@@ -893,5 +910,237 @@ describe('A_SargAttack: the demon’s bite', () => {
     A_SargAttack(demon);
     expect(p.health).toBe(100);
     expect(rolls(world.rng)).toBe(1);
+  });
+});
+
+describe('claw or throw: A_TroopAttack, A_HeadAttack, A_BruisAttack; and the throwers A_BspiAttack, A_CyberAttack', () => {
+  /** A `type` at (32, 40) facing away, after player 1 at (px, 40), in a corridor with room for the big ones. */
+  function attacker(type: string, px: number): { world: World; mo: Mobj; p: Player } {
+    const world = scene([{ ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }]);
+    const p = player(world, px, 40);
+    const mo = monster(world, type, 32, 40, ANG180);
+    mo.target = p.mo;
+    return { world, mo, p };
+  }
+  const SHOTS = ['MT_TROOPSHOT', 'MT_HEADSHOT', 'MT_BRUISERSHOT', 'MT_ARACHPLAZ', 'MT_ROCKET', 'MT_FATSHOT', 'MT_TRACER'];
+  /** The projectiles in the world, by type. */
+  const missiles = (world: World): string[] =>
+    [...world.thinkers].flatMap((t) => (t instanceof Mobj && !t.removed && SHOTS.includes(t.info.name) ? [t.info.name] : []));
+
+  for (const [action, type, shot, clawDamage] of [
+    [A_TroopAttack, 'MT_TROOP', 'MT_TROOPSHOT', ((109 % 8) + 1) * 3],
+    [A_HeadAttack, 'MT_HEAD', 'MT_HEADSHOT', ((109 % 6) + 1) * 10],
+    [A_BruisAttack, 'MT_BRUISER', 'MT_BRUISERSHOT', ((109 % 8) + 1) * 10],
+    [A_BruisAttack, 'MT_KNIGHT', 'MT_BRUISERSHOT', ((109 % 8) + 1) * 10],
+  ] as const) {
+    it(`${type}: in reach it claws (${clawDamage} with the next roll, 109) and throws nothing`, () => {
+      const { world, mo, p } = attacker(type, type === 'MT_HEAD' || type === 'MT_BRUISER' || type === 'MT_KNIGHT' ? 80 : 75);
+      action(mo);
+      expect(p.health).toBe(100 - clawDamage);
+      expect(missiles(world)).toEqual([]);
+    });
+
+    it(`${type}: out of reach it throws a ${shot} at the target`, () => {
+      const { world, mo, p } = attacker(type, 200);
+      action(mo);
+      expect(p.health).toBe(100);
+      expect(missiles(world)).toEqual([shot]);
+    });
+  }
+
+  it('the imp and cacodemon turn to face first; the baron and knight don’t (their earlier frames did)', () => {
+    const imp = attacker('MT_TROOP', 200);
+    A_TroopAttack(imp.mo);
+    expect(imp.mo.angle).toBe(0);
+    const baron = attacker('MT_BRUISER', 200);
+    A_BruisAttack(baron.mo);
+    expect(baron.mo.angle).toBe(ANG180);
+  });
+
+  it('the arachnotron throws plasma and the cyberdemon a rocket, at any range, facing first', () => {
+    const spider = attacker('MT_BABY', 200);
+    A_BspiAttack(spider.mo);
+    expect(missiles(spider.world)).toEqual(['MT_ARACHPLAZ']);
+    expect(spider.mo.angle).toBe(0);
+    const cyber = attacker('MT_CYBORG', 240);
+    A_CyberAttack(cyber.mo);
+    expect(missiles(cyber.world)).toEqual(['MT_ROCKET']);
+  });
+
+  it('no target: none of them does anything', () => {
+    for (const action of [A_TroopAttack, A_HeadAttack, A_BruisAttack, A_BspiAttack, A_CyberAttack]) {
+      const { world, mo } = attacker('MT_TROOP', 200);
+      mo.target = null;
+      action(mo);
+      expect(missiles(world)).toEqual([]);
+      expect(rolls(world.rng)).toBe(1);
+    }
+  });
+});
+
+describe('the mancubus: A_FatRaise, A_FatAttack1–3 (FATSPREAD = ANG90 / 8)', () => {
+  /** A mancubus at (32, 40) facing away, after player 1 at (240, 100). */
+  function fatso(): { world: World; mo: Mobj; aim: number } {
+    const world = scene([{ ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }]);
+    const p = player(world, 240, 100);
+    const mo = monster(world, 'MT_FATSO', 32, 40, ANG180);
+    mo.target = p.mo;
+    return { world, mo, aim: pointToAngle2(mo.x, mo.y, p.mo.x, p.mo.y) };
+  }
+  /** Each fireball's angle relative to the aim, and whether its momentum points along it. */
+  function fan(world: World, aim: number): number[] {
+    const balls = [...world.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === 'MT_FATSHOT');
+    for (const b of balls) {
+      const fine = toFineIndex(b.angle);
+      expect([b.momx, b.momy]).toEqual([FixedMul(b.info.speed, finecosine[fine]!), FixedMul(b.info.speed, finesine[fine]!)]);
+    }
+    return balls.map((b) => ((b.angle - aim) | 0) / FATSPREAD);
+  }
+
+  it('A_FatRaise only turns to face the target (and would play its roar)', () => {
+    const { mo, aim } = fatso();
+    A_FatRaise(mo);
+    expect(mo.angle).toBe(aim);
+  });
+
+  it('A_FatAttack1: one fireball straight at the target, one 11.25° to its left; the mancubus turns left too', () => {
+    const { world, mo, aim } = fatso();
+    A_FatAttack1(mo);
+    expect(fan(world, aim)).toEqual([0, 1]);
+    expect(mo.angle).toBe((aim + FATSPREAD) >>> 0);
+  });
+
+  it('A_FatAttack2: straight, and 22.5° to the right; the mancubus turns right', () => {
+    const { world, mo, aim } = fatso();
+    A_FatAttack2(mo);
+    expect(fan(world, aim)).toEqual([0, -2]);
+    expect(mo.angle).toBe((aim - FATSPREAD) >>> 0);
+  });
+
+  it('A_FatAttack3: 5.6° either side', () => {
+    const { world, mo, aim } = fatso();
+    A_FatAttack3(mo);
+    expect(fan(world, aim)).toEqual([-0.5, 0.5]);
+    expect(mo.angle).toBe(aim);
+  });
+
+  it('every fireball keeps the climb P_SpawnMissile gave it, though only the angle changed', () => {
+    const { world, mo } = fatso();
+    A_FatAttack1(mo);
+    const [a, b] = [...world.thinkers].filter((t): t is Mobj => t instanceof Mobj && t.info.name === 'MT_FATSHOT');
+    expect(a!.momz).toBe(b!.momz);
+  });
+});
+
+describe('the revenant: A_SkelWhoosh, A_SkelFist, A_SkelMissile', () => {
+  function revenant(px: number): { world: World; mo: Mobj; p: Player } {
+    const world = scene([{ ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }]);
+    const p = player(world, px, 40);
+    const mo = monster(world, 'MT_UNDEAD', 32, 40, ANG180);
+    mo.target = p.mo;
+    return { world, mo, p };
+  }
+
+  it('the wind-up (A_SkelWhoosh) only turns it to face the target', () => {
+    const { mo, p } = revenant(200);
+    A_SkelWhoosh(mo);
+    expect(mo.angle).toBe(0);
+    expect(p.health).toBe(100);
+  });
+
+  it('the punch (A_SkelFist): ((P_Random % 10) + 1) × 6 if still in reach, nothing (no roll) if not', () => {
+    const near = revenant(80);
+    A_SkelFist(near.mo);
+    expect(near.p.health).toBe(100 - ((109 % 10) + 1) * 6);
+    const far = revenant(200);
+    A_SkelFist(far.mo);
+    expect(far.p.health).toBe(100);
+    expect(rolls(far.world.rng)).toBe(1);
+  });
+
+  it('the rocket (A_SkelMissile): thrown from 16 higher (48 up), a step further out, chasing the target', () => {
+    const { world, mo, p } = revenant(240);
+    A_SkelMissile(mo);
+    const rocket = [...world.thinkers].find((t): t is Mobj => t instanceof Mobj && t.info.name === 'MT_TRACER')!;
+    expect(mo.z).toBe(0); // back down
+    expect(rocket.tracer).toBe(p.mo);
+    expect(rocket.target).toBe(mo);
+    // 208 units at 10 a tic: 20 tics; from 16 up to 0, −16/20 a tic.
+    expect(rocket.momz).toBe(Math.trunc(toFixed(-16) / 20));
+    expect(rocket.z).toBe(toFixed(48) + (rocket.momz >> 1));
+    // VANILLA QUIRK: the extra step is written into x and y without refiling the rocket in the blockmap.
+    expect(rocket.x).toBe(toFixed(32) + (rocket.momx >> 1) + rocket.momx);
+  });
+});
+
+describe('A_Tracer: the revenant’s rocket steers every 4th gametic', () => {
+  /** A revenant rocket at (100, 40, 32) heading `angle`, chasing player 1 at (300, 40) on the floor; gametic `gametic`. */
+  function rocket(angle: number, gametic = 4): { world: World; mo: Mobj; p: Player } {
+    const world = scene([{ ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }, { ceiling: 256 }]);
+    const p = player(world, 300, 40);
+    const mo = spawnMobj(world, toFixed(100), toFixed(40), toFixed(32), mobjinfo[mobjType('MT_TRACER')]!);
+    mo.angle = angle;
+    mo.tracer = p.mo;
+    world.gametic = gametic;
+    return { world, mo, p };
+  }
+  const of = (world: World, name: string) => [...world.thinkers].filter((t): t is Mobj => t instanceof Mobj && !t.removed && t.info.name === name);
+
+  it('on a gametic not divisible by 4: nothing at all, not even a roll', () => {
+    const { world, mo } = rocket(ANG90, 5);
+    A_Tracer(mo);
+    expect(mo.angle).toBe(ANG90);
+    expect(rolls(world.rng)).toBe(1); // the rocket’s spawn only
+  });
+
+  it('turns at most TRACEANGLE (0xC000000, about 16.9°) towards the target, and flies along the new angle', () => {
+    const { mo } = rocket(ANG90); // heading north, the target due east: turn right
+    A_Tracer(mo);
+    expect(mo.angle).toBe((ANG90 - TRACEANGLE) >>> 0);
+    const fine = toFineIndex(mo.angle);
+    expect([mo.momx, mo.momy]).toEqual([FixedMul(mo.info.speed, finecosine[fine]!), FixedMul(mo.info.speed, finesine[fine]!)]);
+    const left = rocket(0xc0000000); // heading south: turn left
+    A_Tracer(left.mo);
+    expect(left.mo.angle).toBe((0xc0000000 + TRACEANGLE) >>> 0);
+  });
+
+  it('within one turn of the target: snaps straight onto it', () => {
+    const { mo } = rocket(0x08000000);
+    A_Tracer(mo);
+    expect(mo.angle).toBe(0);
+  });
+
+  it('nudges its climb 1/8 a tic towards the target’s middle (feet + 40)', () => {
+    // 200 units at 10: 20 tics; (0 + 40 − 32) / 20 is above a momz of 0: up.
+    const { mo } = rocket(0);
+    A_Tracer(mo);
+    expect(mo.momz).toBe(FRACUNIT / 8);
+    const high = rocket(0);
+    high.mo.z = toFixed(100);
+    A_Tracer(high.mo);
+    expect(high.mo.momz).toBe(-FRACUNIT / 8);
+  });
+
+  it('leaves a puff on itself and a smoke trail where it was a tic ago, rising', () => {
+    const { world, mo } = rocket(0);
+    mo.momx = toFixed(10);
+    A_Tracer(mo);
+    expect(of(world, 'MT_PUFF')).toHaveLength(1);
+    const [smoke] = of(world, 'MT_SMOKE');
+    expect([smoke!.x, smoke!.y, smoke!.momz]).toEqual([toFixed(90), toFixed(40), FRACUNIT]);
+  });
+
+  it('VANILLA QUIRK: the puff reads the last hitscan’s range, so after a punch it’s a spark-less S_PUFF3', () => {
+    const { world, mo } = rocket(0);
+    world.level.attackrange = MELEERANGE;
+    A_Tracer(mo);
+    expect(stateName(of(world, 'MT_PUFF')[0]!)).toBe('S_PUFF3');
+  });
+
+  it('a dead (or no) target: the smoke still, but no steering', () => {
+    const { mo, p } = rocket(ANG90);
+    p.mo.health = 0;
+    A_Tracer(mo);
+    expect(mo.angle).toBe(ANG90);
   });
 });

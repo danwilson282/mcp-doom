@@ -9,12 +9,12 @@ import { ANG180, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
 import { finecosine, finesine } from '../math/tables';
 import { aimLineAttack } from './attack';
-import { Random } from '../math/random';
+import { Random, rndtable } from '../math/random';
 import { Wad } from '../wad/Wad';
 import { mobjinfo, mobjType, stateNum, states } from './info';
 import type { Mobj } from './Mobj';
-import { MF_MISSILE } from './mobjFlags';
-import { checkMissileSpawn, explodeMissile, spawnPlayerMissile } from './missiles';
+import { MF_MISSILE, MF_SHADOW } from './mobjFlags';
+import { checkMissileSpawn, explodeMissile, spawnMissile, spawnPlayerMissile } from './missiles';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
 
 /** The two-room map (west floor 0, east floor 24, ceilings 128) in a fresh world. */
@@ -147,5 +147,56 @@ describe('spawnPlayerMissile (P_SpawnPlayerMissile, P_CheckMissileSpawn)', () =>
     expect(ball.x).toBe(toFixed(64) + ((25 * FRACUNIT) >> 1));
     expect(ball.z).toBe(toFixed(32) + ((3 * FRACUNIT) >> 1));
     expect(ball.flags & MF_MISSILE).toBeTruthy();
+  });
+});
+
+describe('spawnMissile (P_SpawnMissile): a monster throws at its target', () => {
+  /** An imp at (32, 64) on the floor and a target (not in the thinker list) at (x, 64), standing at `z`. */
+  function throwAt(x: number, z: number): { world: World; imp: Mobj; target: Mobj } {
+    const world = twoRooms();
+    const imp = spawn(world, 'MT_TROOP', 32, 64);
+    const target = thingAt(world.level, x, 64, { z, floor: z });
+    return { world, imp, target };
+  }
+  const TROOPSHOT = mobjinfo[mobjType('MT_TROOPSHOT')]!;
+
+  it('aims at the target, not where the thrower faces: speed 10 along that angle, from 32 up, blamed on the thrower', () => {
+    const { world, imp, target } = throwAt(192, 24);
+    imp.angle = ANG180; // facing away: doesn't matter
+    const ball = spawnMissile(world, imp, target, TROOPSHOT);
+    expect(ball.angle).toBe(0);
+    expect([ball.momx, ball.momy]).toEqual([FixedMul(10 * FRACUNIT, finecosine[0]!), FixedMul(10 * FRACUNIT, finesine[0]!)]);
+    expect(ball.target).toBe(imp);
+    expect(ball.flags & MF_MISSILE).toBe(MF_MISSILE);
+  });
+
+  it('climbs by the height gap over the flight: 160 units at 10 a tic is 16 tics, so 24 up is 1.5 a tic', () => {
+    const { world, imp, target } = throwAt(192, 24);
+    const ball = spawnMissile(world, imp, target, TROOPSHOT);
+    expect(ball.momz).toBe(toFixed(24) / 16);
+    // checkMissileSpawn's half step is already taken: x, y and z.
+    expect(ball.x).toBe(toFixed(32) + (ball.momx >> 1));
+    expect(ball.z).toBe(toFixed(32) + (ball.momz >> 1));
+  });
+
+  it('the flight time is whole tics, cut down, and the climb divides like C: towards 0', () => {
+    // 155 units: 15.5 tics, so 15. 24 down over 15: −104857.6, so −104857.
+    const { world, imp, target } = throwAt(187, -24);
+    const ball = spawnMissile(world, imp, target, TROOPSHOT);
+    expect(ball.momz).toBe(-104857);
+  });
+
+  it('a target closer than one tic’s flight: the whole height gap in the first tic', () => {
+    const { world, imp, target } = throwAt(36, 40);
+    const ball = spawnMissile(world, imp, target, TROOPSHOT);
+    expect(ball.momz).toBe(toFixed(40));
+  });
+
+  it('a shadowy target (MF_SHADOW) throws the aim off by (P_Random − P_Random) << 20, the left roll first', () => {
+    const { world, imp, target } = throwAt(192, 24);
+    target.flags |= MF_SHADOW;
+    const ball = spawnMissile(world, imp, target, TROOPSHOT);
+    // Rolls: the imp's spawn (1), the ball's spawn (2), then the two for the aim.
+    expect(ball.angle).toBe(((rndtable[3]! - rndtable[4]!) << 20) >>> 0);
   });
 });

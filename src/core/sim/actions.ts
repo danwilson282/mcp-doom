@@ -8,7 +8,30 @@
 // here: the player's psprites run them, with (player, psprite), from
 // their own registry (weapons.ts).
 import { A_BFGSpray, A_Explode } from './attack';
-import { A_Chase, A_CPosAttack, A_CPosRefire, A_FaceTarget, A_Look, A_PosAttack, A_SargAttack, A_SpidRefire, A_SPosAttack } from './enemy';
+import {
+  A_BruisAttack,
+  A_BspiAttack,
+  A_Chase,
+  A_CPosAttack,
+  A_CPosRefire,
+  A_CyberAttack,
+  A_FaceTarget,
+  A_FatAttack1,
+  A_FatAttack2,
+  A_FatAttack3,
+  A_FatRaise,
+  A_HeadAttack,
+  A_Look,
+  A_PosAttack,
+  A_SargAttack,
+  A_SkelFist,
+  A_SkelMissile,
+  A_SkelWhoosh,
+  A_SpidRefire,
+  A_SPosAttack,
+  A_Tracer,
+  A_TroopAttack,
+} from './enemy';
 import type { Mobj } from './Mobj';
 
 /** What a state runs when a mobj enters it: vanilla's `actionf_p1`. */
@@ -16,9 +39,6 @@ export type ActionFn = (mo: Mobj) => void;
 
 /** Every mobj action info.c names, still a stub, with the lesson that builds it. */
 export const STUBBED_ACTIONS: readonly string[] = [
-  // Lesson 46b: monster missiles.
-  'A_TroopAttack', 'A_HeadAttack', 'A_BruisAttack', 'A_BspiAttack', 'A_CyberAttack', 'A_Tracer', 'A_SkelWhoosh',
-  'A_SkelFist', 'A_SkelMissile', 'A_FatRaise', 'A_FatAttack1', 'A_FatAttack2', 'A_FatAttack3',
   // Lesson 46c: pain and death.
   'A_Pain', 'A_Fall', 'A_XScream', 'A_Scream',
   // Lesson 46d: lost souls, pain elementals, arch-viles, and the walk-sound actions.
@@ -39,16 +59,29 @@ const stub: ActionFn = () => {};
 export const actions: Record<string, ActionFn> = {
   ...Object.fromEntries(STUBBED_ACTIONS.map((name) => [name, stub])),
   A_BFGSpray,
+  A_BruisAttack,
+  A_BspiAttack,
   A_Chase,
   A_CPosAttack,
   A_CPosRefire,
+  A_CyberAttack,
   A_Explode,
   A_FaceTarget,
+  A_FatAttack1,
+  A_FatAttack2,
+  A_FatAttack3,
+  A_FatRaise,
+  A_HeadAttack,
   A_Look,
   A_PosAttack,
   A_SargAttack,
+  A_SkelFist,
+  A_SkelMissile,
+  A_SkelWhoosh,
   A_SpidRefire,
   A_SPosAttack,
+  A_Tracer,
+  A_TroopAttack,
 };
 
 /** The action called `name`. Throws on one the registry doesn't have. */

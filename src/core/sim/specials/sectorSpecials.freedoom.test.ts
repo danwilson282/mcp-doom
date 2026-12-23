@@ -20,9 +20,11 @@ const SECRETS = [
 describeIfWad('freedoom2.wad', 'damaging floors and secrets (freedoom2.wad)', (wadPath) => {
   const wad = Wad.fromBuffer(new Uint8Array(readFileSync(wadPath)).buffer);
 
+  /** The map in a new game. With -nomonsters: since Lesson 46b MAP03's imps see the pool and throw at you, which would muddle the floor's own bites. */
   function start(map: string) {
     const level = loadLevel(wad, map);
     const game = new Game();
+    game.nomonsters = true;
     game.loadLevel(level);
     return { level, game };
   }

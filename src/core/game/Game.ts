@@ -90,6 +90,7 @@ export class Game {
   tick(cmd: TicCmd): void {
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
     if (this.player && this.world) {
+      this.world.gametic = this.gametic; // the thinkers see this tic's number
       this.player.cmd = this.cmd;
       playerThink(this.world, this.player, this.world.leveltime);
       this.world.thinkers.run(); // P_RunThinkers

@@ -69,6 +69,12 @@ export interface Level extends MapGeometry {
    * no gun lines.
    */
   shootSpecialLine: ((thing: Mobj, line: Line) => void) | null;
+  /**
+   * The reach of the last hitscan aim or shot (`attackrange`, p_map.c's
+   * global), fixed: a puff spawned at MELEERANGE doesn't spark. Scratch
+   * space for the sim, like `validcount`; 0 until something shoots.
+   */
+  attackrange: number;
 }
 
 /**
@@ -92,5 +98,5 @@ export function loadLevel(wad: Wad, mapName: string): Level {
   const reject = loadReject(wad.lumpData(lumps.REJECT), geometry.sectors.length);
   groupLines(geometry, blockmap);
   const blocklinks = new Array<Mobj | null>(blockmap.bmapwidth * blockmap.bmapheight).fill(null);
-  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null, useSpecialLine: null, shootSpecialLine: null };
+  return { ...geometry, segs, subsectors, nodes, things, blockmap, blocklinks, reject, validcount: 0, crossSpecialLine: null, touchSpecialThing: null, useSpecialLine: null, shootSpecialLine: null, attackrange: 0 };
 }

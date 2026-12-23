@@ -71,7 +71,8 @@ function traceEnd(t1: Mobj, angle: number, distance: number): [x: number, y: num
  * is the target: its top and bottom are clipped to the window, and the
  * shot aims halfway between.
  */
-export function aimLineAttack(level: Pick<Level, 'blockmap' | 'blocklinks' | 'lines' | 'validcount'>, t1: Mobj, angle: number, distance: number): Aim {
+export function aimLineAttack(level: Pick<Level, 'blockmap' | 'blocklinks' | 'lines' | 'validcount' | 'attackrange'>, t1: Mobj, angle: number, distance: number): Aim {
+  level.attackrange = distance;
   const [x2, y2] = traceEnd(t1, angle, distance);
   const shootz = shootZ(t1);
   let topslope = AIM_SLOPE;
@@ -147,8 +148,9 @@ function jitter(world: Pick<World, 'rng'>): number {
  * rolls: two for the height's jitter, `spawnMobj`'s own, and 0–3 tics off
  * the first frame so a shotgun blast's puffs don't animate in lockstep.
  *
- * `attackrange` is the shot's reach (vanilla reads it from a global): a
- * punch's puff (MELEERANGE) starts at its third frame, so it doesn't flash.
+ * `attackrange` is the shot's reach (vanilla reads its global, which
+ * `aimLineAttack` and `lineAttack` set: `Level.attackrange`): a punch's
+ * puff (MELEERANGE) starts at its third frame, so it doesn't flash.
  */
 export function spawnPuff(world: AttackWorld, x: number, y: number, z: number, attackrange: number): Mobj {
   z = (z + jitter(world)) | 0;
@@ -200,6 +202,7 @@ export function spawnBlood(world: AttackWorld, x: number, y: number, z: number, 
  * with.
  */
 export function lineAttack(world: AttackWorld, t1: Mobj, angle: number, distance: number, slope: number, damage: number): void {
+  world.level.attackrange = distance;
   const [x2, y2] = traceEnd(t1, angle, distance);
   const shootz = shootZ(t1);
   const aimslope = slope;
