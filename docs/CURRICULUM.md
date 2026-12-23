@@ -866,14 +866,24 @@ Every lesson below uses these fields:
 - **Original refs:** `s_sound.c` (`S_AdjustSoundParams`, `S_getChannel`, `S_UpdateSounds`, `S_StopSound`).
 - **Size:** S
 
-### Lesson 55: MUS music: parsing & sequencing
-- **Goal:** Parse MUS lumps into timed note events and play them with a simple WebAudio synth.
-- **Concepts:** MUS (a compact MIDI-like format: header, event types, delta times at 140 Hz, channel 15 = percussion); how MUS maps to MIDI; a sequencer scheduling against `AudioContext.currentTime` (look-ahead scheduling); a simple oscillator and envelope synth as a stand-in instrument; level → music lump mapping.
-- **You'll build:** `src/core/audio/mus.ts` (parser → event list with absolute times), `src/platform/browser/sequencer.ts` and `src/platform/browser/simpleSynth.ts`.
-- **Tests:** Parser on synthetic MUS data for all event types; delta-time decoding; real-WAD MUS lumps parse without error; tempo maths.
-- **Observable outcome:** Each level plays its music with a basic synth. A test prints the first events of a real MUS lump as a readable event list.
+### Lesson 55a: Reading the music: MUS & MIDI
+- **Goal:** Turn a music lump, MUS or MIDI, into one list of timed note events.
+- **Concepts:** Music as instructions rather than recordings; MUS (a compact MIDI-like format: header, event types, delta times at 140 Hz, channel 15 = percussion); how MUS maps to MIDI; standard MIDI files (tracks, running status, the tempo map), which is what Freedoom's music lumps are; level → music lump mapping.
+- **You'll build:** `src/core/audio/mus.ts` and `src/core/audio/midi.ts` (parsers → the same event list with absolute times), and `src/core/audio/music.ts` (the event type, which lump each level plays, `loadSong`).
+- **Tests:** Parsers on synthetic data for all event types; delta-time decoding; tempo maths; the same tune in both formats gives the same events; every music lump in Freedoom parses.
+- **Observable outcome:** A test prints the first events of a real music lump as a readable event list.
+- **Done when:** Every level's music lump turns into a list of notes.
+- **Original refs:** `s_sound.c` (`S_Start`, `S_ChangeMusic`), `sounds.c` (`S_music`), the MUS format spec.
+- **Size:** S
+
+### Lesson 55b: Playing the music
+- **Goal:** Play the note events with a simple WebAudio synth.
+- **Concepts:** A sequencer scheduling against `AudioContext.currentTime` (look-ahead scheduling); a simple oscillator and envelope synth as a stand-in instrument; percussion from noise; looping; music for the title, the intermission and the finale.
+- **You'll build:** `src/platform/browser/sequencer.ts`, `src/platform/browser/simpleSynth.ts`, and `Game#music` (which song should be playing).
+- **Tests:** The sequencer against a fake clock (nothing late, nothing twice, looping); which song each game state plays; Playwright: music reaches the speakers after the first input.
+- **Observable outcome:** Each level plays its music with a basic synth.
 - **Done when:** Each level plays its music (with a basic synth timbre).
-- **Original refs:** `s_sound.c` (`S_ChangeMusic`), `sounds.c` (`S_music`), the MUS format spec.
+- **Original refs:** `s_sound.c` (`S_ChangeMusic`, `S_StartMusic`), `i_sound.c` (`I_PlaySong`).
 - **Size:** M
 
 ### Lesson 56 *(stretch)*: OPL2 FM synthesis with GENMIDI
