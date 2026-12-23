@@ -38,8 +38,8 @@ import {
 import type { Mobj } from './Mobj';
 import { tryMove } from './map';
 import { setMobjState } from './mobjState';
-import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE } from './mobjFlags';
-import type { Player } from './player';
+import { MF_CORPSE, MF_COUNTITEM, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SOLID } from './mobjFlags';
+import { CF_GODMODE, type Player, PST_DEAD, PST_LIVE } from './player';
 import { playerAt } from '../../../test/helpers/thingAt';
 import { newWorld, ONFLOORZ, spawnMobj, type World } from './spawn';
 
@@ -462,6 +462,136 @@ describe('damageMobj keeps the player’s health in step with the body', () => {
     expect([player.health, player.mo.health]).toEqual([70, 70]);
     damageMobj(w, player.mo, 100);
     expect([player.health, player.mo.health]).toEqual([0, -30]);
+  });
+});
+
+/** A player standing in `w` with a real body's flags, so it can be hurt. */
+const victim = (w: World): Player => {
+  const player = playerAt(w.level, 64, 64, { flags: mobjinfo[mobjType('MT_PLAYER')]!.flags });
+  w.players[0] = player;
+  return player;
+};
+
+describe('damageMobj on a player: armour (P_DamageMobj)', () => {
+  it.each([
+    // [type, points, damage, health after, points after, type after]
+    [0, 0, 30, 70, 0, 0],
+    [1, 100, 30, 80, 90, 1], // green: a third
+    [2, 200, 30, 85, 185, 2], // blue: half
+    [1, 100, 20, 86, 94, 1], // 20 / 3 rounds down to 6
+    [1, 100, 2, 98, 100, 1], // too small to share
+    [2, 5, 30, 75, 0, 0], // used up: it saves only what's left
+    [1, 10, 30, 80, 0, 0], // exactly enough also uses it up
+  ])('type %i with %i points, hit for %i: health %i, armour %i (type %i)', (type, points, damage, health, left, typeLeft) => {
+    const w = world();
+    const p = victim(w);
+    Object.assign(p, { armortype: type, armorpoints: points });
+    damageMobj(w, p.mo, damage);
+    expect([p.health, p.mo.health, p.armorpoints, p.armortype]).toEqual([health, health, left, typeLeft]);
+  });
+
+  it('the kickback comes from the whole hit, before the armour', () => {
+    const push = (armortype: number): number => {
+      const w = world();
+      const p = victim(w);
+      Object.assign(p, { armortype, armorpoints: 100 * armortype });
+      const shooter = spawn(w, 'MT_POSSESSED');
+      shooter.x = toFixed(0);
+      damageMobj(w, p.mo, 20, shooter, shooter);
+      return p.mo.momx;
+    };
+    expect(push(0)).toBe(FixedMul(20 * (FRACUNIT >> 3), finecosine[0]!)); // the player's mass is 100
+    expect(push(2)).toBe(push(0));
+  });
+});
+
+describe('damageMobj on a player: the skill, the cheat and the power', () => {
+  it('half damage on the easiest skill, rounded down, for players only', () => {
+    const w = world(sk_baby);
+    const p = victim(w);
+    damageMobj(w, p.mo, 15);
+    expect(p.health).toBe(93);
+    const imp = spawn(w, 'MT_TROOP');
+    damageMobj(w, imp, 15);
+    expect(imp.health).toBe(45);
+  });
+
+  it.each(['god mode', 'invulnerability'])('%s ignores a hit under 1000: no flash and no pain roll, but it still pushes', (how) => {
+    const w = world();
+    const p = victim(w);
+    if (how === 'god mode') p.cheats = CF_GODMODE;
+    else p.powers[pw_invulnerability] = 100;
+    const shooter = spawn(w, 'MT_POSSESSED');
+    shooter.x = toFixed(0);
+    const before = w.rng.state.prndindex;
+    damageMobj(w, p.mo, 999, shooter, shooter);
+    expect([p.health, p.mo.health, p.damagecount]).toEqual([100, 100, 0]);
+    expect(p.mo.momx).toBeGreaterThan(0);
+    expect(w.rng.state.prndindex).toBe(before);
+    damageMobj(w, p.mo, 1000); // a telefrag does 10000
+    expect(p.health).toBe(0);
+  });
+
+  it('the episode finale’s floor (special 11) always leaves the last health point', () => {
+    const w = world();
+    const p = victim(w);
+    p.mo.subsector.sector.special = 11;
+    damageMobj(w, p.mo, 500);
+    expect([p.health, p.mo.health, p.playerstate]).toEqual([1, 1, PST_LIVE]);
+  });
+});
+
+describe('damageMobj on a player: the red flash and who did it', () => {
+  it('damagecount adds up what got through the armour, at most 100', () => {
+    const w = world();
+    const p = victim(w);
+    Object.assign(p, { armortype: 2, armorpoints: 200, health: 200 });
+    p.mo.health = 200;
+    damageMobj(w, p.mo, 20);
+    expect(p.damagecount).toBe(10);
+    damageMobj(w, p.mo, 8);
+    expect(p.damagecount).toBe(14);
+    damageMobj(w, p.mo, 190);
+    expect(p.damagecount).toBe(100);
+  });
+
+  it('attacker is whoever did it: the thrower, not the missile; null for slime', () => {
+    const w = world();
+    const p = victim(w);
+    const imp = spawn(w, 'MT_TROOP');
+    const ball = spawn(w, 'MT_TROOPSHOT');
+    damageMobj(w, p.mo, 5, ball, imp);
+    expect(p.attacker === imp).toBe(true);
+    damageMobj(w, p.mo, 5);
+    expect(p.attacker).toBeNull();
+  });
+});
+
+describe('killMobj on a player (P_KillMobj)', () => {
+  it('is dead: PST_DEAD, not solid, falling over, and the weapon starts going down', () => {
+    const w = world();
+    const p = victim(w);
+    damageMobj(w, p.mo, 110);
+    expect(p.playerstate).toBe(PST_DEAD);
+    expect(p.mo.flags & MF_SOLID).toBe(0);
+    expect(stateName(p.mo)).toBe('S_PLAY_DIE1');
+    expect(states[p.psprites[0]!.state]!.name).toBe('S_PISTOLDOWN');
+  });
+
+  it('is gibbed when hit past −100', () => {
+    const w = world();
+    const p = victim(w);
+    damageMobj(w, p.mo, 201);
+    expect(stateName(p.mo)).toBe('S_PLAY_XDIE1');
+  });
+
+  it('a monster that dies is solid until A_Fall, and changes nobody’s playerstate', () => {
+    const w = world();
+    const p = victim(w);
+    const imp = spawn(w, 'MT_TROOP');
+    damageMobj(w, imp, 100);
+    expect(imp.flags & MF_SOLID).toBe(MF_SOLID);
+    expect(p.playerstate).toBe(PST_LIVE);
   });
 });
 

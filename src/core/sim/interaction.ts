@@ -4,8 +4,8 @@
 // P_GivePower, P_GiveCard), and P_DamageMobj and P_KillMobj: hurting and
 // killing, by a crusher or slime or by a shot (Lesson 42b), with the push
 // away from whatever hit it (kickback) and the grudge against whoever did
-// it (infighting). Not built yet: the player's armour soaking up damage, god
-// mode, half damage on the easiest skill and dying (Lesson 47).
+// it (infighting). For a player (Lesson 47): armour, the red flash, god mode,
+// half damage on the easiest skill, and dying.
 import { sk_baby, sk_nightmare } from '../game/skill';
 import { ANG180, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
@@ -41,8 +41,9 @@ import {
   pw_strength, weaponinfo, type WeaponType, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun } from './items';
 import type { Mobj, MobjWorld } from './Mobj';
 import { removeMobj, setMobjState } from './mobjState';
-import { MF_CORPSE, MF_COUNTITEM, MF_COUNTKILL, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOCLIP, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY } from './mobjFlags';
-import { MAXHEALTH, type Player } from './player';
+import { MF_CORPSE, MF_COUNTITEM, MF_COUNTKILL, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_JUSTHIT, MF_NOCLIP, MF_NOGRAVITY, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID } from './mobjFlags';
+import { CF_GODMODE, MAXHEALTH, type Player, PST_DEAD } from './player';
+import { dropWeapon } from './pspr';
 import { ONFLOORZ, spawnMobj, type World } from './spawn';
 
 /** How much each pickup adds to the gold flash (`bonuscount`), in tics (p_inter.c). */
@@ -457,15 +458,25 @@ export type DamageWorld = MobjWorld;
  * here even before monsters fight back: skipping it would shift every
  * later P_Random, and demos (Lesson 57) would drift.
  *
- * Not built yet: the player's armour, damage flash, half damage on baby and
- * god mode (Lesson 47).
+ * For a player, in vanilla's order: the easiest skill halves the hit; it
+ * pushes; the episode finale's floor (sector special 11) never takes the
+ * last health point; god mode and invulnerability ignore anything under
+ * 1000 (a telefrag's 10000 still kills), with no pain roll; armour takes a
+ * third (green) or half (blue) and loses that many points; and what's left
+ * comes off the health and reddens the screen (`damagecount`).
+ *
+ * Not built: vanilla also shook a force-feedback mouse here (`I_Tactile`).
  */
-export function damageMobj(world: DamageWorld, target: Mobj, damage: number, inflictor: Mobj | null = null, source: Mobj | null = null): void {
+export function damageMobj(world: DamageWorld, target: Mobj, hit: number, inflictor: Mobj | null = null, source: Mobj | null = null): void {
   if (!(target.flags & MF_SHOOTABLE)) return; // shouldn't happen...
   if (target.health <= 0) return;
   if (target.flags & MF_SKULLFLY) {
     target.momx = target.momy = target.momz = 0;
   }
+
+  const { player } = target;
+  let damage = hit;
+  if (player && world.skill === sk_baby) damage >>= 1; // take half damage in trainer mode
 
   // Some close combat weapons should not inflict thrust and push the
   // victim out of reach, thus kick away unless using the chainsaw.
@@ -483,11 +494,29 @@ export function damageMobj(world: DamageWorld, target: Mobj, damage: number, inf
     target.momy = (target.momy + FixedMul(thrust, finesine[an]!)) | 0;
   }
 
-  // The player's own count of health, which the status bar shows, stops at 0.
-  const { player } = target;
   if (player) {
+    // End of game hell hack.
+    if (target.subsector.sector.special === 11 && damage >= target.health) damage = target.health - 1;
+    // Below certain threshold, ignore damage in GOD mode, or with INVUL power.
+    if (damage < 1000 && (player.cheats & CF_GODMODE || player.powers[pw_invulnerability])) return;
+
+    if (player.armortype) {
+      let saved = Math.trunc(damage / (player.armortype === 1 ? 3 : 2));
+      if (player.armorpoints <= saved) {
+        // Armor is used up (exactly enough points counts).
+        saved = player.armorpoints;
+        player.armortype = 0;
+      }
+      player.armorpoints -= saved;
+      damage -= saved;
+    }
+    // The player's own count of health, which the status bar shows, stops at 0.
     player.health -= damage;
     if (player.health < 0) player.health = 0;
+
+    player.attacker = source;
+    player.damagecount += damage; // add damage after armor / invuln
+    if (player.damagecount > 100) player.damagecount = 100; // teleport stomp does 10k points...
   }
 
   target.health -= damage;
@@ -539,7 +568,11 @@ const DROPS: Readonly<Record<string, string>> = {
  * It's still solid: a body blocks the way until its death animation
  * reaches `A_Fall`.
  *
- * Not built yet: the player's own death (Lesson 47), deathmatch frags.
+ * A player isn't solid from the start, is PST_DEAD from now on
+ * (`deathThink`), and their weapon goes down.
+ *
+ * Not built: deathmatch frags. Vanilla also closes the automap here
+ * (`AM_Stop`); the shell does that, since it owns which view is showing.
  */
 export function killMobj(world: DamageWorld, target: Mobj, source: Mobj | null = null): void {
   target.flags &= ~(MF_SHOOTABLE | MF_FLOAT | MF_SKULLFLY);
@@ -551,6 +584,13 @@ export function killMobj(world: DamageWorld, target: Mobj, source: Mobj | null =
     // Count all monster deaths, even those caused by other monsters.
     const credited = source?.player ?? (world.netgame ? null : world.players[0]);
     if (credited) credited.killcount++;
+  }
+
+  const { player } = target;
+  if (player) {
+    target.flags &= ~MF_SOLID;
+    player.playerstate = PST_DEAD;
+    dropWeapon(world, player);
   }
 
   if (target.health < -target.info.spawnhealth && target.info.xdeathstate !== S_NULL) {

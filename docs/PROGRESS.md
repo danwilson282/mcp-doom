@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 47
+**Current lesson:** 48
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -72,7 +72,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 46b | Monster missiles | done | lesson/46b-monster-missiles | 2026-12-23 | skipped |
 | 46c | Pain, death & infighting | done | lesson/46c-pain-death-infighting | 2026-12-23 | skipped |
 | 46d | Special monsters: lost souls, pain elementals & arch-viles | done | lesson/46d-special-monsters | 2026-12-23 | skipped |
-| 47 | Damage, player death & restart | todo | | | |
+| 47 | Damage, player death & restart | done | lesson/47-damage-player-death-restart | 2026-12-23 | skipped |
 | 48 | Level flow & skill | todo | | | |
 | 49 | Fonts & HUD messages | todo | | | |
 | 50 | The status bar | todo | | | |
@@ -218,3 +218,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 46c: quiz skipped; take it later with `/quiz 46c`.
 - 2026-12-23 · Lesson 46d: special monsters. `enemy.ts`: `SKULLSPEED` (20), `A_SkullAttack` (MF_SKULLFLY, momentum at the target's middle), `painShootSkull` (limit "> 20" souls, prestep 4 + 1½ radii, no room → killed), `A_PainAttack`, `A_PainDie`, `A_VileChase` (`corpseToRaise` = `PIT_VileCheck`; VANILLA QUIRKS: crushed bodies rise as ghosts, re-kills count again), `A_VileStart`, `A_VileTarget` (VANILLA QUIRK: fire spawned at (x, x)), `A_StartFire`/`A_Fire`/`A_FireCrackle`, `A_VileAttack` (20, momz 1000 / mass, blast 70), `A_Hoof`/`A_Metal`/`A_BabyMetal` (= `A_Chase` + sound). `map.ts` `skullSlams` (items stop it too); `mobjMove.ts` no friction, the charge's end, the floor bounce (linuxdoom's order; Doom II 1.9's differs, see Lesson 57). Corpses sliding off ledges (`P_XYMovement`, MF_CORPSE) still has no lesson. `e2e/archvile.spec.ts`: MAP23 (`?map=MAP23`), shotgunner raised tic 136.
 - 2026-12-23 · Lesson 46d: quiz skipped; take it later with `/quiz 46d`.
+- 2026-12-23 · Lesson 47: damage, player death & restart. `player.ts`: `playerstate` (`PST_*`), `cheats` (`CF_GODMODE`), `damagecount`, `attacker`, `deathThink`, `toggleGodMode`; `newPlayer` starts with use and fire held (`G_PlayerReborn`), so tests that press use need an empty tic first. `damageMobj` on a player: half on sk_baby (done here, not in Lesson 48), special 11's last point, god mode/invulnerability under 1000, armour, flash. `killMobj` → PST_DEAD, `dropWeapon`. `Game#levelLoader` (set by the platform) + `doReborn`. Also built here, as no lesson had it: bodies sliding off ledges (`xyMovement`'s MF_CORPSE check). The shell: G is god mode, dying closes the automap. Older screenshots of a hurt player now show the red flash.
+- 2026-12-23 · Lesson 47: quiz skipped; take it later with `/quiz 47`.

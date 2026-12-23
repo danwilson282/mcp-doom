@@ -273,6 +273,9 @@ describe('use in playerThink (P_PlayerThink): only when the key goes down', () =
       world.thinkers.run();
     };
     tic(BT_USE);
+    expect(doors(world)).toEqual([]); // a new player's use counts as already held (Lesson 47)
+    tic(0);
+    tic(BT_USE);
     const door = doors(world)[0]!;
     expect(door.direction).toBe(1);
     for (let i = 0; i < 5; i++) tic(BT_USE); // held

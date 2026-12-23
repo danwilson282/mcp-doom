@@ -1,6 +1,6 @@
 // Player sprites: the pictures drawn over the view, not in the world (the
 // weapon in hand and its muzzle flash). Our slice of p_pspr.c (P_SetPsprite,
-// P_MovePsprites, P_SetupPsprites, P_BringUpWeapon) and `pspdef_t` (p_pspr.h).
+// P_MovePsprites, P_SetupPsprites, P_BringUpWeapon, P_DropWeapon) and `pspdef_t` (p_pspr.h).
 //
 // A psprite runs states from the same table as the mobjs, but its actions
 // get the player and the psprite (`PspActionFn`, weapons.ts) instead of a
@@ -154,6 +154,14 @@ export function setupPsprites(world: WeaponWorld, player: Player): void {
   // Spawn the gun.
   player.pendingweapon = player.readyweapon;
   bringUpWeapon(world, player);
+}
+
+/**
+ * Starts lowering the weapon in hand, whatever it was doing: the player has
+ * died. Our `P_DropWeapon` (p_pspr.c). Nothing lands on the floor.
+ */
+export function dropWeapon(world: WeaponWorld, player: Player): void {
+  setPsprite(world, player, ps_weapon, weaponinfo[player.readyweapon]!.downstate);
 }
 
 /**

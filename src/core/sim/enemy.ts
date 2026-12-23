@@ -1,7 +1,7 @@
 // Monster brains: hearing, looking and chasing. Our slice of p_enemy.c
 // (P_NoiseAlert, P_RecursiveSound, P_LookForPlayers, A_Look, P_Move,
 // P_TryWalk, P_NewChaseDir, A_Chase, A_FaceTarget), the attacks, and the
-// pain and death actions (A_Pain, A_Scream, A_XScream, A_Fall).
+// pain and death actions (A_Pain, A_Scream, A_XScream, A_PlayerScream, A_Fall).
 import { sk_nightmare } from '../game/skill';
 import { MAXRADIUS } from '../map/groupLines';
 import type { Level } from '../map/Level';
@@ -1111,6 +1111,9 @@ export function A_Scream(actor: Mobj): void {
 
 /** A gibbed monster's squelch, instead of a scream: `A_XScream` (p_enemy.c). The same sound for all, no roll (Lesson 53). */
 export function A_XScream(_actor: Mobj): void {}
+
+/** The player's death cry: `A_PlayerScream` (p_enemy.c). Only a sound, no roll (Lesson 53). */
+export function A_PlayerScream(_actor: Mobj): void {}
 
 /**
  * A dying monster hits the ground: it's not solid any more, so it can be

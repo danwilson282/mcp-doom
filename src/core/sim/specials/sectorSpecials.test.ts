@@ -9,7 +9,7 @@ import { FRACUNIT } from '../../math/fixed';
 import { Random } from '../../math/random';
 import { Wad } from '../../wad/Wad';
 import { IRONTICS, pw_ironfeet } from '../items';
-import { playerThink } from '../player';
+import { CF_GODMODE, playerThink } from '../player';
 import { newWorld, spawnMapThings, type World } from '../spawn';
 import { playerInSpecialSector } from './sectorSpecials';
 
@@ -33,6 +33,18 @@ function healthAt(special: number, leveltime: number): number {
 describe('playerInSpecialSector (P_PlayerInSpecialSector): damaging floors', () => {
   it('7 (nukage) takes 5, 5 (hellslime) 10, 16 (super hellslime), 4 (strobe hurt) and 11 (exit) 20', () => {
     expect([7, 5, 16, 4, 11].map((special) => 100 - healthAt(special, 0))).toEqual([5, 10, 20, 20, 20]);
+  });
+
+  it('11 turns god mode off, on every tic; slime doesn’t', () => {
+    const cheatsAfter = (special: number): number => {
+      const world = standingIn(special);
+      const player = world.players[0]!;
+      player.cheats = CF_GODMODE;
+      world.leveltime = 1; // not a bite tic
+      playerInSpecialSector(world, player);
+      return player.cheats;
+    };
+    expect([cheatsAfter(11), cheatsAfter(16)]).toEqual([0, CF_GODMODE]);
   });
 
   it('only bites on every 32nd tic of the level (leveltime & 0x1f is 0)', () => {

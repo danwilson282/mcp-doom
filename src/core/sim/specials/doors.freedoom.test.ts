@@ -19,6 +19,7 @@ describeIfWad('freedoom2.wad', 'MAP01’s doors (freedoom2.wad)', (wadPath) => {
     const level = loadLevel(wad, 'MAP01');
     const game = new Game();
     game.loadLevel(level);
+    game.tick(emptyTicCmd()); // a tic with no keys first: a new player's use counts as already held (Lesson 47)
     placePlayer(level, game.player!, toFixed(760), toFixed(-160), ANG180);
     const door = level.lines[165]!.backsector!;
     return { level, game, door };
@@ -76,6 +77,7 @@ describeIfWad('freedoom2.wad', 'MAP04’s blue door and blue keycard (freedoom2.
 
   /** Stands the player 38 units west of the door (x = −32), facing it, and presses use. */
   function useDoor({ level, game, player }: ReturnType<typeof map04>): void {
+    game.tick(emptyTicCmd()); // a tic with no keys first: a new player's use counts as already held (Lesson 47)
     placePlayer(level, player, toFixed(-70), toFixed(640), 0);
     game.tick({ ...emptyTicCmd(), buttons: BT_USE });
     game.tick(emptyTicCmd()); // let go

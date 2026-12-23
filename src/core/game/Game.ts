@@ -3,7 +3,7 @@
 // when a tic is due, the game never asks the clock.
 import type { Level } from '../map/Level';
 import { Random } from '../math/random';
-import { type Player, playerThink } from '../sim/player';
+import { type Player, playerThink, PST_REBORN } from '../sim/player';
 import { newWorld, spawnMapThings, type World } from '../sim/spawn';
 import type { PicAnimation } from '../sim/specials/animations';
 import { spawnSpecials, updateSpecials } from '../sim/specials/specials';
@@ -39,6 +39,12 @@ export class Game {
    * renderer, which draws through the tables. Null animates nothing.
    */
   pics: PicAnimation | null = null;
+  /**
+   * Loads the current map from the WAD again, fresh: the platform sets it,
+   * since the game doesn't hold the WAD. Needed to restart after a death;
+   * without it, that's an error.
+   */
+  levelLoader: (() => Level) | null = null;
   /** The level being played, or null before one is loaded. */
   level: Level | null = null;
   /** The level's thinkers and spawned things, or null before a level is loaded. */
@@ -81,13 +87,37 @@ export class Game {
   }
 
   /**
-   * Runs one tic with this input: `G_Ticker`, which hands the player its
+   * Starts the level again for a player who died and pressed use. Our
+   * `G_DoReborn` (g_game.c), the single-player half: "reload the level from
+   * scratch". A playing level is changed in place (doors, items, bodies), so
+   * a fresh one has to come from the WAD. The random numbers and `gametic`
+   * carry on: only `leveltime` starts again.
+   *
+   * Not built: in a netgame only the player comes back, at their start.
+   */
+  private doReborn(): void {
+    if (!this.levelLoader) throw new Error('the player is reborn, but Game#levelLoader is not set: there is no level to restart');
+    const textureheight = this.world?.textureheight;
+    try {
+      this.loadLevel(this.levelLoader(), textureheight);
+    } catch (err) {
+      // A thing type it doesn't know stopped the spawning, as it did the
+      // first time, when the platform was told. The level is still playable.
+      if (!this.player) throw err;
+    }
+  }
+
+  /**
+   * Runs one tic with this input: a player waiting to be reborn first gets
+   * the level restarted. Then `G_Ticker`, which hands the player its
    * cmd, → `P_Ticker`, which lets each player think (turn, thrust, eyes, use),
    * then runs the thinker list, where every mobj moves: the player's body
    * in its turn among them. Then the level-wide specials: animated
    * pictures, scrolling walls, buttons.
    */
   tick(cmd: TicCmd): void {
+    // Do player reborns if needed.
+    if (this.player?.playerstate === PST_REBORN) this.doReborn();
     this.cmd = { ...cmd }; // a copy: the caller may reuse its object next tic
     if (this.player && this.world) {
       this.world.gametic = this.gametic; // the thinkers see this tic's number

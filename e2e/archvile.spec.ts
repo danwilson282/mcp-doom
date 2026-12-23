@@ -154,6 +154,8 @@ test.describe('an arch-vile raises the dead on MAP23', () => {
       expect(await page.evaluate(() => window.__mcpDoom!.monsters()), name).toEqual(run[name].monsters);
       expect(await page.evaluate(() => window.__mcpDoom!.stats()), name).toMatchObject({ health: run[name].health, killcount: run[name].killcount });
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash()), name).toBe(run[name].hash);
+      // The player has just been hit: without the red flash (Lesson 47), so the picture is readable.
+      if (PICTURES.includes(name)) await page.evaluate(() => window.__mcpDoom!.setPalette(0));
       if (PICTURES.includes(name)) await page.locator('canvas').screenshot({ path: `docs/lessons/img/46d-archvile-${name}.png`, style: HIDE_OVERLAYS });
     }
   });

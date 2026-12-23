@@ -37,6 +37,7 @@ describeIfWad('freedoom2.wad', 'MAP01’s door switch (freedoom2.wad)', (wadPath
   it('pressing use flips it to SW1COMP for good and opens the door; pressing again does nothing', () => {
     const { level, game, line, side } = atTheSwitch();
     const builder = new TicCmdBuilder();
+    game.tick(builder.build(noKeys())); // a tic with no keys first: a new player's use counts as already held (Lesson 47)
     game.tick(builder.build({ ...noKeys(), use: true }));
     expect(side.bottomtexture).toBe('SW1COMP');
     expect(line.special).toBe(0);

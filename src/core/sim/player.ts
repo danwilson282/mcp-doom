@@ -1,5 +1,5 @@
 // The player: the person behind a body. Our slice of p_user.c (P_Thrust,
-// P_MovePlayer, P_CalcHeight, P_PlayerThink) and d_player.h (`player_t`).
+// P_MovePlayer, P_CalcHeight, P_DeathThink, P_PlayerThink) and d_player.h (`player_t`).
 //
 // Vanilla splits a player in two: `player_t` holds what only a person has
 // (this tic's cmd, the eyes: viewz, viewheight, deltaviewheight, bob), and
@@ -9,8 +9,9 @@
 // with `mo.player`. Spawning it is `spawnPlayer` (spawn.ts).
 import { BT_CHANGE, BT_USE, BT_WEAPONMASK, BT_WEAPONSHIFT, emptyTicCmd, type TicCmd } from '../game/ticcmd';
 import type { Level } from '../map/Level';
-import { ANG90, angleAdd, FINEANGLES, FINEMASK, toFineIndex } from '../math/angle';
+import { ANG180, ANG90, angleAdd, FINEANGLES, FINEMASK, toFineIndex } from '../math/angle';
 import { FixedMul, FRACUNIT } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
 import { finecosine, finesine } from '../math/tables';
 import { pointInSubsector } from '../render/bsp';
 import { S_PLAY, S_PLAY_RUN1 } from './info';
@@ -36,10 +37,28 @@ export const VIEWHEIGHT = 41 * FRACUNIT;
  */
 export const INVERSECOLORMAP = 32;
 
+/**
+ * What a player is up to (`playerstate_t`, d_player.h): playing, dead with
+ * the view sinking, or waiting for the game to restart the level.
+ */
+export const PST_LIVE = 0;
+/** Dead on the ground, looking at the killer (`deathThink`). */
+export const PST_DEAD = 1;
+/** Ready to restart: the game does it at the start of the next tic (`Game#tick`). */
+export const PST_REBORN = 2;
+export type PlayerLife = typeof PST_LIVE | typeof PST_DEAD | typeof PST_REBORN;
+
+/** The god mode bit of `Player.cheats` (`cheat_t`, d_player.h): hits under 1000 do nothing. */
+export const CF_GODMODE = 2;
+
 /** A player: our `player_t` (d_player.h), the parts built so far. Map values are 16.16 fixed. */
 export interface Player {
   /** The body: an `MT_PLAYER` mobj, whose `player` is this. */
   mo: Mobj;
+  /** Alive, dead or waiting to be reborn (`PST_*`). */
+  playerstate: PlayerLife;
+  /** The cheats that are on, a bit set (`CF_*`). */
+  cheats: number;
   /** This tic's input. `Game.tick` copies it in, as vanilla's `G_Ticker` does. */
   cmd: TicCmd;
   /** The eyes: where the renderer looks from this tic. Set by `calcHeight`. */
@@ -60,7 +79,7 @@ export interface Player {
   health: number;
   /** Armour points, 0–200. */
   armorpoints: number;
-  /** Which armour: 0 none, 1 green (absorbs a third of each hit), 2 blue (half): absorbing is Lesson 47. */
+  /** Which armour: 0 none, 1 green (absorbs a third of each hit), 2 blue (half) (`damageMobj`). */
   armortype: number;
   /**
    * Tics of the gold pickup flash left: each pickup adds BONUSADD (6),
@@ -68,6 +87,17 @@ export interface Player {
    * shown through a bonus palette (`playerPalette`).
    */
   bonuscount: number;
+  /**
+   * How red the screen is: each hit adds the damage that got past the
+   * armour (at most 100 in all), and it goes down by one a tic
+   * (`playerPalette`).
+   */
+  damagecount: number;
+  /**
+   * Who did the last damage: the monster, not its missile; null for slime
+   * and crushers. A dead player turns to look at them (`deathThink`).
+   */
+  attacker: Mobj | null;
   /** Monsters killed this level (`killcount`): the end-of-level tally's kills % (Lesson 52). In single player that includes the ones other monsters killed. */
   killcount: number;
   /** Items picked up this level that count towards the tally (`MF_COUNTITEM`): the end-of-level items % (Lesson 52). */
@@ -131,24 +161,31 @@ export const MAXHEALTH = 100;
 
 /**
  * A fresh player in body `mo`: full health, no armour, nothing found, a
- * fist, a pistol and 50 bullets, no power-ups or keys, an empty cmd, eyes at rest VIEWHEIGHT above the feet. The body's health is
+ * fist, a pistol and 50 bullets, no power-ups, keys or cheats, an empty cmd, eyes at rest VIEWHEIGHT above the feet. The body's health is
  * set from the player's and points back at it. The resets of
  * `G_PlayerReborn` (g_game.c) and the linking half of `P_SpawnPlayer`
  * (p_mobj.c).
+ *
+ * Fire and use start as already held ("don't do anything immediately"): the
+ * use press that restarts a level mustn't also open a door by the start.
  */
 export function newPlayer(mo: Mobj): Player {
   const player: Player = {
     mo,
+    playerstate: PST_LIVE,
+    cheats: 0,
     cmd: emptyTicCmd(),
     viewz: (mo.z + VIEWHEIGHT) | 0,
     viewheight: VIEWHEIGHT,
     deltaviewheight: 0,
     bob: 0,
-    usedown: false,
+    usedown: true,
     health: MAXHEALTH,
     armorpoints: 0,
     armortype: 0,
     bonuscount: 0,
+    damagecount: 0,
+    attacker: null,
     killcount: 0,
     itemcount: 0,
     secretcount: 0,
@@ -160,7 +197,7 @@ export function newPlayer(mo: Mobj): Player {
     readyweapon: wp_pistol,
     pendingweapon: wp_pistol,
     psprites: Array.from({ length: NUMPSPRITES }, emptyPsprite),
-    attackdown: false,
+    attackdown: true,
     refire: 0,
     extralight: 0,
     powers: Array<number>(NUMPOWERS).fill(0),
@@ -236,6 +273,12 @@ export interface PlayerStats {
   itemcount: number;
   secretcount: number;
   bonuscount: number;
+  /** How red the screen is, 0–100. */
+  damagecount: number;
+  /** Alive, dead or waiting to be reborn (`PST_*`). */
+  playerstate: PlayerLife;
+  /** Whether god mode is on. */
+  godmode: boolean;
   /** Ammo carried, and the most that can be, by `am_*`. */
   ammo: number[];
   maxammo: number[];
@@ -266,6 +309,9 @@ export function playerStats(player: Player): PlayerStats {
     itemcount,
     secretcount,
     bonuscount,
+    damagecount: player.damagecount,
+    playerstate: player.playerstate,
+    godmode: (player.cheats & CF_GODMODE) !== 0,
     ammo: [...player.ammo],
     maxammo: [...player.maxammo],
     backpack,
@@ -330,8 +376,9 @@ export const MAXBOB = 0x100000;
  *   or a hard landing, never dropping below half of it.
  * - The eyes stay at least 4 units under the ceiling.
  *
- * Not built yet: the no-momentum cheat (`CF_NOMOMENTUM`), and only living
- * players ease (`PST_LIVE`: dying is Lesson 47).
+ * Only the living ease: a dead player's `viewheight` is `deathThink`'s.
+ *
+ * Not built: the no-momentum cheat (`CF_NOMOMENTUM`).
  */
 export function calcHeight(player: Player, leveltime: number): void {
   const { mo } = player;
@@ -355,26 +402,85 @@ export function calcHeight(player: Player, leveltime: number): void {
   const angle = (Math.trunc(FINEANGLES / 20) * leveltime) & FINEMASK;
   const bob = FixedMul(player.bob >> 1, finesine[angle]!);
 
-  // Ease viewheight back towards VIEWHEIGHT.
-  player.viewheight = (player.viewheight + player.deltaviewheight) | 0;
-  if (player.viewheight > VIEWHEIGHT) {
-    player.viewheight = VIEWHEIGHT;
-    player.deltaviewheight = 0;
-  }
-  if (player.viewheight < VIEWHEIGHT / 2) {
-    player.viewheight = VIEWHEIGHT / 2;
-    if (player.deltaviewheight <= 0) player.deltaviewheight = 1;
-  }
-  if (player.deltaviewheight) {
-    // The push grows by a quarter unit a tic: a squat (negative) turns into
-    // a climb, and a climb speeds up. 1, not 0, if it lands on 0 exactly,
-    // so the eyes keep climbing.
-    player.deltaviewheight = (player.deltaviewheight + FRACUNIT / 4) | 0;
-    if (!player.deltaviewheight) player.deltaviewheight = 1;
+  if (player.playerstate === PST_LIVE) {
+    // Ease viewheight back towards VIEWHEIGHT.
+    player.viewheight = (player.viewheight + player.deltaviewheight) | 0;
+    if (player.viewheight > VIEWHEIGHT) {
+      player.viewheight = VIEWHEIGHT;
+      player.deltaviewheight = 0;
+    }
+    if (player.viewheight < VIEWHEIGHT / 2) {
+      player.viewheight = VIEWHEIGHT / 2;
+      if (player.deltaviewheight <= 0) player.deltaviewheight = 1;
+    }
+    if (player.deltaviewheight) {
+      // The push grows by a quarter unit a tic: a squat (negative) turns into
+      // a climb, and a climb speeds up. 1, not 0, if it lands on 0 exactly,
+      // so the eyes keep climbing.
+      player.deltaviewheight = (player.deltaviewheight + FRACUNIT / 4) | 0;
+      if (!player.deltaviewheight) player.deltaviewheight = 1;
+    }
   }
 
   player.viewz = (mo.z + player.viewheight + bob) | 0;
   if (player.viewz > mo.ceilingz - 4 * FRACUNIT) player.viewz = (mo.ceilingz - 4 * FRACUNIT) | 0;
+}
+
+/** How far a dead player turns towards the killer each tic (p_user.c): 5 degrees. */
+const ANG5 = Math.trunc(ANG90 / 18);
+/** How far off the floor a dead player's eyes end up: 6 map units. */
+const DEADVIEWHEIGHT = 6 * FRACUNIT;
+
+/**
+ * One tic for a dead player, instead of the rest of `playerThink`: the
+ * weapon goes on lowering, the eyes sink a unit a tic to 6 above the floor,
+ * and the view turns 5 degrees a tic towards whoever did the last damage.
+ * Once it faces them (or if there's nobody, or it was yourself) the red
+ * fades. Use asks for the level to be restarted (PST_REBORN). Our
+ * `P_DeathThink` (p_user.c).
+ *
+ * VANILLA QUIRK: use isn't checked against `usedown`, so use already held
+ * when you die restarts on the next tic, with no death view at all.
+ */
+export function deathThink(world: UseWorld, player: Player, leveltime: number): void {
+  const { mo, attacker } = player;
+  movePsprites(world, player);
+
+  // Fall to the ground.
+  if (player.viewheight > DEADVIEWHEIGHT) player.viewheight = (player.viewheight - FRACUNIT) | 0;
+  if (player.viewheight < DEADVIEWHEIGHT) player.viewheight = DEADVIEWHEIGHT;
+  player.deltaviewheight = 0;
+  calcHeight(player, leveltime);
+
+  if (attacker && attacker !== mo) {
+    const angle = pointToAngle2(mo.x, mo.y, attacker.x, attacker.y);
+    const delta = angleAdd(angle, -mo.angle);
+    if (delta < ANG5 || delta > -ANG5 >>> 0) {
+      // Looking at killer, so fade damage flash down.
+      mo.angle = angle;
+      if (player.damagecount) player.damagecount--;
+    } else mo.angle = angleAdd(mo.angle, delta < ANG180 ? ANG5 : -ANG5);
+  } else if (player.damagecount) {
+    player.damagecount--;
+  }
+
+  if (player.cmd.buttons & BT_USE) player.playerstate = PST_REBORN;
+}
+
+/**
+ * Turns god mode on, with health back to 100, or off, and says so. The god
+ * mode cheat code in `ST_Responder` (st_stuff.c). Not vanilla: it does
+ * nothing for the dead (vanilla's gives a corpse 100 health).
+ */
+export function toggleGodMode(player: Player): void {
+  if (player.playerstate !== PST_LIVE) return;
+  player.cheats ^= CF_GODMODE;
+  if (player.cheats & CF_GODMODE) {
+    player.health = player.mo.health = MAXHEALTH;
+    player.message = 'Degreelessness Mode On';
+  } else {
+    player.message = 'Degreelessness Mode Off';
+  }
 }
 
 /**
@@ -410,17 +516,24 @@ export function changeWeapon(player: Player, weapon: WeaponType): void {
  * counts down a tic instead), place the eyes, let the sector underfoot act
  * (slime, a secret: `playerInSpecialSector`), then, if use has just been
  * pressed, act on a weapon key (`changeWeapon`), use the line in front (which may start a door in `world`), run
- * the weapon's and flash's states a tic (`movePsprites`), and last count the power-ups and the pickup flash down a tic (berserk counts
+ * the weapon's and flash's states a tic (`movePsprites`), and last count the power-ups and the damage and pickup flashes down a tic (berserk counts
  * up; invisibility, as it runs out, takes the body's MF_SHADOW away), and
  * pick the colormap the view is seen through (`fixedcolormap`). Our `P_PlayerThink` (p_user.c),
  * the parts built so far. The body moves later in the same tic, when the thinker list
  * reaches it (`P_Ticker`'s order: players, then thinkers).
+ *
+ * A dead player gets `deathThink` instead of all that.
  *
  * So the eyes (`viewz`) are placed *before* this tic's move: the frame
  * drawn after a tic shows the body where it now is, with the eyes from the
  * start of the tic. Vanilla does the same.
  */
 export function playerThink(world: UseWorld, player: Player, leveltime: number): void {
+  if (player.playerstate === PST_DEAD) {
+    deathThink(world, player, leveltime);
+    return;
+  }
+
   // Move around. Reactiontime is used to prevent movement for a bit after a teleport.
   if (player.mo.reactiontime) player.mo.reactiontime--;
   else movePlayer(player);
@@ -452,6 +565,7 @@ export function playerThink(world: UseWorld, player: Player, leveltime: number):
   if (powers[pw_invisibility] && !--powers[pw_invisibility]!) player.mo.flags &= ~MF_SHADOW;
   if (powers[pw_infrared]) powers[pw_infrared]--;
   if (powers[pw_ironfeet]) powers[pw_ironfeet]--;
+  if (player.damagecount) player.damagecount--;
   if (player.bonuscount) player.bonuscount--;
 
   // Handling colormaps. In a power's last 128 tics (4 × 32) the view

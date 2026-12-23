@@ -2,13 +2,14 @@ import { describe, expect, it } from '@jest/globals';
 import { sk_medium } from '../game/skill';
 import { Random } from '../math/random';
 import { mapLumps } from '../../../test/helpers/mapBuilder';
-import { playerAt, type ThingSpec } from '../../../test/helpers/thingAt';
+import { playerAt, thingAt, type ThingSpec } from '../../../test/helpers/thingAt';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { buildWad } from '../../../test/helpers/wadBuilder';
-import { BT_CHANGE, BT_WEAPONSHIFT, emptyTicCmd, type TicCmd } from '../game/ticcmd';
+import { BT_CHANGE, BT_USE, BT_WEAPONSHIFT, emptyTicCmd, type TicCmd } from '../game/ticcmd';
 import { type Level, loadLevel } from '../map/Level';
 import { ANG45, ANG90, ANG180, ANG270 } from '../math/angle';
 import { FixedMul, FRACUNIT, toFixed } from '../math/fixed';
+import { pointToAngle2 } from '../math/pointToAngle';
 import { Wad } from '../wad/Wad';
 import { states } from './info';
 import { pw_allmap, pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, wp_chainsaw, wp_fist, wp_nochange, wp_pistol, wp_shotgun, wp_supershotgun, type WeaponType } from './items';
@@ -19,6 +20,8 @@ import type { UseWorld } from './specials/use';
 import { ThinkerList } from './thinkers';
 import {
   calcHeight,
+  CF_GODMODE,
+  deathThink,
   INVERSECOLORMAP,
   MAXBOB,
   movePlayer,
@@ -29,7 +32,11 @@ import {
   playerState,
   playerStats,
   playerThink,
+  PST_DEAD,
+  PST_LIVE,
+  PST_REBORN,
   thrust,
+  toggleGodMode,
   VIEWHEIGHT,
 } from './player';
 
@@ -600,5 +607,113 @@ describe('playerThink: the fixed colormap (P_PlayerThink’s "Handling colormaps
     const p = still();
     p.powers[pw_infrared] = 1000;
     expect(playerStats(think(p)).fixedcolormap).toBe(1);
+  });
+});
+
+describe('deathThink (P_DeathThink): what a dead player sees', () => {
+  const ANG5 = 0x40000000 / 18;
+  /** A dead player facing `angle`, killed by something at (x, y) map units, or by nobody. */
+  function dead(angle: number, killer?: [number, number]): Player {
+    const p = still(angle);
+    p.playerstate = PST_DEAD;
+    if (killer) p.attacker = thingAt(p.mo.level, ...killer);
+    return p;
+  }
+  const think = (p: Player, tics = 1, c: Partial<TicCmd> = {}): void => {
+    for (let i = 0; i < tics; i++) {
+      p.cmd = cmd(c);
+      playerThink(noSpecials(p), p, i);
+    }
+  };
+
+  it('the eyes sink a unit a tic, from 41 above the floor to 6, and stay there', () => {
+    const p = dead(0);
+    think(p);
+    expect(p.viewz).toBe(toFixed(40));
+    think(p, 34);
+    expect(p.viewheight).toBe(toFixed(6));
+    think(p, 20);
+    expect([p.viewheight, p.viewz, p.deltaviewheight]).toEqual([toFixed(6), toFixed(6), 0]);
+  });
+
+  it('turns 5° a tic towards the killer, the short way round, then faces it exactly', () => {
+    const left = dead(0, [0, 100]); // killer to the north, 90° to the left
+    think(left);
+    expect(left.mo.angle).toBe(Math.trunc(ANG5));
+    think(left, 18);
+    expect(left.mo.angle).toBe(pointToAngle2(0, 0, 0, toFixed(100)));
+    const right = dead(0, [0, -100]);
+    think(right);
+    expect(right.mo.angle).toBe(-Math.trunc(ANG5) >>> 0);
+  });
+
+  it('the red fades only once you’re looking at the killer', () => {
+    const p = dead(0, [0, 100]);
+    p.damagecount = 50;
+    think(p, 10);
+    expect(p.damagecount).toBe(50);
+    think(p, 30);
+    expect(p.damagecount).toBeLessThan(50);
+  });
+
+  it('killed by nobody (slime), or by yourself: no turn, and the red fades at once', () => {
+    const p = dead(0x12345678);
+    p.damagecount = 50;
+    think(p, 10);
+    expect([p.mo.angle, p.damagecount]).toEqual([0x12345678, 40]);
+    p.attacker = p.mo;
+    think(p, 10);
+    expect([p.mo.angle, p.damagecount]).toEqual([0x12345678, 30]);
+  });
+
+  it('the move keys do nothing; use asks to be reborn', () => {
+    const p = dead(0);
+    think(p, 5, { forwardmove: 50, angleturn: 1000 });
+    expect([p.mo.momx, p.mo.angle, p.playerstate]).toEqual([0, 0, PST_DEAD]);
+    think(p, 1, { buttons: BT_USE });
+    expect(p.playerstate).toBe(PST_REBORN);
+  });
+
+  it('VANILLA QUIRK: use held since before you died counts: you restart at once', () => {
+    const p = dead(0);
+    p.usedown = true;
+    deathThink(noSpecials(p), p, 0);
+    expect(p.playerstate).toBe(PST_DEAD);
+    think(p, 1, { buttons: BT_USE });
+    expect(p.playerstate).toBe(PST_REBORN);
+  });
+});
+
+describe('the damage flash and a fresh player', () => {
+  it('damagecount goes down one a tic while alive', () => {
+    const p = still();
+    p.damagecount = 2;
+    expect([0, 1, 2].map((t) => (tic(p, cmd({}), t), p.damagecount))).toEqual([1, 0, 0]);
+  });
+
+  it('starts alive, with fire and use counted as already held (G_PlayerReborn): the press that restarts the level does nothing else', () => {
+    const p = still();
+    expect([p.playerstate, p.usedown, p.attackdown, p.cheats, p.damagecount]).toEqual([PST_LIVE, true, true, 0, 0]);
+    expect(p.attacker).toBeNull();
+  });
+});
+
+describe('toggleGodMode (the god mode cheat)', () => {
+  it('on: 100 health and hits ignored; off again: health stays', () => {
+    const p = still();
+    p.health = p.mo.health = 7;
+    toggleGodMode(p);
+    expect([p.cheats & CF_GODMODE, p.health, p.mo.health]).toEqual([CF_GODMODE, 100, 100]);
+    expect(playerStats(p).godmode).toBe(true);
+    toggleGodMode(p);
+    expect([p.cheats, p.health]).toEqual([0, 100]);
+  });
+
+  it('does nothing for the dead', () => {
+    const p = still();
+    p.playerstate = PST_DEAD;
+    p.health = p.mo.health = 0;
+    toggleGodMode(p);
+    expect([p.cheats, p.health]).toEqual([0, 0]);
   });
 });

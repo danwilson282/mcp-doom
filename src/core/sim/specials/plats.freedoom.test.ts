@@ -66,6 +66,7 @@ describeIfWad('freedoom2.wad', 'MAP01’s lift (freedoom2.wad)', (wadPath) => {
   it('pressing use on the lift’s face does the same: down 8 a tic to the room’s floor', () => {
     const { level, game, lift } = inTheRoom(530); // 46 units from the face (y = 576)
     const builder = new TicCmdBuilder();
+    game.tick(builder.build(noKeys())); // a tic with no keys first: a new player's use counts as already held (Lesson 47)
     game.tick(builder.build({ ...noKeys(), use: true }));
     expect(lift.specialdata).toBeInstanceOf(Plat);
     expect(lift.specialdata).toMatchObject({ low: toFixed(-64), high: toFixed(72), type: 'blazeDWUS' });
