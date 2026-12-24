@@ -1,0 +1,127 @@
+// The host: seats the agent at a game, and knows whose move it is. The user
+// picks the level and decides on another attempt; the agent plays the turns
+// in between. Neither can do the other's part: the agent's tools (tools.ts)
+// never call `start` or `restart`, and the user's page never calls `play`.
+//
+// Anyone may watch. They're sent inputs, not pictures: enough to play the
+// same game themselves. The original's network games worked the same way
+// (d_net.c): each machine sent its ticcmds, and all of them ran the lot.
+import { type Skill, stateHash, type TicCmd } from '../core/game';
+import type { Snapshot } from './HeadlessGame';
+import type { Journal } from './journal';
+import type { Attempt, Run, RunState } from './run';
+import { slipToCmds } from './slip';
+import type { TurnResult } from './turn';
+
+/** A game set out for an agent to play. */
+export interface Table {
+  readonly run: Run;
+  /** The run's: turns are played through it. */
+  readonly journal: Journal;
+  /** What the player sees now, as text (`viewText`). */
+  readonly look: () => string;
+  /** The attempt's start, and every input since (`HeadlessGame#snapshot`). */
+  readonly snapshot: () => Snapshot;
+  readonly map: string;
+  readonly skill: Skill;
+  /** Called after each turn and restart, to keep the journal safe. */
+  readonly save: () => Promise<void>;
+}
+
+/** What a watcher is told. Plain JSON. Never for the agent: it holds inputs (requirement P6). */
+export type HostMessage =
+  /** An attempt, from its start to where it stands: a new one, or the one going on when you began to watch. */
+  | { readonly type: 'attempt'; readonly start: Snapshot; readonly attempts: readonly Attempt[] }
+  /** A turn: the inputs that ran, and the sim's hash after them. `attempts` is how things stood then. */
+  | { readonly type: 'turn'; readonly slip: string; readonly result: TurnResult; readonly cmds: readonly TicCmd[]; readonly hash: number; readonly attempts: readonly Attempt[] };
+
+export interface HostOptions {
+  /** Sets out a new game. Rejects if there's no such map. */
+  readonly open: (map: string, skill: Skill) => Promise<Table>;
+  /** Where the user decides, to tell the agent: "in the control room, at http://...". */
+  readonly where?: () => string;
+  /** Holds an agent's question open until `decided` resolves, or not for so long that it gives up on us. This folder has no clock, so whoever has one says. By default it's not held at all. */
+  readonly hold?: (decided: Promise<void>) => Promise<void>;
+}
+
+export class Host {
+  /** The game being played, or the last one. Null until the user picks a level. */
+  table: Table | null = null;
+  readonly where: () => string;
+  private readonly watchers = new Set<(message: HostMessage) => void>();
+  private busy = false;
+
+  constructor(private readonly options: HostOptions) {
+    this.where = options.where ?? (() => 'where they started the game');
+  }
+
+  get state(): 'choosing' | RunState {
+    return this.table?.run.state ?? 'choosing';
+  }
+
+  /** The user's: a new run. Not while one is being played. */
+  async start(map: string, skill: Skill): Promise<void> {
+    if (this.state === 'playing') throw new Error('the agent is still playing');
+    if (this.busy) throw new Error('a game is already being set out');
+    this.busy = true; // setting out a game takes a moment, and a button can be clicked twice
+    try {
+      this.table = await this.options.open(map, skill);
+    } finally {
+      this.busy = false;
+    }
+    this.tell(this.attempt(this.table));
+  }
+
+  /** The user's: another attempt, after a death. */
+  async restart(): Promise<void> {
+    const { table } = this;
+    if (!table || this.state !== 'died' || this.busy) throw new Error('only a death can be restarted');
+    table.journal.restart();
+    this.tell(this.attempt(table));
+    await table.save();
+  }
+
+  /** The agent's: a turn. Throws as `Journal#play` does. */
+  async play(slip: string): Promise<TurnResult> {
+    const { table } = this;
+    if (!table) throw new Error('there is no game yet');
+    const { run, journal } = table;
+    const result = journal.play(slip);
+    // The slip always comes to the same cmds, and a turn runs them in order until it stops.
+    const cmds = slipToCmds(slip).slice(0, result.tics);
+    this.tell({ type: 'turn', slip, result, cmds, hash: stateHash(run.game), attempts: run.attempts });
+    await table.save();
+    return result;
+  }
+
+  /** Resolves once it's the agent's move, or `hold` gives up. */
+  async wait(): Promise<void> {
+    const { hold } = this.options;
+    if (!hold || (this.state !== 'choosing' && this.state !== 'died')) return;
+    let stop = (): void => {};
+    const decided = new Promise<void>((resolve) => {
+      stop = this.listen(() => resolve());
+    });
+    await hold(decided);
+    stop();
+  }
+
+  /** Calls `watcher` with every message from now on, starting with the attempt as it stands. Returns how to stop. */
+  watch(watcher: (message: HostMessage) => void): () => void {
+    if (this.table) watcher(this.attempt(this.table));
+    return this.listen(watcher);
+  }
+
+  private listen(watcher: (message: HostMessage) => void): () => void {
+    this.watchers.add(watcher);
+    return () => void this.watchers.delete(watcher);
+  }
+
+  private tell(message: HostMessage): void {
+    for (const watcher of [...this.watchers]) watcher(message);
+  }
+
+  private attempt({ snapshot, run }: Table): HostMessage {
+    return { type: 'attempt', start: snapshot(), attempts: run.attempts };
+  }
+}

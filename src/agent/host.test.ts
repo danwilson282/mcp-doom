@@ -1,0 +1,122 @@
+import { describe, expect, it } from '@jest/globals';
+import { specRun } from '../../test/helpers/specRun';
+import { TWO_ROOM_MAP } from '../../test/helpers/twoRoomMap';
+import { type Skill, sk_easy, sk_medium, stateHash } from '../core/game';
+import { FREEDOOM_LOOKS } from './config/looks';
+import { Host, type HostMessage, type Table } from './host';
+import { Journal } from './journal';
+import { loadoutFor } from './loadout';
+
+/** A game on the two rooms. MAP01's floor kills in a few seconds. */
+async function open(map: string, skill: Skill): Promise<Table> {
+  if (map === 'MAP99') throw new Error('the WAD has no MAP99');
+  const loadout = { ...loadoutFor(map, skill), armor: { type: 0, points: 0 } } as const;
+  const run = specRun({ ...TWO_ROOM_MAP, sectors: TWO_ROOM_MAP.sectors.map((s) => ({ ...s, special: map === 'MAP01' ? 16 : 0 })), things: [{ x: 64, y: 64, angle: 90, type: 1 }] }, loadout, skill);
+  return {
+    run,
+    journal: new Journal(run, FREEDOOM_LOOKS),
+    look: () => 'the view',
+    snapshot: () => ({ map, skill, nomonsters: false, loadout, cmds: [], hash: stateHash(run.game) }),
+    map,
+    skill,
+    save: async () => {},
+  };
+}
+function watched(host: Host): HostMessage[] {
+  const heard: HostMessage[] = [];
+  host.watch((message) => heard.push(message));
+  return heard;
+}
+async function die(host: Host): Promise<void> {
+  while (host.state === 'playing') await host.play('wait 70');
+}
+
+describe('whose move it is', () => {
+  it('the user picks, the agent plays, and after a death the user decides', async () => {
+    const host = new Host({ open });
+    expect(host.state).toBe('choosing');
+    await expect(host.play('wait 5')).rejects.toThrow(/no game/);
+    await expect(host.restart()).rejects.toThrow(/only a death/);
+
+    await host.start('MAP01', sk_easy);
+    expect(host.state).toBe('playing');
+    expect(host.table).toMatchObject({ map: 'MAP01', skill: sk_easy });
+    await expect(host.start('MAP02', sk_easy)).rejects.toThrow(/still playing/);
+    await expect(host.restart()).rejects.toThrow(/only a death/);
+
+    await die(host);
+    expect(host.state).toBe('died');
+    await host.restart();
+    expect(host.table!.run.attempts).toMatchObject([{ state: 'died' }, { number: 2, tics: 0, state: 'playing' }]);
+    await die(host);
+    await host.start('MAP02', sk_medium); // or another map altogether
+    expect(host.table).toMatchObject({ map: 'MAP02', skill: sk_medium });
+  });
+
+  it('two clicks at once start one game, and a bad map leaves things as they were', async () => {
+    const host = new Host({ open });
+    const [first, second] = await Promise.allSettled([host.start('MAP01', sk_easy), host.start('MAP02', sk_easy)]);
+    expect([first.status, second.status]).toEqual(['fulfilled', 'rejected']);
+    expect(host.table!.map).toBe('MAP01');
+    const other = new Host({ open });
+    await expect(other.start('MAP99', sk_easy)).rejects.toThrow(/no MAP99/);
+    expect(other.state).toBe('choosing');
+    await other.start('MAP01', sk_easy);
+  });
+});
+
+describe('watching', () => {
+  it('hears each start, and each turn’s inputs, with a hash to check by', async () => {
+    const host = new Host({ open });
+    const heard = watched(host);
+    await host.start('MAP02', sk_medium);
+    await host.play('forward 3, wait 2');
+    expect(heard).toEqual([
+      { type: 'attempt', start: expect.objectContaining({ map: 'MAP02', cmds: [] }), attempts: [{ number: 1, tics: 0, state: 'playing' }] },
+      { type: 'turn', slip: 'forward 3, wait 2', result: { tics: 5, asked: 5, stopped: 'done' }, cmds: expect.any(Array), hash: stateHash(host.table!.run.game), attempts: [{ number: 1, tics: 5, state: 'playing' }] },
+    ]);
+    expect(heard[1]).toMatchObject({ cmds: [{ forwardmove: 50 }, { forwardmove: 50 }, { forwardmove: 50 }, { forwardmove: 0 }, { forwardmove: 0 }] });
+  });
+
+  it('only the inputs that ran: a turn can stop early', async () => {
+    const host = new Host({ open });
+    const heard = watched(host);
+    await host.start('MAP01', sk_medium);
+    await host.play('wait 70');
+    const turn = heard.at(-1)!;
+    if (turn.type !== 'turn') throw new Error('not a turn');
+    expect(turn.result.stopped).toBe('hurt');
+    expect(turn.cmds).toHaveLength(turn.result.tics);
+  });
+
+  it('late, starts with the attempt as it stands; before a game, with nothing', async () => {
+    const host = new Host({ open });
+    expect(watched(host)).toEqual([]);
+    await host.start('MAP02', sk_medium);
+    await host.play('wait 5');
+    expect(watched(host)).toEqual([{ type: 'attempt', start: host.table!.snapshot(), attempts: [{ number: 1, tics: 5, state: 'playing' }] }]);
+  });
+
+  it('until it stops', async () => {
+    const host = new Host({ open });
+    const heard: HostMessage[] = [];
+    host.watch((message) => heard.push(message))();
+    await host.start('MAP01', sk_medium);
+    expect(heard).toEqual([]);
+  });
+});
+
+describe('waiting for the user', () => {
+  it('lasts until they decide, or until `hold` gives up', async () => {
+    const patient = new Host({ open, hold: (decided) => decided });
+    let waited = false;
+    const wait = patient.wait().then(() => (waited = true));
+    await Promise.resolve();
+    expect(waited).toBe(false);
+    await patient.start('MAP01', sk_medium);
+    await wait;
+    await patient.wait(); // it's the agent's move: no waiting
+
+    await new Host({ open }).wait(); // no `hold`, no waiting
+  });
+});

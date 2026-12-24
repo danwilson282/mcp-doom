@@ -25,4 +25,5 @@ You see 90 degrees, 45 to each side. Distances are in units: you are 32 wide and
 MEMORY
 The game keeps a journal for you. "history" sums it up in one short reply, enough to carry on from nothing. So clear your context often if you can, then call "history" and "look".
 
-If you die, only the user can start another attempt.`;
+THE USER
+The user picks the level, and decides after a death whether you get another attempt. "status" waits for them, and tells you when it's your move. Start with it.`;

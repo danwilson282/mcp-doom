@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MCP-Doom control room</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 14px/1.5 monospace; }
+      body { display: flex; }
+      #stage { flex: 1; min-width: 0; display: grid; place-items: center; overflow: hidden; }
+      /* Each source pixel stays a sharp block. */
+      #screen { display: block; image-rendering: pixelated; }
+      #screen.empty { visibility: hidden; }
+      #panel { box-sizing: border-box; width: 300px; padding: 16px; background: #111; border-left: 1px solid #333; overflow-y: auto; }
+      h1 { margin: 0 0 16px; font-size: 14px; color: #888; }
+      h2 { margin: 20px 0 4px; font-size: 14px; color: #888; }
+      p { margin: 0; }
+      #now { font-size: 16px; font-weight: bold; color: #8f8; }
+      #problem { color: #f88; }
+      #turn, #attempts { white-space: pre-line; overflow-wrap: anywhere; }
+      label { display: grid; grid-template-columns: 90px 1fr; margin: 8px 0; }
+      select, button { font: inherit; padding: 4px 8px; background: #222; color: #eee; border: 1px solid #555; }
+      button { width: 100%; margin-top: 8px; cursor: pointer; }
+      button:hover { background: #333; }
+      button:focus-visible, select:focus-visible { outline: 2px solid #8f8; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main id="stage"><canvas id="screen" class="empty" aria-label="The agent's game"></canvas></main>
+    <aside id="panel">
+      <h1>MCP-Doom control room</h1>
+      <p id="now" data-testid="now" role="status">Connecting</p>
+      <p id="level"></p>
+      <p id="problem" role="alert"></p>
+      <button id="restart" hidden>Give it another attempt</button>
+      <section id="history" hidden>
+        <h2>Last turn</h2>
+        <p id="turn" data-testid="turn"></p>
+        <h2>Attempts</h2>
+        <p id="attempts" data-testid="attempts"></p>
+      </section>
+      <form id="start" hidden>
+        <h2>New run</h2>
+        <label>Map <select id="map"></select></label>
+        <label>Difficulty
+          <select id="skill">
+            <option value="1">1, easiest</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="5">5, hardest</option>
+          </select>
+        </label>
+        <button>Start</button>
+      </form>
+    </aside>
+    <script type="module" src="/src/platform/browser/control/main.ts"></script>
+  </body>
+</html>
