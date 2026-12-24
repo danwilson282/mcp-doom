@@ -139,3 +139,17 @@ describeIfWad('freedoom2.wad', 'HeadlessGame', (wadPath) => {
     expect(at(-48)).toEqual([]);
   });
 });
+
+describeIfWad('DOOM1.WAD', 'the shareware WAD', (wadPath) => {
+  it('its things are described by its own pictures', () => {
+    const game = new HeadlessGame({ wad: new Uint8Array(readFileSync(wadPath)).buffer, map: 'E1M1' });
+    expect(game.looks['MT_MISC2']).toBe('small blue flask');
+  });
+});
+
+describeIfWad('freedoom2.wad', 'Freedoom', (wadPath) => {
+  it('its things are described by its own pictures', () => {
+    const game = new HeadlessGame({ wad: new Uint8Array(readFileSync(wadPath)).buffer, map: 'MAP01' });
+    expect(game.looks['MT_MISC2']).toBe('small green flask');
+  });
+});

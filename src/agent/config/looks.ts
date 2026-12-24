@@ -1,11 +1,14 @@
 // How each thing looks, in a few words: all an agent is told about what it
 // is. Not its name, and not what it does: finding that out is the game.
 //
-// Written from Freedoom's pictures. Another WAD's things look different,
-// and would need words of their own.
+// The same thing looks different in different WADs, so there's a list for
+// Freedoom's pictures, and one for where the original's differ.
 
 /** By name in `mobjinfo`. Null: seen, but not worth mentioning. */
-export const LOOKS: Readonly<Record<string, string | null>> = {
+export type Looks = Readonly<Record<string, string | null>>;
+
+/** Freedoom's pictures: every kind of thing there is. */
+export const FREEDOOM_LOOKS: Looks = {
   MT_POSSESSED: 'bare-chested masked man with a pistol',
   MT_SHOTGUY: 'man in black with a shotgun',
   MT_CHAINGUY: 'man in grey armour with a huge gun',
@@ -149,6 +152,36 @@ export const LOOKS: Readonly<Record<string, string | null>> = {
   MT_TFOG: null,
   MT_IFOG: null,
   MT_EXTRABFG: null,
+};
+
+/**
+ * Where the original game's pictures differ. Written from the shareware WAD,
+ * which has only the first episode's things: anything it doesn't have still
+ * gets Freedoom's words, so a full game's WAD would need more here.
+ */
+export const ORIGINAL_LOOKS: Looks = {
+  MT_POSSESSED: 'man in brown with a rifle',
+  MT_SHOTGUY: 'bald man in black and red with a gun',
+  MT_SERGEANT: 'bulky pink beast with huge jaws',
+  MT_BRUISER: 'big pink horned beast with brown legs',
+  MT_TROOPSHOT: 'red fireball',
+  MT_MISC0: 'green vest',
+  MT_MISC1: 'blue vest',
+  MT_MISC2: 'small blue flask',
+  MT_MISC3: 'metal helmet',
+  MT_MISC10: 'small white box with a red cross',
+  MT_MISC11: 'white case with a red cross',
+  MT_MISC12: 'blue ball with a face',
+  MT_MISC14: 'white suit',
+  MT_MISC16: 'goggles with red lenses',
+  MT_INS: 'blue ball with a red eye',
+  MT_MISC19: 'long wooden crate',
+  MT_MISC23: 'grey box of shotgun shells',
+  MT_BARREL: 'grey barrel of green liquid',
+  MT_MISC31: 'black post with a light on top',
+  MT_MISC48: 'tall dark column full of wiring',
+  MT_MISC49: 'black candle',
+  MT_MISC50: 'gold stand with three black candles',
 };
 
 /** What any dead monster is. */

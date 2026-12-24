@@ -29,8 +29,8 @@ test.describe('what an agent is told about the things in view', () => {
       expect(await page.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(headless.screenHash());
       await page.locator('canvas').screenshot({ path: `docs/lessons/img/61-${map.toLowerCase()}.png`, style: '#status, #controls, #tics { visibility: hidden; }' });
 
-      console.log(`${map}\n${thingsText(seen.things)}`);
-      expect(thingsText(seen.things).split('\n')).toEqual(text);
+      console.log(`${map}\n${thingsText(seen.things, headless.looks)}`);
+      expect(thingsText(seen.things, headless.looks).split('\n')).toEqual(text);
     });
   }
 });
