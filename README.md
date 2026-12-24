@@ -49,6 +49,7 @@ Keep `--silent`: without it, npm prints a line that breaks the connection. The f
 - **If the agent dies,** press **Give it another attempt**, or start a new run. Only you can decide: the agent can't restart by itself.
 - **When it finishes the level,** you get its score and a replay with sound and commentary, which you can download as a video. Keep the tab in view while the replay plays.
 - **To watch an earlier attempt,** choose it under **Replays**.
+- **On a long run,** type `/clear` in Claude Code every 25 turns or so, then say "carry on playing". The agent picks up from its journal, and in a run of 139 turns it halved the cost. It can't clear by itself, but its replies will suggest it.
 - **For another game,** press **Start** again, then tell the agent there's a new level to play.
 
 Close the agent and the control room stops too. Runs are kept in `runs/`.
@@ -143,6 +144,7 @@ npm run test:e2e         # Playwright browser tests
 npm run typecheck        # type-check the app and the DOM-free core
 npm run check            # all of the above
 npm run wad-info -- freedoom2.wad MAP01   # look inside a WAD
+npx tsx tools/agent-cost.ts runs/<folder>  # what an agent's run cost, in tokens
 ```
 
 Tests that need a real WAD use `describeIfWad(...)`. They skip with a message if the file isn't in `wads/`, so the suite passes without one.

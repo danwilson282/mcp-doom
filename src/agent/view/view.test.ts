@@ -27,12 +27,17 @@ describeIfWad('freedoom2.wad', 'the whole view', (wadPath) => {
     });
   });
 
+  it('after a turn, only what may have changed: not every weapon, nor that there are no keys', () => {
+    expect(statusText(seen, 'brief')).toBe('health 100, armor 0, holding pistol, bullets 50');
+    expect(viewText(seen, game.looks, 'brief')).toBe(viewText(seen, game.looks).replace(' (also fist)', '').replace(', no keys', ''));
+  });
+
   it('status, message, things, room, in that order', () => {
     const text = viewText({ ...seen, message: 'Picked up a clip.' }, game.looks);
     expect(text.split('\n\n')).toEqual([
       'health 100, armor 0, holding pistol (also fist), bullets 50, no keys\nmessage: Picked up a clip.',
       'THINGS\nshotgun: 55 right 8',
-      'ROOM\nceiling 128 up\nleft 44 to left 18: wall 100-130\nleft 15 to right 15: door 110-120\nright 18 to right 44: wall 100-130',
+      'ROOM\nceiling 128 up\nleft 44-18: wall 100-130\nleft 15 to right 15: door 110-120\nright 18-44: wall 100-130',
     ]);
     expect(viewText(seen, game.looks)).not.toMatch('message');
   });

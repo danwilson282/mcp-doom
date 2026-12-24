@@ -113,17 +113,17 @@ function stageText({ drop, depth, at, floor }: Stage): string {
 
 /** The steps, in a list of one or none. */
 function stepsText({ up, down, unseen }: Steps): string[] {
-  if (up && (down || unseen)) return ['small steps up and down'];
-  if (up) return [`small steps up ${range(up, Math.round)}`];
-  if (down) return [`small steps down ${range(down, Math.round)}`];
-  return unseen ? ['small steps down'] : [];
+  if (up && (down || unseen)) return ['steps'];
+  if (up) return [`steps up ${range(up, Math.round)}`];
+  if (down) return [`steps down ${range(down, Math.round)}`];
+  return unseen ? ['steps down'] : [];
 }
 
 function endText({ end, at, height }: Span): string {
   const where = range(at);
   switch (end.kind) {
     case 'ledge':
-      return height ? `ledge ${range(height, Math.round)} up at ${where}, too high` : `far side at ${where}`;
+      return height ? `ledge ${range(height, Math.round)} up at ${where}` : `far side at ${where}`;
     case 'low':
       return `gap ${range(height!, Math.round)} high at ${where}, too low`;
     case 'bars':
@@ -139,9 +139,17 @@ function endText({ end, at, height }: Span): string {
   }
 }
 
+/** "left 44-29" on one side, "left 3 to right 9" across the middle. */
+function stretch(left: number, right: number): string {
+  const [from, to] = [direction(left), direction(right)];
+  if (from === to) return from;
+  const [side, degrees] = to.split(' ');
+  return degrees && from.startsWith(`${side} `) ? `${from}-${degrees}` : `${from} to ${to}`;
+}
+
 function spanText(span: Span): string {
   const { left, right, stages, steps } = span;
-  return `${direction(left)}${left === right ? '' : ` to ${direction(right)}`}: ${[...stepsText(steps), ...stages.map(stageText), endText(span)].join(', ')}`;
+  return `${stretch(left, right)}: ${[...stepsText(steps), ...stages.map(stageText), endText(span)].join(', ')}`;
 }
 
 /**

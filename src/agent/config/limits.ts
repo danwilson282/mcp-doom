@@ -46,6 +46,15 @@ export const RECALL = { places: 10, hurts: 6, messages: 6, said: 2 } as const;
 /** How far apart, in map units, two places have to be to be worth telling apart. */
 export const PLACE_GAP = 200;
 
+/** How many turns before a reply suggests clearing the context. `tools/agent-cost.ts` shows what each choice saves: 10 is a little cheaper, but makes the agent start afresh in the middle of things more often. */
+export const CLEAR_TURNS = 25;
+/** The most a reply may take besides the view: about 170 tokens. */
+export const REPLY_CHARS = 600;
+/** The most an error may take. It may quote what the agent sent, which could be any length. */
+export const ERROR_CHARS = 700;
+/** How many attempts `status` lists, the latest ones. */
+export const STATUS_ATTEMPTS = 5;
+
 /** How long `status` waits for the user before it says they haven't decided. Programs that call tools often give up after 60. */
 export const WAIT_SECONDS = 45;
 

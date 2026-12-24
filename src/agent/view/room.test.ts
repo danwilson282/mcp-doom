@@ -168,3 +168,21 @@ describeIfWad('freedoom2.wad', 'what it says against the game’s own movement',
     expect(short / checked).toBeLessThan(0.01);
   });
 });
+
+describeIfWad('freedoom2.wad', 'a ray exactly through the corner where two walls meet', (wadPath) => {
+  it('isn’t let out through it, to meet some other wall from behind', () => {
+    const { game } = new HeadlessGame({ wad: new Uint8Array(readFileSync(wadPath)).buffer, map: 'MAP24' });
+    const { level, player } = game;
+    // Where an agent once stood, and got an error for a view.
+    unsetThingPosition(level!, player!.mo);
+    Object.assign(player!.mo, { x: 8928477, y: 4767589, z: 0, angle: 4176609280 });
+    setThingPosition(level!, player!.mo);
+    player!.viewz = 41 * FRACUNIT;
+    // They had opened the door in front of it.
+    for (const sector of level!.sectors) if (sector.ceilingheight === sector.floorheight) sector.ceilingheight += 128 * FRACUNIT;
+    const { rays } = roomInView(game)!;
+    // The wall on its left ends at the corner, 88 away. Just past it, you see the far side of the room.
+    expect(story(rays[10]!).end).toEqual({ kind: 'wall', at: 658 });
+    expect(rays[10]!.bearing).toBeCloseTo(14.67);
+  });
+});

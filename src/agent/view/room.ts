@@ -83,8 +83,11 @@ function reach({ lightlevel }: Sector, { extralight, fixedcolormap }: Eyes): num
   return scale < 0 || scale >= MAXLIGHTSCALE ? 0 : ((160 * FRACUNIT) >> LIGHTSCALESHIFT) / scale;
 }
 
-/** Follows a ray, `bearing` degrees left of straight ahead, from the player's eye. */
-export function castRay(level: NonNullable<Scene['level']>, eyes: Eyes, bearing: number): Ray {
+/** How far to turn a ray that slipped through a corner, in degrees: too little to notice. */
+const NUDGE = 0.1;
+
+/** Follows a ray, `bearing` degrees left of straight ahead, from the player's eye. `again`: it's the second try, after a slip through a corner. */
+export function castRay(level: NonNullable<Scene['level']>, eyes: Eyes, bearing: number, again = false): Ray {
   const { mo } = eyes;
   const eye = eyes.viewz / FRACUNIT;
   const fine = toFineIndex(angleAdd(mo.angle, (bearing / 360) * 2 ** 32));
@@ -95,6 +98,7 @@ export function castRay(level: NonNullable<Scene['level']>, eyes: Eyes, bearing:
 
   const passed: Passed[] = [];
   let end: End | null = null;
+  let slipped = false;
   /** The sector the ray is in, and where it came in. */
   let near = mo.subsector.sector;
   let from = 0;
@@ -147,7 +151,13 @@ export function castRay(level: NonNullable<Scene['level']>, eyes: Eyes, bearing:
     leave(at);
 
     const behind = pointOnLineSide(mo.x, mo.y, line);
-    const face = level.sides[line.sidenum[behind]]!;
+    const face = level.sides[line.sidenum[behind]];
+    if (!face) {
+      // The back of an outside wall. VANILLA QUIRK: a trace exactly through
+      // the corner where two walls meet can miss both (`P_PathTraverse`).
+      slipped = true;
+      return stop('wall', at, line);
+    }
     const opening = lineOpening(line);
     if (!opening) return stop(wallLook(face.midtexture), at, line);
     const far = behind ? line.frontsector : line.backsector!;
@@ -184,6 +194,7 @@ export function castRay(level: NonNullable<Scene['level']>, eyes: Eyes, bearing:
     leave(RAY_RANGE);
     stop('far', RAY_RANGE);
   }
+  if (slipped && !again) return { ...castRay(level, eyes, bearing - NUDGE, true), bearing };
   return { bearing, passed, end: end! };
 }
 

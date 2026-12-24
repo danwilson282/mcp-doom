@@ -69,7 +69,7 @@ export function openHost({ wad, store, onTrouble = () => {}, ...options }: Openi
     return {
       run,
       journal,
-      look: () => viewText(headless.observe(), headless.looks),
+      look: (detail) => viewText(headless.observe(), headless.looks, detail),
       screenshot: (size) => screenshot(headless, size),
       mapPicture: () => mapPicture(headless.game, headless.screen().palette),
       snapshot: () => headless.snapshot(),
