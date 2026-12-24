@@ -78,12 +78,12 @@ sequenceDiagram
     end
 ```
 
-The Node runner (Lesson 58, the future MCP server) drives the same two calls with no clock and no canvas:
+The headless runner (Lesson 58; in `src/agent` since Lesson 59) drives the same two calls with no clock and no canvas:
 
 ```mermaid
 sequenceDiagram
     participant A as agent / MCP server
-    participant N as platform/node (Lesson 58)
+    participant N as agent/HeadlessGame
     participant G as core/game
     participant R as core/render
     A->>N: step(ticcmds[])
@@ -184,7 +184,7 @@ In MCP-Doom the platform supplies the WAD bytes as an `ArrayBuffer` (fetched in 
 
 ## 4. The agent layer: playing over MCP
 
-Planned for Lessons 59–71; the requirements are in [`mcp-requirements.md`](mcp-requirements.md). An agent is one more source of ticcmds. Nothing in `core` changes, or knows that it's there.
+Built in Lessons 59–71 (so far: the headless game, loadouts and runs, Lesson 59); the requirements are in [`mcp-requirements.md`](mcp-requirements.md). An agent is one more source of ticcmds. Nothing in `core` changes, or knows that it's there.
 
 ### Where it sits
 

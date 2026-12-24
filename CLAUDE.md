@@ -51,9 +51,11 @@ src/
     game/               # game state machine: levels, skill, ticcmds, demos (g_game)
     audio/              # format DECODERS only (DMX sounds, MUS); no playback
     ui/                 # menus, HUD, status bar, wipes, drawn into the framebuffer
+  agent/                # PURE too: what an AI agent plays through (headless game, runs, loadouts). Imports core only
+    config/             # its tunable numbers, data only
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
-    node/               # headless Session (step, observe, snapshot) and PNG writer, for the future MCP server
+    node/               # Session: the headless game plus PNG files, for the MCP server
 tools/                  # CLIs (e.g. wad-info), run with tsx
 test/helpers/           # synthetic WAD builder, describeIfWad(), framebuffer helpers
 e2e/                    # Playwright specs + screenshot baselines
@@ -136,7 +138,7 @@ After the curriculum, a Node MCP server will let agents play. Keep these propert
 - Core runs **headless in Node** with no browser.
 - A clean **`step(ticcmd[]) → observation`** boundary. Observations include the framebuffer, player state and level info.
 - **Deterministic** given (WAD, map, skill, ticcmd sequence).
-- Lesson 58 built the headless runner the MCP server will wrap: `createSession` in `src/platform/node/Session.ts`.
+- Lesson 58 built the headless runner; since Lesson 59 it's `HeadlessGame` in `src/agent/`, and `createSession` in `src/platform/node/Session.ts` adds PNG files. `Run` (`src/agent/run.ts`) plays attempts on it.
 
 ## References
 

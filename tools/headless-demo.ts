@@ -12,7 +12,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { type GameKeys, noKeys, type TicCmd, TicCmdBuilder } from '../src/core/game';
-import { createSession, type Observation, type Snapshot } from '../src/platform/node/Session';
+import type { Observation, Snapshot } from '../src/agent/HeadlessGame';
+import { createSession } from '../src/platform/node/Session';
 import { resolveWadPath } from './wad-info';
 
 export interface ScriptStep {
