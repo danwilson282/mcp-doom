@@ -44,6 +44,17 @@ describe('Replay', () => {
     expect(log.at(-1)).toBe('sound close');
   });
 
+  it('knows how far along it is, and how long is left', async () => {
+    const { replay, run } = open(saying(LINGER, [])); // so, twice LINGER in all
+    expect(replay).toMatchObject({ progress: 0, ticsLeft: 2 * LINGER, filming: true });
+    run(LINGER);
+    expect(replay).toMatchObject({ progress: 0.5, ticsLeft: LINGER });
+    run(LINGER);
+    expect(replay).toMatchObject({ progress: 1, ticsLeft: 0, filming: true }); // it's being finished off
+    await replay.finished;
+    expect(replay.filming).toBe(false);
+  });
+
   it('waits for the last words to be read', () => {
     const { replay, run } = open(saying(5, [{ tic: 5, text: 'the end' }]));
     run(5 + CAPTION_TICS - 1);
@@ -83,6 +94,6 @@ describe('Replay', () => {
     const replay = new Replay(saying(3, []), view, null, null);
     for (let i = 0; i < 3 + LINGER; i++) replay.tick();
     await replay.finished;
-    expect(replay).toMatchObject({ over: true, film: null });
+    expect(replay).toMatchObject({ over: true, film: null, filming: false });
   });
 });

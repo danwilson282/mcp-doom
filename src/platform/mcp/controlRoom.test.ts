@@ -6,6 +6,7 @@ import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { FREEDOOM_LOOKS } from '../../agent/config/looks';
 import { Host } from '../../agent/host';
 import { Journal } from '../../agent/journal';
+import { wadHash } from '../../agent/recording';
 import { MemoryRunStore } from '../../agent/runStore';
 import { loadoutFor } from '../../agent/loadout';
 import { stateHash } from '../../core/game';
@@ -61,7 +62,7 @@ describe('the control room', () => {
   it('start, watch, restart', async () => {
     const { room, host } = await open();
     const page = await listen(room);
-    expect(await page.next()).toEqual({ type: 'hello', maps: ['MAP01', 'MAP02'] });
+    expect(await page.next()).toEqual({ type: 'hello', maps: ['MAP01', 'MAP02'], wad: wadHash(WAD) });
     expect((await post(room, '/start', { map: 'MAP02', skill: 3 })).status).toBe(204);
     expect(await page.next()).toMatchObject({ type: 'attempt', start: { map: 'MAP02', skill: 3 } });
     await host.play('wait 1');
@@ -93,9 +94,11 @@ describe('the control room', () => {
     const { room, store } = await open();
     expect(await (await fetch(`${room.url}/recordings`)).json()).toEqual([]);
     const run = await store.create(INFO);
-    await store.saveRecording(run, recordingOf(1, 5));
-    expect(await (await fetch(`${room.url}/recordings`)).json()).toMatchObject([{ run, attempt: 1, tics: 5 }]);
-    expect(await (await fetch(`${room.url}/recording?run=${run}&attempt=1`)).json()).toEqual(recordingOf(1, 5));
+    const recording = { ...recordingOf(1, 5), wad: wadHash(WAD) };
+    await store.saveRecording(run, recording);
+    await store.saveRecording(await store.create(INFO), recordingOf(1, 5)); // on another WAD: not listed
+    expect(await (await fetch(`${room.url}/recordings`)).json()).toEqual([expect.objectContaining({ run, attempt: 1, tics: 5 })]);
+    expect(await (await fetch(`${room.url}/recording?run=${run}&attempt=1`)).json()).toEqual(recording);
     const missing = await fetch(`${room.url}/recording?run=${run}&attempt=2`);
     expect([missing.status, await missing.text()]).toEqual([404, 'no recording of attempt 2']);
     expect((await fetch(`${room.url}/recording`)).status).toBe(404);

@@ -78,7 +78,7 @@ test.describe('commentary and replays', () => {
     await expect(page.getByTestId('now')).toHaveText('The agent is thinking');
   });
 
-  test('a recording from another WAD is refused', async ({ page }) => {
+  test('a recording from another WAD isn’t offered', async ({ page }) => {
     const store = new FileRunStore(runs);
     const host = openHost({ wad: wad(), store });
     await host.start('MAP01', sk_hard);
@@ -88,9 +88,27 @@ test.describe('commentary and replays', () => {
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')) as object, wad: 5 }));
     // A page with no game of its own yet: an earlier run's recording.
     room = await openControlRoom({ host: openHost({ wad: wad(), store: new MemoryRunStore() }), store, wad: wad(), maps: ['MAP01'], port: 0 });
+    const listed = page.waitForResponse(/recordings$/);
     await page.goto(room.url);
-    await page.getByRole('button', { name: 'Watch' }).click();
-    await expect(page.getByRole('alert')).toHaveText('this was recorded on another WAD');
-    await expect(page.getByTestId('replay')).toBeHidden();
+    expect(await (await listed).json()).toEqual([]);
+    await expect(page.getByTestId('now')).toHaveText('The agent is waiting for you');
+    await expect(page.getByRole('button', { name: 'Watch' })).toBeHidden();
+  });
+
+  test('a page left open picks up a new WAD', async ({ page }) => {
+    const store = new MemoryRunStore();
+    const open = (bytes: ArrayBuffer, port: number) => openControlRoom({ host: openHost({ wad: bytes, store }), store, wad: bytes, maps: ['MAP01'], port });
+    room = await open(wad(), 0);
+    await page.goto(room.url);
+    await expect(page.getByTestId('now')).toHaveText('The agent is waiting for you');
+    await room.close();
+    await expect(page.getByTestId('now')).toHaveText('Agent disconnected');
+
+    const other = wad();
+    new Uint8Array(other)[other.byteLength - 1]! ^= 1; // the last letter of the last lump's name
+    const reloaded = page.waitForEvent('load', { timeout: 20_000 });
+    room = await open(other, Number(new URL(room.url).port));
+    await reloaded;
+    await expect(page.getByTestId('now')).toHaveText('The agent is waiting for you');
   });
 });

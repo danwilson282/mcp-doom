@@ -69,6 +69,7 @@ const watch = find('watch', HTMLFormElement);
 const recording = find('recording', HTMLSelectElement);
 const watching = find('watching', HTMLElement);
 const replayText = find('replay', HTMLElement);
+const filming = find('filming', HTMLProgressElement);
 const back = find('back', HTMLButtonElement);
 const end = find('end', HTMLElement);
 const endTitle = find('endTitle', HTMLElement);
@@ -128,6 +129,11 @@ const STOPPED: Readonly<Record<Stopped, string>> = {
   died: 'it died',
   completed: 'it reached the exit',
 };
+/** Minutes and seconds: 1:05. */
+const clockTime = (tics: number): string => {
+  const whole = Math.ceil(tics / TICRATE);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
 const seconds = (tics: number): string => `${(tics / TICRATE).toFixed(1)} s`;
 const attemptLine = ({ number, tics, state }: Attempt): string => `${number}: ${state}, ${seconds(tics)}`;
 
@@ -156,13 +162,24 @@ function drawPanel(): void {
   restart.hidden = !connected || !over || state !== 'died';
   start.hidden = !connected || !over;
   watch.hidden = recording.options.length === 0;
-  watching.hidden = !replay;
+  watching.hidden = !replay && !opening;
+  back.hidden = !replay;
   if (replay) {
     const { recording: { start: { map: name, skill: difficulty }, attempt }, view, over: ended } = replay;
-    const film = ended || !format ? '' : '\nFilming as it plays. Keep this tab in view.';
+    const film = ended || !replay.filming ? '' : `\nVideo: ${Math.floor(replay.progress * 100)}%, ready in ${clockTime(replay.ticsLeft)}\nFilming as it plays. Keep this tab in view.`;
     set(replayText, `${title(name, difficulty, attempt)}\n${seconds(view.tic)}${view.backlog ? '' : `, the end: ${view.state}`}${film}`);
+  } else if (opening) {
+    set(replayText, 'Getting the replay ready');
   }
+  drawProgress();
   drawEnd(set);
+}
+
+/** The bar: how much of the video is made. With no value it only shows that something's happening. */
+function drawProgress(): void {
+  filming.hidden = replay ? !replay.filming : !opening;
+  if (replay && !replay.over) filming.value = replay.progress;
+  else filming.removeAttribute('value');
 }
 
 /** The screen at the end of a level, or of a replay. */
@@ -313,6 +330,7 @@ events.onmessage = ({ data }: MessageEvent<string>) => {
   const message = JSON.parse(data) as RoomMessage; // from our own server
   if (message.type === 'hello') {
     // A new connection, and perhaps a new server: it tells us everything again.
+    if (message.wad !== hash) return location.reload(); // it's on another WAD, and all our pictures are the old one's
     connected = true;
     live.reset();
     map.replaceChildren(...message.maps.map((name) => new Option(name)));

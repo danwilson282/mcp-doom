@@ -1,7 +1,7 @@
 // One showing of a recording: the game played again, with its sound, and
 // filmed as it goes. It keeps the three together, and knows when it's over.
 import type { HeadlessGame } from '../../../agent/HeadlessGame';
-import type { Recording } from '../../../agent/recording';
+import { type Recording, recordedTics } from '../../../agent/recording';
 import type { CopyGame, LiveView } from './live';
 import type { ReplaySound } from './sound';
 import type { VideoRecorder } from './video';
@@ -23,6 +23,7 @@ export class Replay<G extends ReplayGame = ReplayGame> {
   /** Resolves once it's over and the film is ready. */
   readonly finished: Promise<void>;
   private left = LINGER;
+  private readonly length: number;
   private finish = (): void => {};
 
   /** `view` is ready to play `recording`. `sound` and `camera` are null if the browser can't. */
@@ -32,7 +33,23 @@ export class Replay<G extends ReplayGame = ReplayGame> {
     private readonly sound: Sound | null,
     private readonly camera: Film | null,
   ) {
+    this.length = recordedTics(recording);
     this.finished = new Promise<void>((resolve) => (this.finish = resolve)).then(() => this.develop());
+  }
+
+  /** Whether there's a video being made. */
+  get filming(): boolean {
+    return this.camera !== null && this.film === null && this.problem === null;
+  }
+
+  /** How long until it's over. A little longer, if there are last words to read. */
+  get ticsLeft(): number {
+    return this.view.backlog + Math.max(this.left, 0);
+  }
+
+  /** How much of it has played, from 0 to 1. */
+  get progress(): number {
+    return 1 - this.ticsLeft / (this.length + LINGER);
   }
 
   /** A 35th of a second. */
