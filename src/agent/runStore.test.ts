@@ -11,12 +11,22 @@ describe('listRecordings', () => {
     const [old, recent] = [await store.create(INFO), await store.create({ ...INFO, map: 'MAP02' })];
     for (const recording of [recordingOf(1, 5), recordingOf(2, 7), recordingOf(3, 0)]) await store.saveRecording(old, recording);
     await store.saveRecording(recent, { ...recordingOf(1, 9), start: { ...recordingOf(1, 9).start, map: 'MAP02' } });
-    expect(await listRecordings(store, 10)).toEqual([
+    expect(await listRecordings(store, 1, 10)).toEqual([
       { run: recent, attempt: 1, map: 'MAP02', skill: INFO.skill, state: 'died', tics: 9 },
       { run: old, attempt: 1, map: 'MAP01', skill: INFO.skill, state: 'died', tics: 5 },
       { run: old, attempt: 2, map: 'MAP01', skill: INFO.skill, state: 'died', tics: 7 },
     ]);
-    expect(await listRecordings(store, 1)).toHaveLength(1); // that many runs
+    expect(await listRecordings(store, 1, 1)).toHaveLength(1); // that many runs
+  });
+
+  it('only those made on this WAD, however many others came after', async () => {
+    const store = new MemoryRunStore();
+    const ours = await store.create(INFO);
+    await store.saveRecording(ours, recordingOf(1, 5)); // on WAD 1
+    for (let i = 0; i < 3; i++) await store.saveRecording(await store.create(INFO), { ...recordingOf(1, 5), wad: 2 });
+    expect(await listRecordings(store, 1, 1)).toMatchObject([{ run: ours }]);
+    expect(await listRecordings(store, 2, 10)).toHaveLength(3);
+    expect(await listRecordings(store, 3, 10)).toEqual([]);
   });
 
   it('one that can’t be read doesn’t hide the rest', async () => {
@@ -26,7 +36,7 @@ describe('listRecordings', () => {
     await store.saveRecording(id, recordingOf(2, 5));
     const load = store.loadRecording.bind(store);
     store.loadRecording = (run, attempt) => (attempt === 1 ? Promise.reject(new Error('damaged')) : load(run, attempt));
-    expect(await listRecordings(store, 10)).toMatchObject([{ attempt: 2 }]);
+    expect(await listRecordings(store, 1, 10)).toMatchObject([{ attempt: 2 }]);
   });
 });
 

@@ -91,8 +91,16 @@ test.describe('the end of a level', () => {
 
     await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
     await expect(page.getByTestId('end')).toBeHidden(); // nothing in the way of the film
+    // How far it's got, going up.
+    const bar = page.getByRole('progressbar', { name: 'Video' });
+    const done = () => bar.evaluate((element) => (element as HTMLProgressElement).value);
+    const early = await done();
+    expect(early).toBeLessThan(0.7);
+    await expect(page.getByTestId('replay')).toContainText(/Video: \d+%, ready in \d+:\d\d/);
+    await expect.poll(done).toBeGreaterThan(early);
     const end = page.getByTestId('end');
     await expect(end).toContainText('Your video is ready', { timeout: 20_000 });
+    await expect(bar).toBeHidden();
     expect(await page.evaluate(() => window.__control!.problem())).toBeNull();
     await page.screenshot({ path: 'docs/lessons/img/68-end-of-level.png' });
 
@@ -118,6 +126,7 @@ test.describe('the end of a level', () => {
     await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
     await page.getByRole('button', { name: 'Back to the game' }).click();
     await expect(end).toContainText('The agent finished the level!');
+    await expect(end.getByText('Download the video')).toBeHidden(); // there's nothing to download yet
   });
 
   test('a page opened afterwards asks first, and the film starts at the start', async ({ page }) => {

@@ -20,6 +20,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { Host, HostMessage } from '../../agent/host';
+import { wadHash } from '../../agent/recording';
 import { listRecordings, type RunStore } from '../../agent/runStore';
 import { type Skill, SKILLS } from '../../core/game';
 
@@ -32,7 +33,7 @@ const MAX_BODY = 1000;
 const RUNS_LISTED = 20;
 
 /** What the page is sent. `hello` comes first, each time it connects: forget what you knew. */
-export type RoomMessage = { readonly type: 'hello'; readonly maps: readonly string[] } | HostMessage;
+export type RoomMessage = { readonly type: 'hello'; readonly maps: readonly string[]; /** `wadHash` of the WAD in use. */ readonly wad: number } | HostMessage;
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
 
@@ -131,6 +132,7 @@ const listen = (server: Server, port: number): Promise<void> =>
   });
 
 export async function openControlRoom({ host, store, wad, maps, port, pages }: ControlRoomOptions): Promise<ControlRoom> {
+  const hash = wadHash(wad);
   const vite = pages ? null : vitePages();
   const handlePages = pages ?? vite!.handler;
   /** The user's decisions. One that can't be made now is a 409: "conflict". */
@@ -146,10 +148,10 @@ export async function openControlRoom({ host, store, wad, maps, port, pages }: C
     'GET /events': (req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       const send = (message: RoomMessage): void => void res.write(`data: ${JSON.stringify(message)}\n\n`);
-      send({ type: 'hello', maps });
+      send({ type: 'hello', maps, wad: hash });
       req.once('close', host.watch(send)); // nothing can happen in between: this all runs in one go
     },
-    'GET /recordings': async (_, res) => sendJson(res, await listRecordings(store, RUNS_LISTED)),
+    'GET /recordings': async (_, res) => sendJson(res, await listRecordings(store, hash, RUNS_LISTED)),
     'GET /recording': async (req, res) => {
       const { searchParams } = new URL(req.url!, 'http://localhost'); // only for its query
       const recording = await store.loadRecording(searchParams.get('run') ?? '', Number(searchParams.get('attempt'))).catch((err: unknown) => {

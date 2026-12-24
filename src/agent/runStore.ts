@@ -49,22 +49,24 @@ export interface RecordingInfo {
   readonly tics: number;
 }
 
-/** The recordings of the last `runs` runs, newest run first. Leaves out attempts that never moved, and files that can't be read. */
-export async function listRecordings(store: RunStore, runs: number): Promise<RecordingInfo[]> {
-  const ids = (await store.list()).slice(-runs).reverse();
-  const each = await Promise.all(
-    ids.map(async (run) => {
-      const attempts = await store.recordings(run);
-      const found = await Promise.allSettled(attempts.map((attempt) => store.loadRecording(run, attempt)));
-      return found.flatMap((result) => {
-        if (result.status === 'rejected') return [];
-        const { attempt, start, state } = result.value;
-        const tics = recordedTics(result.value);
-        return tics > 0 ? [{ run, attempt, map: start.map, skill: start.skill, state, tics }] : [];
-      });
-    }),
-  );
-  return each.flat();
+/** The recordings of the last `runs` runs on the WAD whose hash is `wad`, newest run first. Leaves out attempts that never moved, and files that can't be read. */
+export async function listRecordings(store: RunStore, wad: number, runs: number): Promise<RecordingInfo[]> {
+  const listed: RecordingInfo[] = [];
+  let left = runs;
+  for (const run of [...(await store.list())].reverse()) {
+    if (left === 0) break;
+    const attempts = await store.recordings(run);
+    const found = await Promise.allSettled(attempts.map((attempt) => store.loadRecording(run, attempt)));
+    const ours = found.flatMap((result) => {
+      if (result.status === 'rejected' || result.value.wad !== wad) return [];
+      const { attempt, start, state } = result.value;
+      const tics = recordedTics(result.value);
+      return tics > 0 ? [{ run, attempt, map: start.map, skill: start.skill, state, tics }] : [];
+    });
+    if (ours.length > 0) left--;
+    listed.push(...ours);
+  }
+  return listed;
 }
 
 interface Kept {
