@@ -1,9 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { shortWad } from '../test/helpers/shortWad';
 import type { Host } from '../src/agent/host';
 import { MemoryRunStore } from '../src/agent/runStore';
+import { RESULTS_TICS } from '../src/agent/config/limits';
 import { sk_medium } from '../src/core/game';
 import type {} from '../src/platform/browser/control/main'; // types window.__control
 import { type ControlRoom, openControlRoom } from '../src/platform/mcp/controlRoom';
@@ -40,11 +41,17 @@ const measure = (page: Page) =>
     await video.play();
     await event('ended');
     /** How different the last picture is from the first, on average, out of 255. */
-    const change = picture().reduce((sum, value, i) => sum + Math.abs(value - first[i]!), 0) / first.length;
+    const last = picture();
+    const brightness = (data: Uint8ClampedArray): number => data.reduce((sum, value) => sum + value, 0) / data.length;
+    const change = last.reduce((sum, value, i) => sum + Math.abs(value - first[i]!), 0) / first.length;
+    canvas.width = video.videoWidth / 2;
+    canvas.height = video.videoHeight / 2;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const lastPicture = canvas.toDataURL('image/png').split(',')[1]!;
     const samples = (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
     let loudest = 0;
     for (const sample of samples) loudest = Math.max(loudest, Math.abs(sample));
-    return { type: blob.type, width: video.videoWidth, height: video.videoHeight, seconds: video.currentTime, colours: colours.size, change, soundSeconds: samples.length / 48000, loudest };
+    return { type: blob.type, width: video.videoWidth, height: video.videoHeight, seconds: video.currentTime, colours: colours.size, change, dimmer: brightness(last) / brightness(first), lastPicture, soundSeconds: samples.length / 48000, loudest };
   });
 
 test.describe('the end of a level', () => {
@@ -91,12 +98,14 @@ test.describe('the end of a level', () => {
 
     const video = await measure(page);
     expect(video).toMatchObject({ width: 1600, height: 1200, type: expect.stringMatching(/^video\/(mp4|webm)/) });
-    // The attempt, and at least the two seconds it lingers.
-    const least = tics / 35 + 2;
+    // The attempt, at least the two seconds it lingers, and the results.
+    const least = tics / 35 + 2 + RESULTS_TICS / 35;
     for (const length of [video.seconds, video.soundSeconds]) {
       expect(length).toBeGreaterThan(least - 0.7);
       expect(length).toBeLessThan(least + 2.5);
     }
+    writeFileSync('docs/lessons/img/69-video-results.png', Buffer.from(video.lastPicture, 'base64'));
+    expect(video.dimmer).toBeLessThan(0.9); // the results, on a darkened picture
     expect(video.colours).toBeGreaterThan(30); // a picture, not black
     expect(video.loudest).toBeGreaterThan(0.02);
 
@@ -141,6 +150,28 @@ test.describe('the end of a level', () => {
     expect(await page.evaluate(() => window.__control!.screenHash())).toBe(before);
     const { change, seconds, soundSeconds } = await measure(page);
     expect(change).toBeGreaterThan(5); // not the picture that was up before it
-    for (const length of [seconds, soundSeconds]) expect(length).toBeLessThan(tics / 35 + 2 + 2.5);
+    for (const length of [seconds, soundSeconds]) expect(length).toBeLessThan(tics / 35 + 2 + RESULTS_TICS / 35 + 2.5);
+  });
+
+  test('an earlier run’s replay ends on its results too; one that wasn’t finished has none', async ({ page }) => {
+    await host.start('MAP01', sk_medium);
+    const tics = await finishLevel();
+    await host.start('MAP01', sk_medium);
+    await host.play('wait 5');
+    await page.goto(room.url);
+    const watch = async (which: string, length: number): Promise<boolean> => {
+      await page.getByRole('combobox', { name: 'Attempt' }).selectOption({ label: which });
+      await page.getByRole('button', { name: 'Watch', exact: true }).click();
+      await expect(page.getByTestId('replay')).toContainText('Filming');
+      return page.evaluate((n) => {
+        window.__control!.pause();
+        window.__control!.runTics(n);
+        return window.__control!.results();
+      }, length);
+    };
+    // Past the last picture and the last words, by a second.
+    expect(await watch(`MAP01 #1: completed, ${(tics / 35).toFixed(1)} s`, tics + 105 + 35)).toBe(true);
+    await page.getByRole('button', { name: 'Back to the game' }).click();
+    expect(await watch('MAP01 #1: unfinished, 0.1 s', 5 + 70 - 1)).toBe(false);
   });
 });

@@ -62,3 +62,5 @@ export const WAIT_SECONDS = 45;
 export const CAPTION_TICS = 105;
 /** The least it stays if another is waiting: two. */
 export const CAPTION_SHORTEST = 70;
+/** How long a replay, and so a video, ends on the results: five seconds. */
+export const RESULTS_TICS = 175;

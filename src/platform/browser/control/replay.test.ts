@@ -1,14 +1,15 @@
 import { describe, expect, it } from '@jest/globals';
-import { recordingOf } from '../../../../test/helpers/runStoreContract';
-import { CAPTION_TICS } from '../../../agent/config/limits';
+import { recordingOf, RESULTS } from '../../../../test/helpers/runStoreContract';
+import { CAPTION_TICS, RESULTS_TICS } from '../../../agent/config/limits';
 import type { Recording } from '../../../agent/recording';
+import type { Results } from '../../../agent/score';
 import { LiveView } from './live';
 import { LINGER, Replay, type ReplayGame } from './replay';
 
 const FILM = new Blob(['film']);
 
 /** A replay on stand-ins, and what they were asked to do. */
-function open(recording: Recording) {
+function open(recording: Recording, results: Results | null = null) {
   const log: string[] = [];
   let tics = 0;
   const game = { tick: () => void tics++, hash: () => tics, game: {} } as unknown as ReplayGame; // the sound is a stand-in too, so nothing looks inside
@@ -18,7 +19,7 @@ function open(recording: Recording) {
   const replay = new Replay(recording, view, { tick: (_, moved) => void log.push(moved ? 'heard' : 'music'), pause: note('sound pause'), resume: note('sound resume'), close: note('sound close') }, {
     draw: note('draw'), pause: note('film pause'), resume: note('film resume'), cancel: note('film cancel'),
     finish: async () => { log.push('film finish'); return FILM; },
-  });
+  }, results);
   const run = (n: number): void => {
     for (let i = 0; i < n; i++) replay.tick();
   };
@@ -61,6 +62,23 @@ describe('Replay', () => {
     expect(replay.over).toBe(false);
     run(1);
     expect(replay.over).toBe(true);
+  });
+
+  it('ends on the results, if there are any: after the last picture and the last words', async () => {
+    const { replay, run, log } = open(saying(5, [{ tic: 5, text: 'the end' }]), RESULTS);
+    expect(replay.ticsLeft).toBe(5 + LINGER + RESULTS_TICS);
+    run(5 + CAPTION_TICS - 1);
+    expect(replay.card).toBeNull();
+    run(1);
+    expect(replay).toMatchObject({ card: RESULTS, over: false, ticsLeft: RESULTS_TICS });
+    replay.draw();
+    expect(log.at(-1)).toBe('draw'); // it's in the film
+    run(RESULTS_TICS - 1);
+    expect(replay).toMatchObject({ card: RESULTS, over: false });
+    run(1);
+    expect(replay).toMatchObject({ card: null, over: true, progress: 1 });
+    await replay.finished;
+    expect(replay.film).toBe(FILM);
   });
 
   it('while the tab is hidden, both the sound and the film wait', () => {

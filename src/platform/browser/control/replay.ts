@@ -1,7 +1,9 @@
 // One showing of a recording: the game played again, with its sound, and
 // filmed as it goes. It keeps the three together, and knows when it's over.
+import { RESULTS_TICS } from '../../../agent/config/limits';
 import type { HeadlessGame } from '../../../agent/HeadlessGame';
 import { type Recording, recordedTics } from '../../../agent/recording';
+import type { Results } from '../../../agent/score';
 import type { CopyGame, LiveView } from './live';
 import type { ReplaySound } from './sound';
 import type { VideoRecorder } from './video';
@@ -23,17 +25,22 @@ export class Replay<G extends ReplayGame = ReplayGame> {
   /** Resolves once it's over and the film is ready. */
   readonly finished: Promise<void>;
   private left = LINGER;
+  /** What's left of the results' time. */
+  private cardLeft: number;
+  private cardUp = false;
   private readonly length: number;
   private finish = (): void => {};
 
-  /** `view` is ready to play `recording`. `sound` and `camera` are null if the browser can't. */
+  /** `view` is ready to play `recording`. `sound` and `camera` are null if the browser can't. It ends on `results`, if there are any. */
   constructor(
     readonly recording: Recording,
     readonly view: LiveView<G>,
     private readonly sound: Sound | null,
     private readonly camera: Film | null,
+    private readonly results: Results | null = null,
   ) {
-    this.length = recordedTics(recording);
+    this.cardLeft = results ? RESULTS_TICS : 0;
+    this.length = recordedTics(recording) + LINGER + this.cardLeft;
     this.finished = new Promise<void>((resolve) => (this.finish = resolve)).then(() => this.develop());
   }
 
@@ -42,14 +49,19 @@ export class Replay<G extends ReplayGame = ReplayGame> {
     return this.camera !== null && this.film === null && this.problem === null;
   }
 
+  /** The results, while it's time to show them; null before, and when it's over. */
+  get card(): Results | null {
+    return this.cardUp && !this.over ? this.results : null;
+  }
+
   /** How long until it's over. A little longer, if there are last words to read. */
   get ticsLeft(): number {
-    return this.view.backlog + Math.max(this.left, 0);
+    return this.view.backlog + Math.max(this.left, 0) + this.cardLeft;
   }
 
   /** How much of it has played, from 0 to 1. */
   get progress(): number {
-    return 1 - this.ticsLeft / (this.length + LINGER);
+    return 1 - this.ticsLeft / this.length;
   }
 
   /** A 35th of a second. */
@@ -60,7 +72,10 @@ export class Replay<G extends ReplayGame = ReplayGame> {
     view.captions.tick();
     view.tick();
     if (view.game) this.sound?.tick(view.game.game, moved);
-    if (moved || --this.left > 0 || view.captions.shown !== null) return;
+    if (this.cardUp) this.cardLeft--;
+    else if (moved || --this.left > 0 || view.captions.shown !== null) return;
+    else this.cardUp = true;
+    if (this.cardLeft > 0) return;
     this.over = true;
     this.finish();
   }

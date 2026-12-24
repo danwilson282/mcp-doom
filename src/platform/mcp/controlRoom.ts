@@ -8,6 +8,7 @@
  *   GET  /events   what happens, as it happens (server-sent events)
  *   GET  /recordings             the attempts there are to watch (`RecordingInfo`)
  *   GET  /recording?run=&attempt= one of them
+ *   GET  /results?run=           what a run came to (`Results`), or null if it never finished
  *   POST /start    { map, skill }
  *   POST /restart
  *
@@ -158,6 +159,13 @@ export async function openControlRoom({ host, store, wad, maps, port, pages }: C
         throw new Refused(404, err instanceof Error ? err.message : String(err));
       });
       sendJson(res, recording);
+    },
+    'GET /results': async (req, res) => {
+      const { searchParams } = new URL(req.url!, 'http://localhost');
+      const { results } = await store.load(searchParams.get('run') ?? '').catch((err: unknown) => {
+        throw new Refused(404, err instanceof Error ? err.message : String(err));
+      });
+      sendJson(res, results);
     },
     'POST /start': async (req, res) => {
       const { map, skill } = readChoice(await readJson(req), maps);
