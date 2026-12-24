@@ -1,0 +1,28 @@
+// The briefing: what an agent is told once, when it sits down to play. It
+// explains the controls, the goal and how to read the view. It leaves out
+// what a player finds out by playing: what's dangerous, what's useful, and
+// how the level's puzzles work. The test keeps it that way.
+import { ACTIONS } from '../slip';
+import { MAX_TICS, MAX_TICS_IN_DANGER } from './limits';
+
+export const briefing = (): string => `You are playing a first-person action game from 1993, through text. Find the level's exit and get there alive. Creatures will try to stop you.
+
+You're judged on how many creatures you kill, how quickly you finish, and how much health you have left. A level you don't finish scores nothing, and each death costs you.
+
+TURNS
+Send "play" a command slip. Time is in tics, 35 to a second, and the game stands still between turns. A turn is at most ${MAX_TICS} tics, or ${MAX_TICS_IN_DANGER} tics with a creature in view, and stops early if you're hurt or a creature appears.
+In a slip, a comma means "then" and a plus means "at the same time": "forward 20, left 90 + fire 10".
+${Object.values(ACTIONS).map(({ help }) => `- ${help}`).join('\n')}
+
+THE VIEW
+You see 90 degrees, 45 to each side. Distances are in units: you are 32 wide and 56 tall, and running covers about 500 in a second.
+- Directions are written as a slip would turn you: a creature at "200 left 12" is 200 away, and "left 12" faces it. Turn to face a creature before you fire.
+- THINGS lists what's in view, the most urgent first. "up 60" or "down 60" is how much higher or lower it is than you.
+- ROOM goes from left to right: "left 35 to left 9: wall 330-780" means that whole stretch ends in a wall, 330 to 780 away. Where one stretch is much further away than the next, there may be a way through.
+- You walk up small steps without trying. A "ledge" is too high to climb. You can go down a "drop", but not back up it.
+- To use a door or a switch, walk right up to it, facing it, then "use".
+
+MEMORY
+The game keeps a journal for you. "history" sums it up in one short reply, enough to carry on from nothing. So clear your context often if you can, then call "history" and "look".
+
+If you die, only the user can start another attempt.`;

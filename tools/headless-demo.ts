@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { type GameKeys, noKeys, type TicCmd, TicCmdBuilder } from '../src/core/game';
 import type { Observation, Snapshot } from '../src/agent/HeadlessGame';
 import { createSession } from '../src/platform/node/Session';
-import { resolveWadPath } from './wad-info';
+import { resolveWadPath } from '../src/platform/node/wadFile';
 
 export interface ScriptStep {
   readonly name: string;

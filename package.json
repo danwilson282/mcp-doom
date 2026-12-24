@@ -15,7 +15,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.core.json --noEmit",
     "check": "npm run typecheck && npm test && npm run test:e2e",
     "wad-info": "tsx tools/wad-info.ts",
-    "demo-trace": "tsx tools/demo-trace.ts"
+    "demo-trace": "tsx tools/demo-trace.ts",
+    "mcp": "tsx src/platform/mcp/server.ts"
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
@@ -27,5 +28,8 @@
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3"
   }
 }
