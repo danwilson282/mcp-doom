@@ -27,9 +27,10 @@ export interface TurnResult {
 /**
  * Plays `slip` on `run`, a tic at a time, until it's done or there's a
  * reason to stop. Throws a `SlipError`, having run nothing, if the slip
- * makes no sense; and an error if the attempt is already over.
+ * makes no sense; and an error if the attempt is already over. `onTic` is
+ * called after each tic, the last one too.
  */
-export function playTurn(run: Run, slip: string): TurnResult {
+export function playTurn(run: Run, slip: string, onTic: () => void = () => {}): TurnResult {
   const cmds = slipToCmds(slip);
   const seen = new Set(monstersInView(run.game));
   const limit = seen.size > 0 ? MAX_TICS_IN_DANGER : MAX_TICS;
@@ -40,6 +41,7 @@ export function playTurn(run: Run, slip: string): TurnResult {
     const health = run.game.player!.health;
     const state = run.tick(cmd);
     tics++;
+    onTic();
     if (state !== 'playing') return end(state);
     if (run.game.player!.health < health) return end('hurt');
     if (monstersInView(run.game).some((monster) => !seen.has(monster))) return end('monster');
