@@ -34,7 +34,7 @@ describe('roomText', () => {
 
   it('what’s on the way comes first, nearest first', () => {
     expect(lines(ray(0, { kind: 'wall', at: 500 }, [{ at: 96, up: 16 }, { at: 200, up: -64, drop: true, floor: 'red liquid' }]))).toEqual([
-      'ahead: small steps up 16, drop 64 at 200 to red liquid, wall 500',
+      'ahead: steps up 16, drop 64 at 200 to red liquid, wall 500',
     ]);
     expect(lines(ray(0, { kind: 'wall', at: 500 }, [{ at: 96, up: 0, floor: 'red liquid' }, { at: 200, up: 0, floor: null }]))).toEqual([
       'ahead: red liquid at 100, plain floor at 200, wall 500',
@@ -44,10 +44,10 @@ describe('roomText', () => {
 
   it('steps you can walk up or down never split a line: they’re summed up', () => {
     const steps = (...ups: (number | null)[]) => ups.map((up, i) => ({ at: 100 + 32 * i, up }));
-    expect(lines(ray(0, { kind: 'wall', at: 500 }, steps(8, 8, 8, 8)))).toEqual(['ahead: small steps up 32, wall 500']);
-    expect(lines(ray(3, { kind: 'wall', at: 500 }, steps(8, 8)), ray(0, { kind: 'wall', at: 500 }, steps(8, 8, 24)))).toEqual(['left 3 to ahead: small steps up 16-40, wall 500']);
-    expect(lines(ray(3, { kind: 'wall', at: 500 }, steps(-8, 16)), ray(0, { kind: 'wall', at: 500 }))).toEqual(['left 3 to ahead: small steps up and down, wall 500']);
-    expect(lines(ray(0, { kind: 'wall', at: 500 }, steps(null)))).toEqual(['ahead: small steps down, wall 500']);
+    expect(lines(ray(0, { kind: 'wall', at: 500 }, steps(8, 8, 8, 8)))).toEqual(['ahead: steps up 32, wall 500']);
+    expect(lines(ray(3, { kind: 'wall', at: 500 }, steps(8, 8)), ray(0, { kind: 'wall', at: 500 }, steps(8, 8, 24)))).toEqual(['left 3 to ahead: steps up 16-40, wall 500']);
+    expect(lines(ray(3, { kind: 'wall', at: 500 }, steps(-8, 16)), ray(0, { kind: 'wall', at: 500 }))).toEqual(['left 3 to ahead: steps, wall 500']);
+    expect(lines(ray(0, { kind: 'wall', at: 500 }, steps(null)))).toEqual(['ahead: steps down, wall 500']);
   });
 
   it('a drop some rays can see the bottom of is one drop', () => {
@@ -57,7 +57,7 @@ describe('roomText', () => {
 
   it('says why you can’t go on', () => {
     const says = (end: Parameters<typeof ray>[1]): string => lines(ray(0, end))[0]!;
-    expect(says({ kind: 'ledge', at: 200, height: 40 })).toBe('ahead: ledge 40 up at 200, too high');
+    expect(says({ kind: 'ledge', at: 200, height: 40 })).toBe('ahead: ledge 40 up at 200');
     expect(says({ kind: 'ledge', at: 200 })).toBe('ahead: far side at 200');
     expect(says({ kind: 'low', at: 200, height: 40 })).toBe('ahead: gap 40 high at 200, too low');
     expect(says({ kind: 'bars', at: 200 })).toBe('ahead: see-through barrier 200');
@@ -69,7 +69,7 @@ describe('roomText', () => {
   it('too long: it gives up detail, not one side of the room', () => {
     const floors: Partial<Passed>[] = [{ at: 100, up: 0, floor: 'red liquid' }, { at: 200, up: 0, floor: null }, { at: 210, up: 8 }];
     const busy = (n: number) => Array.from({ length: n }, (_, i) => ray(n / 2 - i, { kind: i % 2 ? 'wall' : 'door', at: 300 }, floors));
-    expect(lines(...busy(4))[0]).toBe('left 2: small steps up 8, red liquid at 100, plain floor at 200, door 300');
+    expect(lines(...busy(4))[0]).toBe('left 2: steps up 8, red liquid at 100, plain floor at 200, door 300');
     const text = roomText(room(...busy(30)));
     expect(text.length).toBeLessThanOrEqual(ROOM_CHARS);
     expect(text).toMatch(/^left 15: door 300$/m);

@@ -7,6 +7,7 @@ import { FREEDOOM_LOOKS } from './config/looks';
 import { Host, type HostOptions } from './host';
 import { Journal } from './journal';
 import { type Loadout, loadoutFor } from './loadout';
+import { CATCH_UP_CHARS, CLEAR_TURNS, ERROR_CHARS, PAGE_CHARS, REPLY_CHARS, STATUS_ATTEMPTS, VIEW_CHARS } from './config/limits';
 import { mapPicture } from './pictures';
 import type { Results } from './score';
 import { callTool, createTools, inputSchema } from './tools';
@@ -38,7 +39,7 @@ async function seat({ angle = 90, things = [], floor = 0, line = 0 }: Setup = {}
       return {
         run,
         journal: new Journal(run, FREEDOOM_LOOKS),
-        look: () => `the view at ${run.attempts.at(-1)!.tics}`,
+        look: (detail = 'full') => `the ${detail} view at ${run.attempts.at(-1)!.tics}`,
         screenshot: (size) => ({ width: size === 'small' ? 1 : 2, height: 1, pixels: new Uint8Array(size === 'small' ? 1 : 2), palette: new Uint8Array(768) }),
         mapPicture: () => mapPicture(run.game, new Uint8Array(768)),
         snapshot: () => ({ map, skill, nomonsters: false, loadout: KIT, cmds: [], hash: stateHash(run.game) }),
@@ -90,7 +91,7 @@ describe('the menu', () => {
 describe('play', () => {
   it('says how long it ran, why it stopped, and what there is to see', async () => {
     const { host, tools, saves } = await seat();
-    expect(await ask(tools, 'play', { slip: 'wait 5' })).toBe('ran all 5 tics\n\nthe view at 5');
+    expect(await ask(tools, 'play', { slip: 'wait 5' })).toBe('ran all 5 tics\n\nthe brief view at 5');
     expect(saves()).toBe(1);
     expect(host.table!.journal.events.at(-1)).toMatchObject({ kind: 'place', tic: 5 });
   });
@@ -137,7 +138,7 @@ describe('the others', () => {
 
   it('look: the view again, and no time passes', async () => {
     const { host, tools, saves } = await seat();
-    expect(await ask(tools, 'look')).toBe('the view at 0');
+    expect(await ask(tools, 'look')).toBe('the full view at 0');
     expect(host.table!.run.attempts[0]!.tics).toBe(0);
     expect(saves()).toBe(0);
   });
@@ -240,3 +241,92 @@ describe('mistakes come back as advice, and cost nothing', () => {
   });
 });
 
+
+describe('the reminder to clear', () => {
+  const REMINDER = /clear your context.*"history"/;
+  const turns = async (tools: ReturnType<typeof createTools>, n: number): Promise<string[]> => {
+    const replies: string[] = [];
+    for (let i = 0; i < n; i++) replies.push(await ask(tools, 'play', { slip: 'wait 1' }));
+    return replies;
+  };
+
+  it('comes every so many turns, and history starts the count again', async () => {
+    const { tools } = await seat();
+    const reminded = (await turns(tools, 2 * CLEAR_TURNS)).flatMap((reply, i) => (REMINDER.test(reply) ? [i + 1] : []));
+    expect(reminded).toEqual([CLEAR_TURNS, 2 * CLEAR_TURNS]);
+    await turns(tools, CLEAR_TURNS - 1);
+    await ask(tools, 'history', { attempt: 1 }); // a detail, not a fresh start
+    expect((await turns(tools, 1))[0]).toMatch(REMINDER);
+    await turns(tools, CLEAR_TURNS - 1);
+    await ask(tools, 'history');
+    expect((await turns(tools, 1))[0]).not.toMatch(REMINDER);
+  });
+
+  it('waits until there’s no creature in view', async () => {
+    const { tools } = await seat({ angle: 0, things: [{ x: 200, y: 64, angle: 0, type: IMP, options: 7 }] });
+    expect((await turns(tools, CLEAR_TURNS)).some((reply) => REMINDER.test(reply))).toBe(false);
+    expect(await ask(tools, 'play', { slip: 'left 180' })).toMatch(REMINDER); // its back is turned: nothing in view
+  });
+});
+
+it('an agent with nothing but the briefing and one history call can carry on, and finish', async () => {
+  const { host, tools } = await seat({ line: 52 });
+  // One agent sets off, and works something out.
+  await ask(tools, 'play', { slip: 'wait 5, right 90, back 1', learned: 'walk east from the start for 100 and the level ends' });
+  // Another has never seen a reply: a new connection to the same game.
+  const fresh = createTools(host);
+  const history = await ask(fresh, 'history');
+  // It turns from where history says it faces to where history says to go.
+  const facing = /playing, .*facing (\w+)/.exec(history)?.[1];
+  const go = /walk (\w+) from the start/.exec(history)?.[1];
+  const compass = ['north', 'east', 'south', 'west'];
+  const turn = (compass.indexOf(go!) - compass.indexOf(facing!) + 4) * 90 % 360;
+  const reply = await ask(fresh, 'play', { slip: `${turn ? `right ${turn}, ` : ''}forward 60` });
+  expect(reply).toMatch(/^You finished the level!/);
+});
+
+describe('how long a reply can be', () => {
+  /** The longest run there could be: many deaths, and every note as long as they come. */
+  const longest = async (): Promise<ReturnType<typeof createTools>> => {
+    const { host, tools } = await seat({ floor: 16 });
+    host.table = { ...host.table!, look: () => 'v'.repeat(VIEW_CHARS) };
+    for (let attempt = 1; attempt <= 12; attempt++) {
+      if (attempt > 1) await host.restart();
+      const turns = attempt === 12 ? 2 : Infinity;
+      for (let i = 0; i < turns && host.state === 'playing'; i++) await ask(tools, 'play', { slip: 'wait 10', say: `${i} ${'s'.repeat(300)}`, learned: `${attempt} ${i} ${'l'.repeat(300)}` });
+    }
+    return tools;
+  };
+
+  it.each([
+    ['status', {}, REPLY_CHARS],
+    ['look', {}, VIEW_CHARS],
+    ['play', { slip: 'wait 1' }, VIEW_CHARS + REPLY_CHARS],
+    ['comment', { say: 'x'.repeat(5000) }, REPLY_CHARS],
+    ['screenshot', {}, REPLY_CHARS],
+    ['map', {}, REPLY_CHARS],
+    ['history', {}, CATCH_UP_CHARS],
+    ['history', { attempt: 1 }, PAGE_CHARS],
+  ])('%s %j', async (name, inputs, most) => {
+    expect((await ask(await longest(), name, inputs)).length).toBeLessThanOrEqual(most);
+  });
+
+  it('status leaves out the oldest attempts', async () => {
+    const lines = (await ask(await longest(), 'status')).split('\n');
+    expect(lines.slice(0, 3)).toEqual(['MAP01, difficulty 3 of 5', `and ${12 - STATUS_ATTEMPTS} earlier`, expect.stringMatching(new RegExp(`^attempt ${13 - STATUS_ATTEMPTS}: died`))]);
+    expect(lines.at(-1)).toMatch(/^attempt 12: playing/);
+  });
+
+  it('nor does a mistake repeat all of what was wrong', async () => {
+    const { tools } = await seat();
+    const long = 'x'.repeat(5000);
+    for (const [name, input] of [['play', { slip: long }], ['play', { slip: `weapon ${long}` }], [long, {}], ['screenshot', { size: long }], ['look', { [long]: 1 }]] as const) {
+      expect((await mistake(tools, name, input)).length).toBeLessThanOrEqual(ERROR_CHARS);
+    }
+  });
+
+  it('the list of tools is sent with every call', () => {
+    const list = createTools(new Host({ open: () => Promise.reject(new Error('not here')) })).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: inputSchema(tool) }));
+    expect(JSON.stringify(list).length).toBeLessThan(3500);
+  });
+});

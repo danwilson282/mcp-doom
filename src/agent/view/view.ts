@@ -17,10 +17,14 @@ const KEYS = ['blue card', 'yellow card', 'red card', 'blue skull', 'yellow skul
 /** A weapon as slips name it. The one with no key of its own shares the shotgun's. */
 const weaponName = (weapon: WeaponType): string => (weapon === wp_supershotgun ? 'super shotgun' : WEAPONS[weapon]!);
 
+/** `brief` is for after a turn: it leaves out what the agent already knows, unless a message has just told it otherwise. */
+export type Detail = 'full' | 'brief';
+
 /** What the status bar shows. Ammo only if there's some. */
-export function statusText({ stats }: Observation): string {
+export function statusText({ stats }: Observation, detail: Detail = 'full'): string {
   const { health, armorpoints, readyweapon, weaponowned, ammo, cards } = stats;
-  const others = weaponowned.flatMap((owned, i) => (owned && i !== readyweapon ? [weaponName(i as WeaponType)] : []));
+  const brief = detail === 'brief';
+  const others = brief ? [] : weaponowned.flatMap((owned, i) => (owned && i !== readyweapon ? [weaponName(i as WeaponType)] : []));
   const counts = AMMO.flatMap((name, i) => (ammo[i] ? [`${name} ${ammo[i]}`] : []));
   const keys = KEYS.filter((_, i) => cards[i]);
   return [
@@ -28,14 +32,14 @@ export function statusText({ stats }: Observation): string {
     `armor ${armorpoints}`,
     `holding ${weaponName(readyweapon)}${others.length ? ` (also ${others.join(', ')})` : ''}`,
     ...(counts.length ? counts : ['no ammo']),
-    keys.length ? `keys: ${keys.join(', ')}` : 'no keys',
+    ...(keys.length ? [`keys: ${keys.join(', ')}`] : brief ? [] : ['no keys']),
   ].join(', ');
 }
 
 /** The whole view, as text: at most `VIEW_CHARS`. `looks` is the WAD's (`HeadlessGame#looks`). */
-export function viewText(seen: Observation, looks: Looks): string {
+export function viewText(seen: Observation, looks: Looks, detail: Detail = 'full'): string {
   if (!seen.room) return 'the level is over';
-  const status = seen.stats.health > 0 ? statusText(seen) : 'you are dead';
+  const status = seen.stats.health > 0 ? statusText(seen, detail) : 'you are dead';
   const message = seen.message ? `\nmessage: ${seen.message.slice(0, MESSAGE_CHARS)}` : '';
   return [status + message, `THINGS\n${thingsText(seen.things, looks)}`, `ROOM\n${roomText(seen.room)}`].join('\n\n');
 }

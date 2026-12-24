@@ -14,6 +14,7 @@ import type { Attempt, Run, RunState } from './run';
 import { slipToCmds } from './slip';
 import { type Results, resultsOf } from './score';
 import type { TurnResult } from './turn';
+import type { Detail } from './view/view';
 
 /** A game set out for an agent to play. */
 export interface Table {
@@ -21,7 +22,7 @@ export interface Table {
   /** The run's: turns are played through it. */
   readonly journal: Journal;
   /** What the player sees now, as text (`viewText`). */
-  readonly look: () => string;
+  readonly look: (detail?: Detail) => string;
   /** The same as a picture. */
   readonly screenshot: (size: ScreenshotSize) => Picture;
   /** Where they've been. */

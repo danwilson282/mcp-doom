@@ -5,13 +5,14 @@
 //
 // What's not here is on purpose: no tool picks a map, starts another
 // attempt, cheats, or saves and goes back. Those are the user's, or nobody's.
-import { NOTE_CHARS } from './config/limits';
+import { CLEAR_TURNS, ERROR_CHARS, NOTE_CHARS, STATUS_ATTEMPTS } from './config/limits';
 import { attemptPage, catchUp } from './history';
 import type { Host, Table } from './host';
 import type { Journal, Notes } from './journal';
 import { type Picture, SCREENSHOT_SIZES } from './pictures';
 import { markText, type Results, resultRows } from './score';
 import type { TurnResult } from './turn';
+import { monstersInView } from './view/things';
 
 interface Input {
   readonly type: 'string' | 'integer';
@@ -57,6 +58,12 @@ function overText({ run, journal }: Table, results: Results | null, where: strin
   return null;
 }
 
+/**
+ * Every call sends the agent's whole conversation to its model again. Only
+ * the agent, its program or its user can clear that; a server can only ask.
+ */
+const CLEAR = 'It\'s been a while. If you can clear your context, now is a good time: note anything you\'d miss as "learned", clear, then call "history" and "look".';
+
 /** How long a turn ran, and why it stopped. */
 function turnText({ tics, asked, stopped }: TurnResult, journal: Journal): string {
   if (stopped === 'done') return `ran all ${asked} tics`;
@@ -90,6 +97,14 @@ export function createTools(host: Host): readonly Tool[] {
     if (over) throw new Error(over);
     return table;
   };
+  /** Turns since the agent last caught up, and so may have cleared its context. Not by run: a context can outlast one. */
+  let turns = 0;
+  /** The reminder, if it's due. Not with a creature in view: that's no time to forget things. */
+  const reminder = ({ run }: Table): string => {
+    if (++turns < CLEAR_TURNS || monstersInView(run.game).length > 0) return '';
+    turns = 0;
+    return `\n\n${CLEAR}`;
+  };
   const tools: Tool[] = [
     {
       name: 'status',
@@ -98,7 +113,8 @@ export function createTools(host: Host): readonly Tool[] {
       run: async () => {
         await host.wait();
         const { map, skill, run } = seated();
-        const lines = [`${map}, difficulty ${skill + 1} of 5`, ...run.attempts.map(({ number, tics, state }) => `attempt ${number}: ${state}, ${tics} tics${state === 'playing' ? ' in' : ''}`)];
+        const earlier = run.attempts.length - STATUS_ATTEMPTS;
+        const lines = [`${map}, difficulty ${skill + 1} of 5`, ...(earlier > 0 ? [`and ${earlier} earlier`] : []), ...run.attempts.slice(-STATUS_ATTEMPTS).map(({ number, tics, state }) => `attempt ${number}: ${state}, ${tics} tics${state === 'playing' ? ' in' : ''}`)];
         if (host.results) lines.push(`score: ${host.results.score.total}`);
         if (host.state === 'died') lines.push(`The user hasn't decided yet whether you get another attempt, ${host.where()}. Call "status" again to keep waiting.`);
         return lines.join('\n');
@@ -111,7 +127,7 @@ export function createTools(host: Host): readonly Tool[] {
       run: async (inputs) => {
         const table = playing();
         const result = await host.play(String(inputs['slip']), notesIn(inputs));
-        return overText(table, host.results, host.where()) ?? `${turnText(result, table.journal)}\n\n${table.look()}`;
+        return overText(table, host.results, host.where()) ?? `${turnText(result, table.journal)}\n\n${table.look('brief')}${reminder(table)}`;
       },
     },
     {
@@ -129,7 +145,7 @@ export function createTools(host: Host): readonly Tool[] {
     },
     {
       name: 'look',
-      description: 'See the view again without moving. Each turn already ends with it, so you only need this to start, or after clearing your context. Costs no game time.',
+      description: 'See the view without moving, and every weapon you have. Each turn already ends with the view, so you only need this to start, or after clearing your context. Costs no game time.',
       inputs: {},
       run: () => playing().look(),
     },
@@ -159,6 +175,7 @@ export function createTools(host: Host): readonly Tool[] {
         const { journal } = seated();
         if (attempt !== undefined) return attemptPage(journal.events, Number(attempt), page === undefined ? 1 : Number(page));
         if (page !== undefined) throw new Error('"page" needs an "attempt" to go with it');
+        turns = 0;
         return catchUp(journal.events);
       },
     },
@@ -207,6 +224,7 @@ export async function callTool(tools: readonly Tool[], name: string, input: unkn
     const said = await tool.run(checkInputs(tool, input));
     return { ...(typeof said === 'string' ? { text: said } : said), isError: false };
   } catch (err) {
-    return { text: err instanceof Error ? err.message : String(err), isError: true };
+    const text = err instanceof Error ? err.message : String(err);
+    return { text: text.length > ERROR_CHARS ? `${text.slice(0, ERROR_CHARS - 3)}...` : text, isError: true };
   }
 }
