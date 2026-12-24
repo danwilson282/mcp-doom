@@ -9,13 +9,14 @@ import type { HeadlessGame, Snapshot } from '../../../agent/HeadlessGame';
 import type { HostMessage } from '../../../agent/host';
 import { type Recording, recordedCmds } from '../../../agent/recording';
 import type { Attempt, RunState } from '../../../agent/run';
+import type { Results } from '../../../agent/score';
 import { Captions } from './captions';
 
 /** What we need of a game. */
 export type CopyGame = Pick<HeadlessGame, 'tick' | 'hash'>;
 type Turn = Extract<HostMessage, { type: 'turn' }>;
 /** The end of a recording: how things should stand. */
-type End = { readonly type: 'end'; readonly attempts: readonly Attempt[]; readonly hash: number };
+type End = { readonly type: 'end'; readonly attempts: readonly Attempt[]; readonly hash: number; readonly results?: undefined };
 
 /** Three seconds behind is fine: that's the agent's last turn, and it's thinking. */
 const COMFORTABLE = 105;
@@ -29,6 +30,8 @@ export class LiveView<G extends CopyGame> {
   attempts: readonly Attempt[] = [];
   /** The last turn we've finished showing, in this attempt. */
   turn: Turn | null = null;
+  /** What the run came to, once we've shown it finishing the level. */
+  results: Results | null = null;
   /** What's wrong, or null. */
   problem: string | null = null;
   /** Tics still to play. */
@@ -87,7 +90,7 @@ export class LiveView<G extends CopyGame> {
   reset(): void {
     this.queue = [];
     this.captions.clear();
-    Object.assign(this, { game: null, attempts: [], turn: null, problem: null, backlog: 0, tic: 0 });
+    Object.assign(this, { game: null, attempts: [], turn: null, results: null, problem: null, backlog: 0, tic: 0 });
   }
 
   /** Deals with whatever comes before the next tic. */
@@ -103,6 +106,7 @@ export class LiveView<G extends CopyGame> {
   private apply(message: HostMessage | End): void {
     if (message.type === 'comment') return this.captions.add(message.text);
     this.attempts = message.attempts;
+    this.results = message.results ?? null;
     if (message.type !== 'attempt') {
       if (message.type === 'turn') this.turn = message;
       if (this.game && this.game.hash() !== message.hash) this.problem = 'this page’s game came out different from the agent’s: reload the page';

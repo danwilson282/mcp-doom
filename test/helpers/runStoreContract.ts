@@ -3,6 +3,7 @@ import { emptyTicCmd, sk_medium } from '../../src/core/game';
 import type { JournalEvent } from '../../src/agent/journal';
 import { loadoutFor } from '../../src/agent/loadout';
 import { makeRecording, type Recording } from '../../src/agent/recording';
+import { type Figures, type Results, scoreOf } from '../../src/agent/score';
 import type { RunInfo, RunStore } from '../../src/agent/runStore';
 
 export const INFO: RunInfo = { map: 'MAP01', skill: sk_medium, loadout: loadoutFor('MAP01', sk_medium) };
@@ -12,6 +13,8 @@ export const EVENTS: readonly JournalEvent[] = [
   { attempt: 1, tic: 9, kind: 'end', state: 'died', by: null, east: -5, north: 7 },
 ];
 
+const FIGURES: Figures = { kills: 8, maxkills: 10, items: 1, maxitems: 4, secrets: 0, maxsecrets: 1, time: 2100, par: 30, health: 60 };
+export const RESULTS: Results = { map: 'MAP01', skill: sk_medium, figures: FIGURES, score: scoreOf(FIGURES, 1, { map: 'MAP01', skill: sk_medium }), attempts: 2, tics: 3000, calls: 42 };
 /** A recording of `tics` tics of standing still. */
 export const recordingOf = (attempt: number, tics: number): Recording =>
   makeRecording({
@@ -27,11 +30,19 @@ export function describeRunStore(name: string, open: () => RunStore): void {
     it('gives back what was put in, in order', async () => {
       const store = open();
       const id = await store.create(INFO);
-      expect(await store.load(id)).toEqual({ id, info: INFO, events: [] });
+      expect(await store.load(id)).toEqual({ id, info: INFO, events: [], results: null });
       await store.append(id, EVENTS.slice(0, 1));
       await store.append(id, []);
       await store.append(id, EVENTS.slice(1));
-      expect(await store.load(id)).toEqual({ id, info: INFO, events: EVENTS });
+      expect(await store.load(id)).toEqual({ id, info: INFO, events: EVENTS, results: null });
+    });
+
+    it('keeps the results', async () => {
+      const store = open();
+      const id = await store.create(INFO);
+      await store.saveResults(id, RESULTS);
+      expect((await store.load(id)).results).toEqual(RESULTS);
+      await expect(store.saveResults('nope', RESULTS)).rejects.toThrow(/no run nope/);
     });
 
     it('keeps runs apart, and lists them, oldest first', async () => {

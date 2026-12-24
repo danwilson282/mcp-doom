@@ -8,6 +8,7 @@ import { Host, type HostOptions } from './host';
 import { Journal } from './journal';
 import { type Loadout, loadoutFor } from './loadout';
 import { mapPicture } from './pictures';
+import type { Results } from './score';
 import { callTool, createTools, inputSchema } from './tools';
 
 const KIT: Loadout = { ...loadoutFor('MAP04', sk_medium), armor: { type: 0, points: 0 } };
@@ -21,8 +22,9 @@ interface Setup {
 }
 
 /** An agent at a game on the two rooms, made level. */
-async function seat({ angle = 90, things = [], floor = 0, line = 0 }: Setup = {}, options: Partial<HostOptions> = {}): Promise<{ host: Host; tools: ReturnType<typeof createTools>; saves: () => number }> {
+async function seat({ angle = 90, things = [], floor = 0, line = 0 }: Setup = {}, options: Partial<HostOptions> = {}): Promise<{ host: Host; tools: ReturnType<typeof createTools>; saves: () => number; saved: () => Results | null }> {
   let saves = 0;
+  let saved: Results | null = null;
   const spec = {
     ...TWO_ROOM_MAP,
     sectors: [{ ...TWO_ROOM_MAP.sectors[0], special: floor, floorpic: 'NUKAGE1' }, { ...TWO_ROOM_MAP.sectors[1], floor: 0 }],
@@ -42,15 +44,16 @@ async function seat({ angle = 90, things = [], floor = 0, line = 0 }: Setup = {}
         snapshot: () => ({ map, skill, nomonsters: false, loadout: KIT, cmds: [], hash: stateHash(run.game) }),
         map,
         skill,
-        save: async () => {
+        save: async (results) => {
           saves++;
+          saved = results;
         },
       };
     },
     ...options,
   });
   await host.start('MAP01', sk_medium);
-  return { host, tools: createTools(host), saves: () => saves };
+  return { host, tools: createTools(host), saves: () => saves, saved: () => saved };
 }
 const ask = async (tools: ReturnType<typeof createTools>, name: string, input: unknown = {}) => {
   const { text, isError } = await callTool(tools, name, input);
@@ -110,9 +113,18 @@ describe('play', () => {
   });
 
   it('so does the exit', async () => {
-    const { tools } = await seat({ angle: 0, line: 52 });
-    expect(await ask(tools, 'play', { slip: 'forward 60' })).toMatch(/^You finished the level in \d+ tics, with 100 health\. Well played!/);
-    expect(await mistake(tools, 'play', { slip: 'wait 5' })).toMatch(/^You finished/);
+    const { tools, host, saved } = await seat({ angle: 0, line: 52 });
+    await ask(tools, 'look');
+    const over = await ask(tools, 'play', { slip: 'forward 60' });
+    expect(over).toMatch(/^You finished the level! Your score is 100: 100 out of 100 for how you played, x 1\.00 for how hard it was\.\n/);
+    expect(over).toContain('\nkills: 0 of 0 (45 of 45)\n');
+    expect(over).toContain('\ntool calls: 2\n'); // this one, and the look before it
+    expect(host.results).toMatchObject({ score: { total: 100 }, attempts: 1, calls: 2 });
+    expect(saved()).toEqual(host.results);
+    // It's settled: asking again doesn't change it.
+    expect(await mistake(tools, 'play', { slip: 'wait 5' })).toBe(over);
+    expect(await ask(tools, 'status')).toMatch(/score: 100$/);
+    expect(over.length).toBeLessThan(600);
   });
 });
 

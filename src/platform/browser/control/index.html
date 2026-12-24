@@ -11,8 +11,12 @@
       /* Each source pixel stays a sharp block. */
       #screen { display: block; image-rendering: pixelated; }
       #screen.empty { visibility: hidden; }
-      #end { position: absolute; bottom: 16px; left: 50%; translate: -50%; box-sizing: border-box; width: min(420px, calc(100% - 32px)); padding: 16px; background: #111e; border: 1px solid #555; text-align: center; }
+      #end { position: absolute; bottom: 16px; left: 50%; translate: -50%; box-sizing: border-box; width: min(420px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; padding: 16px; background: #111e; border: 1px solid #555; text-align: center; }
       #end h2 { margin: 0 0 4px; font-size: 16px; color: #8f8; }
+      #score { font-size: 28px; font-weight: bold; line-height: 1.2; color: #fff; }
+      #figures { width: 100%; margin: 8px 0; border-collapse: collapse; text-align: left; line-height: 1.35; }
+      #figures th { font-weight: normal; color: #888; }
+      #figures td:last-child { text-align: right; color: #8f8; }
       #download { display: block; margin-top: 8px; padding: 6px 8px; background: #8f8; color: #000; font-weight: bold; text-decoration: none; }
       #panel { box-sizing: border-box; width: 300px; padding: 16px; background: #111; border-left: 1px solid #333; overflow-y: auto; }
       h1 { margin: 0 0 16px; font-size: 14px; color: #888; }
@@ -35,6 +39,9 @@
     <main id="stage"><canvas id="screen" class="empty" aria-label="The agent's game"></canvas>
       <section id="end" data-testid="end" hidden>
         <h2 id="endTitle"></h2>
+        <p id="score"></p>
+        <p id="mark"></p>
+        <table id="figures"></table>
         <p id="endText"></p>
         <a id="download" hidden>Download the video</a>
         <button id="again"></button>

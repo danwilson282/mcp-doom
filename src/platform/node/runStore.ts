@@ -1,14 +1,17 @@
 // Runs on disk: a folder for each, named by when it started, holding
 // run.json (how it was set up), journal.jsonl (an event a line, only ever
-// added to), and a recording of each attempt: attempt-1.json.
+// added to), a recording of each attempt (attempt-1.json), and results.json
+// once the level's finished.
 import { access, appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type JournalEvent, parseEvent } from '../../agent/journal';
 import { parseRecording, type Recording } from '../../agent/recording';
+import type { Results } from '../../agent/score';
 import type { RunInfo, RunStore, StoredRun } from '../../agent/runStore';
 
 const INFO = 'run.json';
 const JOURNAL = 'journal.jsonl';
+const RESULTS = 'results.json';
 const RECORDING = /^attempt-(\d+)\.json$/;
 /** Letters, digits and dashes: a name, never a path. */
 const ID = /^[A-Za-z0-9-]+$/;
@@ -28,6 +31,12 @@ function parseLine(line: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** Writes beside the file, then moves it into place in one step: someone reading gets the old one or the new one, never half. */
+async function replace(file: string, text: string): Promise<void> {
+  await writeFile(`${file}.new`, text);
+  await rename(`${file}.new`, file);
 }
 
 export class FileRunStore implements RunStore {
@@ -74,7 +83,7 @@ export class FileRunStore implements RunStore {
       if (event) events.push(event);
       else throw new Error(`${join(folder, JOURNAL)}, line ${i + 1}: not a journal event`);
     }
-    return { id, info, events };
+    return { id, info, events, results: await this.results(folder) };
   }
 
   async list(): Promise<readonly string[]> {
@@ -87,11 +96,13 @@ export class FileRunStore implements RunStore {
     }
   }
 
+  async saveResults(id: string, results: Results): Promise<void> {
+    await replace(join(await this.folder(id), RESULTS), `${JSON.stringify(results, null, 2)}\n`);
+  }
+
   async saveRecording(id: string, recording: Recording): Promise<void> {
     const file = join(await this.folder(id), `attempt-${recording.attempt}.json`);
-    // Beside it, then into its place in one step: someone reading it gets the old one or the new one, never half.
-    await writeFile(`${file}.new`, JSON.stringify(recording));
-    await rename(`${file}.new`, file);
+    await replace(file, JSON.stringify(recording));
   }
 
   async loadRecording(id: string, attempt: number): Promise<Recording> {
@@ -102,6 +113,15 @@ export class FileRunStore implements RunStore {
   async recordings(id: string): Promise<readonly number[]> {
     const names = await readdir(await this.folder(id));
     return names.flatMap((name) => RECORDING.exec(name)?.slice(1).map(Number) ?? []).sort((a, b) => a - b);
+  }
+
+  private async results(folder: string): Promise<Results | null> {
+    try {
+      return JSON.parse(await readFile(join(folder, RESULTS), 'utf8')) as Results; // our own file, moved into place whole
+    } catch (err) {
+      if (codeOf(err) === 'ENOENT') return null;
+      throw err;
+    }
   }
 
   private async folder(id: string): Promise<string> {

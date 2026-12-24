@@ -10,6 +10,7 @@ import { attemptPage, catchUp } from './history';
 import type { Host, Table } from './host';
 import type { Journal, Notes } from './journal';
 import { type Picture, SCREENSHOT_SIZES } from './pictures';
+import { markText, type Results, resultRows } from './score';
 import type { TurnResult } from './turn';
 
 interface Input {
@@ -49,10 +50,10 @@ function lastHurt({ events }: Journal): string {
 const WAIT = 'Then call "status" to wait for them: it answers as soon as they decide, or says they haven\'t yet. Keep asking, unless they say to stop.';
 
 /** What to tell an agent whose attempt is over, or null while it isn't. */
-function overText({ run, journal }: Table, where: string): string | null {
+function overText({ run, journal }: Table, results: Results | null, where: string): string | null {
   const { tics, state } = run.attempts.at(-1)!;
   if (state === 'died') return `You died after ${tics} tics: ${lastHurt(journal)}.\nWhether you get another attempt is up to the user, ${where}. If you learned something, note it with "comment". ${WAIT}`;
-  if (state === 'completed') return `You finished the level in ${tics} tics, with ${run.game.player!.health} health. Well played! There's nothing more to do: tell the user how it went.`;
+  if (results) return [`You finished the level! Your score is ${results.score.total}: ${markText(results.score)}.`, ...resultRows(results).map(([what, how, points]) => `${what}: ${how}${points && ` (${points})`}`), 'There\'s nothing more to do: tell the user how it went.'].join('\n');
   return null;
 }
 
@@ -85,11 +86,11 @@ export function createTools(host: Host): readonly Tool[] {
   /** The game, if it's the agent's move. */
   const playing = (): Table => {
     const table = seated();
-    const over = overText(table, host.where());
+    const over = overText(table, host.results, host.where());
     if (over) throw new Error(over);
     return table;
   };
-  return [
+  const tools: Tool[] = [
     {
       name: 'status',
       description: 'Which level you are on, how hard it is, and how each attempt has gone. If the user has something to decide, it waits a while for them. Costs no game time.',
@@ -98,6 +99,7 @@ export function createTools(host: Host): readonly Tool[] {
         await host.wait();
         const { map, skill, run } = seated();
         const lines = [`${map}, difficulty ${skill + 1} of 5`, ...run.attempts.map(({ number, tics, state }) => `attempt ${number}: ${state}, ${tics} tics${state === 'playing' ? ' in' : ''}`)];
+        if (host.results) lines.push(`score: ${host.results.score.total}`);
         if (host.state === 'died') lines.push(`The user hasn't decided yet whether you get another attempt, ${host.where()}. Call "status" again to keep waiting.`);
         return lines.join('\n');
       },
@@ -109,7 +111,7 @@ export function createTools(host: Host): readonly Tool[] {
       run: async (inputs) => {
         const table = playing();
         const result = await host.play(String(inputs['slip']), notesIn(inputs));
-        return overText(table, host.where()) ?? `${turnText(result, table.journal)}\n\n${table.look()}`;
+        return overText(table, host.results, host.where()) ?? `${turnText(result, table.journal)}\n\n${table.look()}`;
       },
     },
     {
@@ -161,6 +163,14 @@ export function createTools(host: Host): readonly Tool[] {
       },
     },
   ];
+  const counted = (tool: Tool): Tool => ({
+    ...tool,
+    run: (inputs) => {
+      host.called();
+      return tool.run(inputs);
+    },
+  });
+  return tools.map(counted);
 }
 
 /** A tool's inputs as JSON Schema, which is how MCP and web pages describe them. */

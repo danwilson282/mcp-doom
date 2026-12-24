@@ -19,12 +19,15 @@ export interface Loadout {
   readonly armor: { readonly type: 0 | 1 | 2; readonly points: number };
 }
 
+/** How many maps a game has, not counting the secret ones. */
+export const GAME_MAPS = 30;
+
 /**
- * How far through a 30-map game `map` is. A secret map counts as the one it
+ * How far through a game of `GAME_MAPS` `map` is, from 1. A secret map counts as the one it
  * comes back to. An episode is a whole game in 8 maps, so each of its maps
  * counts for 4. A map with a name of its own counts as the first.
  */
-function depth(map: string): number {
+export function mapDepth(map: string): number {
   const secret = /^(?:MAP3[12]|E\dM9)$/.test(map);
   const n = mapNumber(secret ? (nextMap(map, false) ?? map) : map);
   return Math.max(1, map.startsWith('E') ? 1 + (n - 1) * 4 : n);
@@ -32,7 +35,7 @@ function depth(map: string): number {
 
 /** What to start `map` with at `skill`. */
 export function loadoutFor(map: string, skill: Skill, overrides: Readonly<Record<string, Partial<Loadout>>> = OVERRIDES): Loadout {
-  const reached = TIERS.filter(({ from }) => from <= depth(map));
+  const reached = TIERS.filter(({ from }) => from <= mapDepth(map));
   const { ammo, armor } = reached.at(-1)!;
   const missing = NOT_IN_GAME.flatMap(({ maps, weapons }) => (maps.test(map) ? weapons : []));
   const all: WeaponType[] = [wp_fist, ...reached.flatMap(({ adds }) => adds)];

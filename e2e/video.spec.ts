@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { shortWad } from '../test/helpers/shortWad';
 import type { Host } from '../src/agent/host';
 import { MemoryRunStore } from '../src/agent/runStore';
 import { sk_medium } from '../src/core/game';
@@ -10,22 +11,6 @@ import { openHost } from '../src/platform/mcp/server';
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const REMARK = 'Found the way out! Did you SEE that?';
-
-/** Freedoom, but on MAP01 every plain two-sided line is an exit: a level that takes seconds. */
-function shortWad(): ArrayBuffer {
-  const wad = new Uint8Array(readFileSync(FREEDOOM2)).buffer;
-  const view = new DataView(wad);
-  const directory = view.getInt32(8, true);
-  const nameOf = (lump: number): string => String.fromCharCode(...new Uint8Array(wad, directory + lump * 16 + 8, 8)).replace(/\0.*/, '');
-  let map = 0;
-  while (nameOf(map) !== 'MAP01') map++;
-  const linedefs = directory + (map + 2) * 16;
-  const start = view.getInt32(linedefs, true);
-  for (let line = start; line < start + view.getInt32(linedefs + 4, true); line += 14) {
-    if (view.getUint16(line + 4, true) & 4 && view.getUint16(line + 6, true) === 0) view.setUint16(line + 6, 52, true); // W1 Exit
-  }
-  return wad;
-}
 
 /** Plays the video on the page, muted, and measures it. */
 const measure = (page: Page) =>
@@ -69,7 +54,7 @@ test.describe('the end of a level', () => {
   let host: Host;
   test.beforeEach(async () => {
     const store = new MemoryRunStore();
-    const wad = shortWad();
+    const wad = shortWad(FREEDOOM2);
     host = openHost({ wad, store });
     room = await openControlRoom({ host, store, wad, maps: ['MAP01'], port: 0 });
   });
