@@ -8,20 +8,101 @@ MCP-Doom is a source-port-style engine that is compatible with the classic 1993 
 
 > This project is not affiliated with id Software and ships no commercial game data. Tests and examples use [Freedoom](https://freedoom.github.io/), which is BSD-licensed.
 
+## Play it with an AI agent (MCP)
+
+You pick a level on a web page and watch. The agent plays, comments as it goes, and gets a score at the end.
+
+### 1. Install, once
+
+You need [Node 24+](https://nodejs.org) and [Claude Code](https://claude.com/claude-code), or another program that can start MCP servers.
+
+```bash
+git clone https://github.com/danwilson282/mcp-doom.git
+cd mcp-doom
+npm install
+```
+
+Then download [Freedoom](https://freedoom.github.io/download.html), and copy `freedoom2.wad` into the `wads/` folder.
+
+### 2. Connect your agent, once
+
+Make an empty folder for the agent to play in, and add the server there. Change `/path/to/mcp-doom` to where you cloned it:
+
+```bash
+mkdir -p ~/doom-player
+cd ~/doom-player
+claude mcp add mcp-doom -- npm run --silent --prefix /path/to/mcp-doom mcp -- freedoom2.wad
+```
+
+Keep `--silent`: without it, npm prints a line that breaks the connection. The folder is empty so that the agent has to play the level, not read the source code.
+
+### 3. Start a game
+
+1. In `~/doom-player`, run `claude`, and say: **"Play the game on the mcp-doom server."** Allow its tools when it asks.
+2. Open **http://localhost:1993**, the control room. If that port was taken, the agent will tell you the right address.
+3. Pick a map and a difficulty, and press **Start**. The agent begins to play, and you can watch.
+
+![The control room during a run: the agent's game, and its status beside it](docs/lessons/img/65-control-room.png)
+
+### 4. During and after
+
+- **If the agent dies,** press **Give it another attempt**, or start a new run. Only you can decide: the agent can't restart by itself.
+- **When it finishes the level,** you get its score and a replay with sound and commentary, which you can download as a video. Keep the tab in view while the replay plays.
+- **To watch an earlier attempt,** choose it under **Replays**.
+- **For another game,** press **Start** again, then tell the agent there's a new level to play.
+
+Close the agent and the control room stops too. Runs are kept in `runs/`.
+
+### Options
+
+These go at the end of the command in step 2:
+
+| Ending | What it does |
+|---|---|
+| `freedoom2.wad` | You pick the level on the page |
+| `freedoom2.wad MAP01 3` | Starts on MAP01 at difficulty 3 straight away. Difficulty goes from 1 to 5 |
+| `freedoom1.wad E1M1 2` | Another WAD from `wads/`, with its own map names |
+| `/full/path/to/other.wad` | A WAD kept somewhere else |
+
+To change them, run `claude mcp remove mcp-doom` in the same folder, then add it again. Two environment variables change the port (`MCP_DOOM_PORT`) and where runs are kept (`MCP_DOOM_RUNS`).
+
+For other MCP programs, the same command as JSON:
+
+```json
+{
+  "mcpServers": {
+    "mcp-doom": {
+      "command": "npm",
+      "args": ["run", "--silent", "--prefix", "/path/to/mcp-doom", "mcp", "--", "freedoom2.wad"]
+    }
+  }
+}
+```
+
+### If something's wrong
+
+| What you see | What to do |
+|---|---|
+| The agent has no game tools | Run `/mcp` in Claude Code to see whether `mcp-doom` is connected. Check the path in step 2, and that `npm install` has finished |
+| `freedoom2.wad not found` | Put the file in the repo's `wads/` folder, not the agent's |
+| Nothing at http://localhost:1993 | The page only runs while the agent's program does. Start it first, or ask the agent for the address |
+| "Agent disconnected" on the page | The agent's program has closed. Start it again, and the page reconnects by itself |
+| The agent has stopped playing | Tell it to carry on. It keeps a journal, so it can pick up where it was |
+
 ## Why this exists
 
 The project has two goals:
 
 1. **To learn how a classic game engine works.** The engine is built one small lesson at a time: binary formats, fixed-point maths, BSP trees, software rendering, the playsim, monster AI, audio and more. Each lesson explains the problem first and the 1993 hardware constraints behind it (386/486 CPU, no FPU, 4–8 MB RAM, 320×200 VGA). Then it builds the solution test-first and maps it back to the matching function in the GPL linuxdoom source.
-2. **To give AI agents a game to play and be benchmarked on.** Once the engine is complete, a Node **MCP server** will wrap it so that agents can start a game, send inputs, observe the result and be scored. Every design decision is made with this in mind.
+2. **To give AI agents a game to play and be benchmarked on.** A Node **MCP server** wraps the engine, so that an agent can take turns, see the result and be scored. Every design decision is made with this in mind.
 
 ## Design: a deterministic core
 
 The engine is built so that it can run headless, be replayed and be scored the same way every time:
 
-- **Pure core.** `src/core` is plain TypeScript with no DOM and no Node APIs. A compile-time config and an architecture test enforce this. Platforms (the browser now, Node later) inject the WAD bytes and the inputs, and the core returns plain data.
+- **Pure core.** `src/core` is plain TypeScript with no DOM and no Node APIs. A compile-time config and an architecture test enforce this. Platforms (the browser and Node) inject the WAD bytes and the inputs, and the core returns plain data.
 - **Deterministic simulation.** The sim uses 16.16 fixed-point maths, binary angles with lookup-table trig, a fixed 35 Hz tic and the original 256-entry RNG table. It never reads the wall clock or calls `Math.random`. The same WAD, map, skill and inputs always produce the same game.
-- **The original's input and output.** Input is a `TicCmd` (forward, strafe, turn, buttons). This is also the agent's action space. Output is a 320×200 framebuffer of palette indices, which gives exact, hashable screenshots.
+- **The original's input and output.** Input is a `TicCmd` (forward, strafe, turn, buttons). An agent's commands are turned into these too. Output is a 320×200 framebuffer of palette indices, which gives exact, hashable screenshots.
 
 ```mermaid
 flowchart LR
@@ -31,14 +112,17 @@ flowchart LR
     end
     Browser["Browser shell<br/>(keyboard, canvas, WebAudio)"] -- TicCmds --> Core
     Core -- framebuffer + sound events --> Browser
-    MCP["MCP server (future)<br/>new_game · step · observe<br/>screenshot · snapshot/restore"] -- TicCmds --> Core
-    Core -- observations --> MCP
+    MCP["MCP server<br/>status · play · comment · look<br/>screenshot · map · history"] -- TicCmds --> Core
+    Core -- "what the player sees" --> MCP
     Agent[AI agent] <--> MCP
+    MCP -- "inputs and comments" --> Room["Control room<br/>(web page: watch, replay, score)"]
 ```
 
-### The MCP and benchmarking phase (planned)
+### How an agent plays
 
-Lesson 58 builds a headless `Session` API (`createSession({ wad, map, skill })`, `step(cmds, n)`, `observe()`, `screenshot()`, plus snapshot and restore). The MCP server then exposes it to agents as the tools `new_game`, `step`, `observe`, `screenshot` and `snapshot`/`restore`, returning text summaries alongside images. Because runs are deterministic, the same agent can be replayed and different agents can be compared fairly on the same maps. That makes it possible to benchmark them on kills, items, secrets, time taken and level completion.
+The game stands still while the agent thinks. Each turn, it sends a short command such as `forward 20, left 90 + fire 10`, and gets back what the player would see, as text. It can ask for a picture or a map when words aren't enough. It isn't told how the game works: it finds out by playing, and keeps notes in a journal.
+
+A finished level gets a mark out of 100 for kills, time and health, less for each death. The score multiplies that by the difficulty and the level. Runs are deterministic, so every attempt can be replayed exactly, and agents can be compared fairly on the same maps. The rules are in [`docs/mcp-requirements.md`](docs/mcp-requirements.md).
 
 ## Getting started
 
@@ -58,15 +142,16 @@ npm test                 # Jest unit tests
 npm run test:e2e         # Playwright browser tests
 npm run typecheck        # type-check the app and the DOM-free core
 npm run check            # all of the above
+npm run wad-info -- freedoom2.wad MAP01   # look inside a WAD
 ```
 
 Tests that need a real WAD use `describeIfWad(...)`. They skip with a message if the file isn't in `wads/`, so the suite passes without one.
 
-More commands arrive as the course goes on. For example, Lesson 04 adds `npm run wad-info -- <wad> [lump|map]` for inspecting WAD contents.
+To play it yourself, run `npm run dev` and open the address it prints.
 
 ## Using it as a learning project
 
-The course has **59 lessons in 14 phases**, from reading binary data up to a headless runner ready for MCP. The full plan is in [`docs/CURRICULUM.md`](docs/CURRICULUM.md), and the current status is in [`docs/PROGRESS.md`](docs/PROGRESS.md).
+The course runs from **Lesson 00 to 71, in 16 phases**: from reading binary data up to AI agents playing the finished engine. The full plan is in [`docs/CURRICULUM.md`](docs/CURRICULUM.md), and the current status is in [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 | Phase | Lessons | Outcome |
 |---|---|---|
@@ -84,6 +169,8 @@ The course has **59 lessons in 14 phases**, from reading binary data up to a hea
 | 11. Combat | 41–48 | Weapons, monster AI, damage, level flow |
 | 12. UI, audio & polish | 49–56 | HUD, menus, wipes, sound, music |
 | 13. Capstone & hand-off | 57–58 | Demo playback, headless runner for MCP |
+| 14. Agents play (MCP) | 59–70 | The MCP server, the control room, replays, videos and scores |
+| 15. In the browser (WebMCP) | 71 | Exploratory: the same tools from a web page |
 
 ### Every lesson lives on its own branch
 
@@ -114,12 +201,14 @@ The course is designed to be taught by an AI agent in [Claude Code](https://clau
 
 ```
 src/core/          pure, deterministic engine: wad, math, map, render, sim, game, audio, ui
-src/platform/      browser shell now; Node headless runner later (Lesson 58)
+src/agent/         what an agent plays through: turns, the view as text, journal, score
+src/platform/      browser shell and control room, Node files, the MCP server
 tools/             CLIs, run with tsx
 test/helpers/      synthetic WAD builder, describeIfWad, framebuffer helpers
 e2e/               Playwright specs
 docs/              curriculum, progress, architecture, lesson notes
 wads/              your WAD files (gitignored)
+runs/              agents' runs: journals, recordings and results (gitignored)
 ```
 
 See [`docs/architecture.md`](docs/architecture.md) for the tic/frame loop and the module map.
