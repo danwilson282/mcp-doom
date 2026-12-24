@@ -1,5 +1,5 @@
 // What an agent can do, as a list of tools: a name, a description, the
-// inputs, and a function that answers in text. This is the whole of an
+// inputs, and a function that answers in text, or with a picture. This is the whole of an
 // agent's reach. It knows nothing of MCP: whatever connects an agent (the
 // MCP server; a web page, Lesson 71) lists these and passes calls through.
 //
@@ -8,6 +8,7 @@
 import { attemptPage, catchUp } from './history';
 import type { Host, Table } from './host';
 import type { Journal } from './journal';
+import { type Picture, SCREENSHOT_SIZES } from './pictures';
 import type { TurnResult } from './turn';
 
 interface Input {
@@ -15,19 +16,25 @@ interface Input {
   /** For the agent, as the tool's own is. */
   readonly description: string;
   readonly required?: boolean;
+  /** The only values it can have. */
+  readonly choices?: readonly string[];
 }
+
+/** What a tool answers: words, and perhaps a picture that goes with them. */
+type Said = string | { readonly text: string; readonly picture: Picture };
 
 export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly inputs: Readonly<Record<string, Input>>;
   /** Given inputs that have been checked. A mistake throws, with a message that says what to do instead. */
-  readonly run: (inputs: Readonly<Record<string, string | number | undefined>>) => string | Promise<string>;
+  readonly run: (inputs: Readonly<Record<string, string | number | undefined>>) => Said | Promise<Said>;
 }
 
 /** An answer, or what was wrong with the question. */
 export interface Answer {
   readonly text: string;
+  readonly picture?: Picture;
   readonly isError: boolean;
 }
 
@@ -99,6 +106,21 @@ export function createTools(host: Host): readonly Tool[] {
       run: () => playing().look(),
     },
     {
+      name: 'screenshot',
+      description: 'The view as a picture. Good for telling what something is, or making sense of an odd room. Costs no game time.',
+      inputs: { size: { type: 'string', choices: SCREENSHOT_SIZES, description: '"original", 320 by 200, if you leave it out; "small" is half as big each way: fewer tokens, less detail.' } },
+      run: ({ size }) => ({ text: 'what you see now', picture: seated().screenshot(size === 'small' ? 'small' : 'original') }),
+    },
+    {
+      name: 'map',
+      description: 'A picture of the level from above, showing only the walls you have seen so far in this attempt. Good when you are lost, or looking for a way you haven\'t tried. Costs no game time.',
+      inputs: {},
+      run: () => {
+        const { picture, across } = seated().mapPicture();
+        return { text: `north is up, and the white arrow is you: the picture is ${across} units across. Red lines are walls, brown ones are where the floor changes height, and yellow ones where the ceiling does.`, picture };
+      },
+    },
+    {
       name: 'history',
       description: 'With no inputs: a short summary of everything so far, enough to carry on from after clearing your context. With an attempt: that attempt in detail, a page at a time. Costs no game time.',
       inputs: {
@@ -116,10 +138,10 @@ export function createTools(host: Host): readonly Tool[] {
 }
 
 /** A tool's inputs as JSON Schema, which is how MCP and web pages describe them. */
-export function inputSchema({ inputs }: Tool): { type: 'object'; properties: Record<string, { type: string; description: string }>; required: string[]; additionalProperties: false } {
+export function inputSchema({ inputs }: Tool): { type: 'object'; properties: Record<string, { type: string; description: string; enum?: readonly string[] }>; required: string[]; additionalProperties: false } {
   return {
     type: 'object',
-    properties: Object.fromEntries(Object.entries(inputs).map(([name, { type, description }]) => [name, { type, description }])),
+    properties: Object.fromEntries(Object.entries(inputs).map(([name, { type, description, choices }]) => [name, { type, description, ...(choices && { enum: choices }) }])),
     required: Object.keys(inputs).filter((name) => inputs[name]!.required),
     additionalProperties: false,
   };
@@ -131,8 +153,9 @@ function checkInputs({ name: tool, inputs }: Tool, value: unknown): Record<strin
   const checked: Record<string, string | number> = {};
   for (const [name, given] of Object.entries(value)) {
     if (!Object.hasOwn(inputs, name)) throw new Error(`${tool} has no input called "${name}"; it takes ${Object.keys(inputs).join(', ') || 'none'}`);
-    const { type } = inputs[name]!;
+    const { type, choices } = inputs[name]!;
     if (type === 'string' ? typeof given !== 'string' : !Number.isInteger(given)) throw new Error(`"${name}" must be ${type === 'string' ? 'text' : 'a whole number'}, not ${JSON.stringify(given)}`);
+    if (choices && !choices.some((choice) => choice === given)) throw new Error(`"${name}" must be ${choices.join(' or ')}, not ${JSON.stringify(given)}`);
     checked[name] = given as string | number; // checked just above
   }
   const missing = Object.keys(inputs).find((name) => inputs[name]!.required && !Object.hasOwn(checked, name));
@@ -145,7 +168,8 @@ export async function callTool(tools: readonly Tool[], name: string, input: unkn
   try {
     const tool = tools.find((t) => t.name === name);
     if (!tool) throw new Error(`there's no tool called "${name}"; use ${tools.map((t) => t.name).join(', ')}`);
-    return { text: await tool.run(checkInputs(tool, input)), isError: false };
+    const said = await tool.run(checkInputs(tool, input));
+    return { ...(typeof said === 'string' ? { text: said } : said), isError: false };
   } catch (err) {
     return { text: err instanceof Error ? err.message : String(err), isError: true };
   }

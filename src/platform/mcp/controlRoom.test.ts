@@ -22,7 +22,8 @@ async function open(port = 0): Promise<{ room: ControlRoom; host: Host }> {
       const loadout = loadoutFor(map, skill);
       const run = specRun({ ...TWO_ROOM_MAP, sectors: TWO_ROOM_MAP.sectors.map((s) => ({ ...s, special: 16 })), things: [{ x: 64, y: 64, angle: 90, type: 1 }] }, loadout, skill);
       const snapshot = () => ({ map, skill, nomonsters: false, loadout, cmds: [], hash: stateHash(run.game) });
-      return { run, journal: new Journal(run, FREEDOOM_LOOKS), look: () => '', snapshot, map, skill, save: async () => {} };
+      const picture = { width: 0, height: 0, pixels: new Uint8Array(), palette: new Uint8Array(768) };
+      return { run, journal: new Journal(run, FREEDOOM_LOOKS), look: () => '', screenshot: () => picture, mapPicture: () => ({ picture, across: 0 }), snapshot, map, skill, save: async () => {} };
     },
   });
   const room = await openControlRoom({ host, wad: WAD, maps: ['MAP01', 'MAP02'], port, pages: (_, res) => void res.writeHead(404).end() });

@@ -7,6 +7,7 @@ import { FREEDOOM_LOOKS } from './config/looks';
 import { Host, type HostOptions } from './host';
 import { Journal } from './journal';
 import { type Loadout, loadoutFor } from './loadout';
+import { mapPicture } from './pictures';
 import { callTool, createTools, inputSchema } from './tools';
 
 const KIT: Loadout = { ...loadoutFor('MAP04', sk_medium), armor: { type: 0, points: 0 } };
@@ -36,6 +37,8 @@ async function seat({ angle = 90, things = [], floor = 0, line = 0 }: Setup = {}
         run,
         journal: new Journal(run, FREEDOOM_LOOKS),
         look: () => `the view at ${run.attempts.at(-1)!.tics}`,
+        screenshot: (size) => ({ width: size === 'small' ? 1 : 2, height: 1, pixels: new Uint8Array(size === 'small' ? 1 : 2), palette: new Uint8Array(768) }),
+        mapPicture: () => mapPicture(run.game, new Uint8Array(768)),
         snapshot: () => ({ map, skill, nomonsters: false, loadout: KIT, cmds: [], hash: stateHash(run.game) }),
         map,
         skill,
@@ -63,8 +66,8 @@ const mistake = async (tools: ReturnType<typeof createTools>, name: string, inpu
 describe('the menu', () => {
   const tools = createTools(new Host({ open: () => Promise.reject(new Error('not here')) }));
 
-  it('is these four, and nothing to choose a map, restart, cheat, save or load with', () => {
-    expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'look', 'history']);
+  it('is these six, and nothing to choose a map, restart, cheat, save or load with', () => {
+    expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'look', 'screenshot', 'map', 'history']);
     const words = JSON.stringify(tools.map((tool) => [tool.name, tool.description, inputSchema(tool)]));
     expect(words).not.toMatch(/snapshot|restore|cheat|menu|new game/i);
   });
@@ -76,7 +79,8 @@ describe('the menu', () => {
       required: ['slip'],
       additionalProperties: false,
     });
-    expect(inputSchema(tools[3]!)).toMatchObject({ properties: { attempt: { type: 'integer' }, page: { type: 'integer' } }, required: [] });
+    expect(inputSchema(tools[3]!)).toMatchObject({ properties: { size: { type: 'string', enum: ['original', 'small'] } }, required: [] });
+    expect(inputSchema(tools[5]!)).toMatchObject({ properties: { attempt: { type: 'integer' }, page: { type: 'integer' } }, required: [] });
   });
 });
 
@@ -126,6 +130,27 @@ describe('the others', () => {
     expect(saves()).toBe(0);
   });
 
+  it('screenshot: the picture, original unless you say; no time passes', async () => {
+    const { host, tools } = await seat();
+    expect(await callTool(tools, 'screenshot', {})).toMatchObject({ isError: false, picture: { width: 2 }, text: expect.stringMatching(/./) });
+    expect(await callTool(tools, 'screenshot', { size: 'small' })).toMatchObject({ picture: { width: 1 } });
+    expect(await callTool(tools, 'look', {})).not.toHaveProperty('picture');
+    expect(host.table!.run.attempts[0]!.tics).toBe(0);
+  });
+
+  it('map: the picture, and how to read it', async () => {
+    const { tools } = await seat();
+    const { text, picture } = await callTool(tools, 'map', {});
+    expect(picture).toMatchObject({ width: 320, height: 200 });
+    expect(text).toMatch(/^north is up, .*: the picture is \d+ units across/);
+  });
+
+  it('either still works after a death: to see what went wrong', async () => {
+    const { host, tools } = await seat({ floor: 16 });
+    while (host.state === 'playing') await ask(tools, 'play', { slip: 'wait 70' });
+    for (const name of ['screenshot', 'map']) expect(await callTool(tools, name, {})).toMatchObject({ isError: false });
+  });
+
   it('history: catch me up, or one attempt, a page at a time', async () => {
     const { tools } = await seat();
     await ask(tools, 'play', { slip: 'wait 5' });
@@ -139,7 +164,7 @@ describe('the others', () => {
 describe('while it’s the user’s move', () => {
   it('before a game: every tool says who to wait for', async () => {
     const tools = createTools(new Host({ where: () => 'at the desk', open: () => Promise.reject(new Error('not here')) }));
-    for (const [name, input] of [['status', {}], ['look', {}], ['history', {}], ['play', { slip: 'wait 5' }]] as const) {
+    for (const [name, input] of [['status', {}], ['look', {}], ['screenshot', {}], ['map', {}], ['history', {}], ['play', { slip: 'wait 5' }]] as const) {
       expect(await mistake(tools, name, input)).toMatch(/^There's no game yet: the user picks the level, at the desk\./);
     }
   });
@@ -169,8 +194,9 @@ describe('mistakes come back as advice, and cost nothing', () => {
     ['play', 'wait 5', /^the inputs must be an object/],
     ['play', null, /^the inputs must be an object/],
     ['history', { attempt: 1.5 }, /^"attempt" must be a whole number, not 1.5/],
+    ['screenshot', { size: 'huge' }, /^"size" must be original or small, not "huge"/],
     ['look', { far: true }, /^look has no input called "far"; it takes none/],
-    ['restart', {}, /^there's no tool called "restart"; use status, play, look, history/],
+    ['restart', {}, /^there's no tool called "restart"; use status, play, look, screenshot, map, history/],
   ])('%s %j', async (name, input, says) => {
     const { host, tools } = await seat();
     expect(await mistake(tools, name, input)).toMatch(says);

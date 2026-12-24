@@ -49,11 +49,11 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
     return { client, store };
   }
 
-  it('greets an agent with the briefing, and its four tools', async () => {
+  it('greets an agent with the briefing, and its six tools', async () => {
     const { client } = await connect('MAP01');
     expect(client.getInstructions()).toBe(briefing());
     const { tools } = await client.listTools();
-    expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'look', 'history']);
+    expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'look', 'screenshot', 'map', 'history']);
     expect(tools[1]).toMatchObject({ inputSchema: { type: 'object', required: ['slip'] } });
   });
 
@@ -72,6 +72,22 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
     const { info, events } = await store.load(id!);
     expect(info).toMatchObject({ map: 'MAP10', skill: sk_hard });
     expect(events.at(-1)).toMatchObject({ kind: 'end', state: 'died' });
+  });
+
+  it('sends pictures as PNG files', async () => {
+    const { client } = await connect('MAP01');
+    const picture = async (name: string, args: Record<string, unknown> = {}): Promise<number[]> => {
+      const { content } = await client.callTool({ name, arguments: args });
+      const [image, words] = content as { type: string; data: string; mimeType: string }[];
+      expect(image).toMatchObject({ type: 'image', mimeType: 'image/png' });
+      expect(words).toMatchObject({ type: 'text' });
+      const file = Buffer.from(image!.data, 'base64');
+      expect(file.subarray(1, 4).toString('latin1')).toBe('PNG');
+      return [file.readUInt32BE(16), file.readUInt32BE(20)]; // its width and height
+    };
+    expect(await picture('screenshot')).toEqual([320, 200]);
+    expect(await picture('screenshot', { size: 'small' })).toEqual([160, 100]);
+    expect(await picture('map')).toEqual([320, 200]);
   });
 
   it('a mistake is a tool error an agent can read, not a broken connection', async () => {
