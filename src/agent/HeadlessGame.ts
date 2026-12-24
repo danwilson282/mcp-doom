@@ -119,24 +119,45 @@ function kindOf({ info, flags }: Mobj): VisibleThing['kind'] {
   return flags & MF_MISSILE ? 'missile' : 'other';
 }
 
+/** What to look for things in: the parts of a `Game` it takes. */
+type Scene = Pick<Game, 'level' | 'player' | 'world'>;
+
+const bearingOf = (mo: Mobj, thing: Mobj): number => ((pointToAngle2(mo.x, mo.y, thing.x, thing.y) - mo.angle) | 0) * DEGREES;
+
 /**
  * The things in front of the player with nothing solid between: the
  * monsters' own test for whether they can see you (`checkSight`), the other
- * way round. Nearest first. It can tell you more than the screen does: it
- * takes no notice of the light, so it lists things too dark to make out.
+ * way round. It can tell you more than the screen does: it takes no notice
+ * of the light, so it finds things too dark to make out.
  */
-export function thingsInView({ level, player, world }: Pick<Game, 'level' | 'player' | 'world'>): VisibleThing[] {
+function mobjsInView({ level, player, world }: Scene, wanted: (thing: Mobj) => boolean = () => true): Mobj[] {
   if (!level || !player || !world) return [];
   const { mo } = player;
-  const seen: VisibleThing[] = [];
+  const seen: Mobj[] = [];
   for (const thing of world.thinkers) {
-    if (!(thing instanceof Mobj) || thing === mo || thing.removed || thing.flags & MF_NOSECTOR) continue;
-    const bearing = ((pointToAngle2(mo.x, mo.y, thing.x, thing.y) - mo.angle) | 0) * DEGREES;
-    if (Math.abs(bearing) > HALF_VIEW || !checkSight(level, mo, thing)) continue;
-    const distance = Math.hypot(thing.x - mo.x, thing.y - mo.y) / FRACUNIT;
-    seen.push({ type: thing.info.name, kind: kindOf(thing), distance, bearing, x: thing.x / FRACUNIT, y: thing.y / FRACUNIT });
+    if (!(thing instanceof Mobj) || thing === mo || thing.removed || thing.flags & MF_NOSECTOR || !wanted(thing)) continue;
+    if (Math.abs(bearingOf(mo, thing)) <= HALF_VIEW && checkSight(level, mo, thing)) seen.push(thing);
   }
-  return seen.sort((a, b) => a.distance - b.distance);
+  return seen;
+}
+
+/** The live monsters in view: the game's own objects, so you can tell whether you've seen one before. */
+export const monstersInView = (scene: Scene): Mobj[] => mobjsInView(scene, (thing) => kindOf(thing) === 'monster');
+
+/** Everything in view (`mobjsInView`), described. Nearest first. */
+export function thingsInView(scene: Scene): VisibleThing[] {
+  const mo = scene.player?.mo;
+  if (!mo) return [];
+  return mobjsInView(scene)
+    .map((thing) => ({
+      type: thing.info.name,
+      kind: kindOf(thing),
+      distance: Math.hypot(thing.x - mo.x, thing.y - mo.y) / FRACUNIT,
+      bearing: bearingOf(mo, thing),
+      x: thing.x / FRACUNIT,
+      y: thing.y / FRACUNIT,
+    }))
+    .sort((a, b) => a.distance - b.distance);
 }
 
 /** Everything drawn, loaded from the WAD once. */

@@ -2,12 +2,12 @@ import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { describeIfWad } from '../../test/helpers/describeIfWad';
 import type { MapSpec } from '../../test/helpers/mapBuilder';
-import { specLevels } from '../../test/helpers/specLevels';
+import { specRun } from '../../test/helpers/specRun';
 import { TWO_ROOM_MAP } from '../../test/helpers/twoRoomMap';
-import { BT_ATTACK, BT_USE, emptyTicCmd, Game, sk_hard, sk_medium, stateHash, type TicCmd } from '../core/game';
+import { BT_ATTACK, BT_USE, emptyTicCmd, sk_hard, sk_medium, stateHash, type TicCmd } from '../core/game';
 import { HeadlessGame } from './HeadlessGame';
-import { applyLoadout, type Loadout, loadoutFor, loadoutLine } from './loadout';
-import { type Playable, Run } from './run';
+import { type Loadout, loadoutFor, loadoutLine } from './loadout';
+import { Run } from './run';
 
 const cmd = (c: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...c });
 const WAIT = cmd({});
@@ -28,27 +28,7 @@ const DEADLY_EXIT = rooms(16, 52);
 
 const KIT: Loadout = { ...loadoutFor('MAP04', sk_medium), armor: { type: 0, points: 0 } };
 
-/** A game on a made-up map, with nothing to draw. */
-function play(spec: MapSpec): Run {
-  const start = (): Game => {
-    const game = new Game();
-    game.levels = specLevels({ MAP01: spec, MAP02: spec });
-    game.initNew(sk_medium, 'MAP01');
-    applyLoadout(game, KIT);
-    return game;
-  };
-  let game = start();
-  const playable: Playable = {
-    get game() {
-      return game;
-    },
-    tick: (c) => game.tick(c),
-    restart: () => {
-      game = start();
-    },
-  };
-  return new Run(playable);
-}
+const play = (spec: MapSpec): Run => specRun(spec, KIT);
 
 /** Plays until the attempt ends, and says how many tics that took. */
 function until(run: Run, c: TicCmd, limit = 5000): number {

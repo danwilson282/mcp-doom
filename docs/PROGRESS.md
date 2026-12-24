@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 60 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
+**Current lesson:** 61 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -93,7 +93,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 57 | Demo playback: the determinism test | done | lesson/57-demo-playback | 2026-12-23 | skipped |
 | 58 | Headless runner: hand-off to the MCP phase | done | lesson/58-headless-runner | 2026-12-23 | skipped |
 | 59 | A run: loadouts & attempts | done | lesson/59-a-run-loadouts-attempts | 2026-12-24 | skipped |
-| 60 | Command slips | todo | | | |
+| 60 | Command slips | done | lesson/60-command-slips | 2026-12-24 | skipped |
 | 61 | What's in view: monsters & things | todo | | | |
 | 62 | What's in view: the room | todo | | | |
 | 63 | The journal: remembering a run | todo | | | |
@@ -289,3 +289,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 59: new pure layer `src/agent`. Lesson 58's session moved there as `HeadlessGame`; `platform/node/Session.ts` only adds PNGs. `loadoutFor`/`applyLoadout` (tiers in `config/loadouts.ts`, no overrides yet), saved in the snapshot. `Run` stops on the tic of a death or exit; an exit on the same tic as a death counts as completed. Each attempt restarts the random numbers.
 - 2026-12-24 · Lesson 59: quiz skipped; take it later with `/quiz 59`.
 - 2026-12-24 · Fixed a flaky browser test from Lesson 48c (`e2e/boss.spec.ts`): its two simulations shared a renderer, whose fuzz position carries on from the last frame drawn.
+- 2026-12-24 · Lesson 60: `slipToCmds` (`src/agent/slip.ts`) turns "forward 10, left 90 + fire, use" into ticcmds (comma: then; plus: at once), and `playTurn` (`turn.ts`) runs them until done, the limit (70 tics, 17 with a monster in view), hurt, a new monster, death or exit. Bad slips throw a `SlipError` before anything runs. Left for Lesson 61: a turn also stops for monsters too dark to see.
+- 2026-12-24 · Lesson 60: quiz skipped; take it later with `/quiz 60`.
