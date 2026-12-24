@@ -51,11 +51,11 @@ src/
     game/               # game state machine: levels, skill, ticcmds, demos (g_game)
     audio/              # format DECODERS only (DMX sounds, MUS); no playback
     ui/                 # menus, HUD, status bar, wipes, drawn into the framebuffer
-  agent/                # PURE too: what an AI agent plays through (headless game, runs, loadouts, command slips, `view/`: what it sees, as text). Imports core only
+  agent/                # PURE too: what an AI agent plays through (headless game, runs, loadouts, command slips, `view/`: what it sees, as text, its journal). Imports core only
     config/             # its tunable numbers, data only
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
-    node/               # Session: the headless game plus PNG files, for the MCP server
+    node/               # Session: the headless game plus PNG files; FileRunStore: runs kept on disk under `runs/` (gitignored); for the MCP server
 tools/                  # CLIs (e.g. wad-info), run with tsx
 test/helpers/           # synthetic WAD builder, describeIfWad(), framebuffer helpers
 e2e/                    # Playwright specs + screenshot baselines

@@ -33,3 +33,15 @@ export const ROOM_CHARS = 1000;
 export const MESSAGE_CHARS = 100;
 /** The most the whole view may take, about 500 tokens: status, message, things and room, each within its own limit. */
 export const VIEW_CHARS = 2000;
+/** The longest a comment, or something learned, can be. The rest is cut. */
+export const NOTE_CHARS = 140;
+/** The most a "catch me up" may take: about 600 tokens. */
+export const CATCH_UP_CHARS = 2500;
+/** The most of that for lessons learned. */
+export const LEARNED_CHARS = 700;
+/** The most a page of one attempt's history may take: about 400 tokens. */
+export const PAGE_CHARS = 1500;
+/** In a catch-up, for each attempt: how many places, different causes of damage, different messages, and comments. */
+export const RECALL = { places: 10, hurts: 6, messages: 6, said: 2 } as const;
+/** How far apart, in map units, two places have to be to be worth telling apart. */
+export const PLACE_GAP = 200;
