@@ -5,8 +5,9 @@ import { BT_ATTACK, emptyTicCmd, sk_easy, sk_hard, type TicCmd } from '../core/g
 import { ANG180, FRACUNIT } from '../core/math';
 import { mobjinfo, mobjType } from '../core/sim/info';
 import { spawnMobj } from '../core/sim';
-import { checkCmd, HeadlessGame, type Snapshot, thingsInView } from './HeadlessGame';
+import { checkCmd, HeadlessGame, type Snapshot } from './HeadlessGame';
 import { loadoutFor } from './loadout';
+import { thingsInView } from './view/things';
 
 const cmd = (c: Partial<TicCmd>): TicCmd => ({ ...emptyTicCmd(), ...c });
 const RUN = cmd({ forwardmove: 50 });

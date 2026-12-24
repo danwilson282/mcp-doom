@@ -5,9 +5,9 @@
 // with a monster in view, and ends early when something happens that would
 // make a person change their mind.
 import { MAX_TICS, MAX_TICS_IN_DANGER } from './config/limits';
-import { monstersInView } from './HeadlessGame';
 import type { Run } from './run';
 import { slipToCmds } from './slip';
+import { monstersInView } from './view/things';
 
 /**
  * Why a turn ended: the slip was `done`; it was longer than a turn can be

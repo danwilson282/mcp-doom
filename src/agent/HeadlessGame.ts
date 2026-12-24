@@ -7,7 +7,7 @@
 // neither Node nor a browser: Node's `Session` adds PNG files to it.
 import { Game, type GameState, MAXPLMOVE, type Skill, sk_medium, stateHash, type TicCmd } from '../core/game';
 import { loadLevel } from '../core/map';
-import { FRACUNIT, pointToAngle2 } from '../core/math';
+import { FRACUNIT } from '../core/math';
 import { STATUS_BAR_COLOR } from '../core/render/debugViews';
 import { loadFlats } from '../core/render/flats';
 import { Framebuffer } from '../core/render/Framebuffer';
@@ -17,10 +17,8 @@ import { skyTextureNum } from '../core/render/sky';
 import { initSprites } from '../core/render/sprites';
 import { loadTextures, type Textures } from '../core/render/textures';
 import { setupFrame } from '../core/render/view';
-import { Mobj, playerSpritesView, playerStats, type PlayerStats } from '../core/sim';
+import { playerSpritesView, playerStats, type PlayerStats } from '../core/sim';
 import { sprnames } from '../core/sim/info';
-import { MF_CORPSE, MF_COUNTKILL, MF_MISSILE, MF_NOSECTOR, MF_SPECIAL } from '../core/sim/mobjFlags';
-import { checkSight } from '../core/sim/sight';
 import { initPicAnimation } from '../core/sim/specials/animations';
 import { type FinaleGraphics, loadFinale } from '../core/ui/finale';
 import { type Font, loadFont } from '../core/ui/font';
@@ -30,6 +28,7 @@ import { loadStatusBar, type StatusBarGraphics } from '../core/ui/statusbar';
 import { loadTitlePictures, type TitlePictures } from '../core/ui/title';
 import { listMaps, Wad } from '../core/wad';
 import { applyLoadout, type Loadout } from './loadout';
+import { thingsInView, type VisibleThing } from './view/things';
 
 export interface HeadlessOptions {
   /** The WAD file's bytes: a whole game's, not an add-on's. */
@@ -42,19 +41,6 @@ export interface HeadlessOptions {
   readonly nomonsters?: boolean;
   /** What to start the map with, in place of a pistol and 50 bullets. */
   readonly loadout?: Loadout | null;
-}
-
-/** Something the player can see. */
-export interface VisibleThing {
-  /** What it is, by its name in `mobjinfo`: MT_TROOP. */
-  readonly type: string;
-  readonly kind: 'monster' | 'corpse' | 'item' | 'missile' | 'other';
-  /** From the player, in map units. */
-  readonly distance: number;
-  /** How far round from straight ahead, in degrees: left is positive, as angles are. */
-  readonly bearing: number;
-  readonly x: number;
-  readonly y: number;
 }
 
 /** What the player sees and knows. Yours to keep: the game doesn't touch it again. */
@@ -97,8 +83,6 @@ export interface Snapshot {
 type Start = Omit<Snapshot, 'cmds' | 'hash'>;
 
 const DEGREES = 360 / 2 ** 32;
-/** Half the view's width: it's 90 degrees across. */
-const HALF_VIEW = 45;
 
 /** Throws if `cmd` isn't something a player at the keyboard could do. An agent's could be anything, and one NaN would spread through the whole sim. */
 export function checkCmd(cmd: TicCmd): void {
@@ -110,54 +94,6 @@ export function checkCmd(cmd: TicCmd): void {
   check('sidemove', -MAXPLMOVE, MAXPLMOVE);
   check('angleturn', -0x8000, 0x7fff);
   check('buttons', 0, 0x7f); // the top bit means a pause or a save (BT_SPECIAL)
-}
-
-function kindOf({ info, flags }: Mobj): VisibleThing['kind'] {
-  if (flags & MF_CORPSE) return 'corpse';
-  if (flags & MF_COUNTKILL || info.name === 'MT_SKULL') return 'monster';
-  if (flags & MF_SPECIAL) return 'item';
-  return flags & MF_MISSILE ? 'missile' : 'other';
-}
-
-/** What to look for things in: the parts of a `Game` it takes. */
-type Scene = Pick<Game, 'level' | 'player' | 'world'>;
-
-const bearingOf = (mo: Mobj, thing: Mobj): number => ((pointToAngle2(mo.x, mo.y, thing.x, thing.y) - mo.angle) | 0) * DEGREES;
-
-/**
- * The things in front of the player with nothing solid between: the
- * monsters' own test for whether they can see you (`checkSight`), the other
- * way round. It can tell you more than the screen does: it takes no notice
- * of the light, so it finds things too dark to make out.
- */
-function mobjsInView({ level, player, world }: Scene, wanted: (thing: Mobj) => boolean = () => true): Mobj[] {
-  if (!level || !player || !world) return [];
-  const { mo } = player;
-  const seen: Mobj[] = [];
-  for (const thing of world.thinkers) {
-    if (!(thing instanceof Mobj) || thing === mo || thing.removed || thing.flags & MF_NOSECTOR || !wanted(thing)) continue;
-    if (Math.abs(bearingOf(mo, thing)) <= HALF_VIEW && checkSight(level, mo, thing)) seen.push(thing);
-  }
-  return seen;
-}
-
-/** The live monsters in view: the game's own objects, so you can tell whether you've seen one before. */
-export const monstersInView = (scene: Scene): Mobj[] => mobjsInView(scene, (thing) => kindOf(thing) === 'monster');
-
-/** Everything in view (`mobjsInView`), described. Nearest first. */
-export function thingsInView(scene: Scene): VisibleThing[] {
-  const mo = scene.player?.mo;
-  if (!mo) return [];
-  return mobjsInView(scene)
-    .map((thing) => ({
-      type: thing.info.name,
-      kind: kindOf(thing),
-      distance: Math.hypot(thing.x - mo.x, thing.y - mo.y) / FRACUNIT,
-      bearing: bearingOf(mo, thing),
-      x: thing.x / FRACUNIT,
-      y: thing.y / FRACUNIT,
-    }))
-    .sort((a, b) => a.distance - b.distance);
 }
 
 /** Everything drawn, loaded from the WAD once. */
