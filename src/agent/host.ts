@@ -9,6 +9,7 @@
 import { type Skill, stateHash, type TicCmd } from '../core/game';
 import type { Snapshot } from './HeadlessGame';
 import type { Journal } from './journal';
+import type { MapPicture, Picture, ScreenshotSize } from './pictures';
 import type { Attempt, Run, RunState } from './run';
 import { slipToCmds } from './slip';
 import type { TurnResult } from './turn';
@@ -20,6 +21,10 @@ export interface Table {
   readonly journal: Journal;
   /** What the player sees now, as text (`viewText`). */
   readonly look: () => string;
+  /** The same as a picture. */
+  readonly screenshot: (size: ScreenshotSize) => Picture;
+  /** Where they've been. */
+  readonly mapPicture: () => MapPicture;
   /** The attempt's start, and every input since (`HeadlessGame#snapshot`). */
   readonly snapshot: () => Snapshot;
   readonly map: string;

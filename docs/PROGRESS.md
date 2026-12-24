@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 66 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
+**Current lesson:** 67 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -99,7 +99,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 63 | The journal: remembering a run | done | lesson/63-journal | 2026-12-24 | skipped |
 | 64 | The MCP server | done | lesson/64-mcp-server | 2026-12-24 | skipped |
 | 65 | The control room | done | lesson/65-control-room | 2026-12-24 | skipped |
-| 66 | Pictures on request | todo | | | |
+| 66 | Pictures on request | done | lesson/66-pictures-on-request | 2026-12-24 | skipped |
 | 67 | Commentary & replay | todo | | | |
 | 68 | The video | todo | | | |
 | 69 | The score | todo | | | |
@@ -302,3 +302,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 64: quiz skipped; take it later with `/quiz 64`.
 - 2026-12-24 · Lesson 65: `Host` (`src/agent/host.ts`) knows whose move it is: `start` and `restart` are the user's, `play` the agent's. Its watchers get inputs and a hash, never pictures; `LiveView` (`platform/browser/control/live.ts`) plays them on a copy. `status` waits up to `WAIT_SECONDS` for the user. For Lesson 66: pictures need the `HeadlessGame`, so `Table` will want a way to ask for them. For Lesson 67: a comment can travel in the `turn` message, and `HostMessage`s are nearly a recording already. The live view has no sound.
 - 2026-12-24 · Lesson 65: quiz skipped; take it later with `/quiz 65`.
+- 2026-12-24 · Lesson 66: `src/agent/pictures.ts` has the screenshot (`original` or `small`) and the map, as palette numbers and a palette; the MCP server makes PNGs of them. An agent's game is now drawn every tic (`drawnEveryTic`, about 1 ms), because only the renderer sets `ML_MAPPED`. For Claude a 320 × 200 picture costs about 96 tokens, much the same as the text view, so `original` is the default. For Lesson 70: weigh pictures against text, and whether a larger one is worth it.
+- 2026-12-24 · Lesson 66: quiz skipped; take it later with `/quiz 66`.

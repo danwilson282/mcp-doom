@@ -6,6 +6,7 @@ import { FREEDOOM_LOOKS } from './config/looks';
 import { Host, type HostMessage, type Table } from './host';
 import { Journal } from './journal';
 import { loadoutFor } from './loadout';
+import { mapPicture } from './pictures';
 
 /** A game on the two rooms. MAP01's floor kills in a few seconds. */
 async function open(map: string, skill: Skill): Promise<Table> {
@@ -16,6 +17,8 @@ async function open(map: string, skill: Skill): Promise<Table> {
     run,
     journal: new Journal(run, FREEDOOM_LOOKS),
     look: () => 'the view',
+    screenshot: () => ({ width: 0, height: 0, pixels: new Uint8Array(), palette: new Uint8Array(768) }),
+    mapPicture: () => mapPicture(run.game, new Uint8Array(768)),
     snapshot: () => ({ map, skill, nomonsters: false, loadout, cmds: [], hash: stateHash(run.game) }),
     map,
     skill,

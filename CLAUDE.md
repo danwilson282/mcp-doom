@@ -51,7 +51,7 @@ src/
     game/               # game state machine: levels, skill, ticcmds, demos (g_game)
     audio/              # format DECODERS only (DMX sounds, MUS); no playback
     ui/                 # menus, HUD, status bar, wipes, drawn into the framebuffer
-  agent/                # PURE too: what an AI agent plays through (headless game, runs, loadouts, command slips, `view/`: what it sees, as text, its journal). Imports core only
+  agent/                # PURE too: what an AI agent plays through (headless game, runs, loadouts, command slips, `view/`: what it sees, as text, `pictures.ts`, its journal). Imports core only
     config/             # its tunable numbers, data only
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading

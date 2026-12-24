@@ -25,6 +25,7 @@ import { HeadlessGame } from '../../agent/HeadlessGame';
 import { Host, type HostOptions, type Table } from '../../agent/host';
 import { Journal } from '../../agent/journal';
 import { loadoutFor } from '../../agent/loadout';
+import { drawnEveryTic, mapPicture, screenshot } from '../../agent/pictures';
 import { Run } from '../../agent/run';
 import { JournalSaver, type RunStore } from '../../agent/runStore';
 import { callTool, createTools, inputSchema } from '../../agent/tools';
@@ -32,6 +33,7 @@ import { viewText } from '../../agent/view/view';
 import { type Skill, SKILLS } from '../../core/game';
 import { listMaps, Wad } from '../../core/wad';
 import { WAIT_SECONDS } from '../../agent/config/limits';
+import { encodePng } from '../node/png';
 import { FileRunStore } from '../node/runStore';
 import { readWadFile } from '../node/wadFile';
 import { openControlRoom } from './controlRoom';
@@ -48,12 +50,22 @@ export function openHost({ wad, store, onTrouble = () => {}, ...options }: Openi
   const open = async (map: string, skill: Skill): Promise<Table> => {
     const loadout = loadoutFor(map, skill);
     const headless = new HeadlessGame({ wad, map, skill, loadout });
-    const run = new Run(headless);
+    const run = new Run(drawnEveryTic(headless));
     const journal = new Journal(run, headless.looks);
     const saver = new JournalSaver(journal, store, await store.create({ map, skill, loadout }));
     const save = (): Promise<void> => saver.save().catch((err: unknown) => onTrouble(`the journal wasn't saved: ${String(err)}`));
     await save();
-    return { run, journal, look: () => viewText(headless.observe(), headless.looks), snapshot: () => headless.snapshot(), map, skill, save };
+    return {
+      run,
+      journal,
+      look: () => viewText(headless.observe(), headless.looks),
+      screenshot: (size) => screenshot(headless, size),
+      mapPicture: () => mapPicture(headless.game, headless.screen().palette),
+      snapshot: () => headless.snapshot(),
+      map,
+      skill,
+      save,
+    };
   };
   return new Host({ ...options, open });
 }
@@ -70,8 +82,11 @@ export function createServer(host: Host): Server {
     tools: tools.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: inputSchema(tool) })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-    const { text, isError } = await callTool(tools, params.name, params.arguments ?? {});
-    return { content: [{ type: 'text', text }], isError };
+    const { text, picture, isError } = await callTool(tools, params.name, params.arguments ?? {});
+    const words = { type: 'text' as const, text };
+    if (!picture) return { content: [words], isError };
+    const data = Buffer.from(encodePng(picture, picture.palette)).toString('base64'); // JSON can't hold bytes
+    return { content: [{ type: 'image', data, mimeType: 'image/png' }, words], isError };
   });
   return server;
 }

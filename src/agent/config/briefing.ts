@@ -20,6 +20,7 @@ You see 90 degrees, 45 to each side. Distances are in units: you are 32 wide and
 - THINGS lists what's in view, the most urgent first. "up 60" or "down 60" is how much higher or lower it is than you.
 - ROOM goes from left to right: "left 35 to left 9: wall 330-780" means that whole stretch ends in a wall, 330 to 780 away. Where one stretch is much further away than the next, there may be a way through.
 - You walk up small steps without trying. A "ledge" is too high to climb. You can go down a "drop", but not back up it.
+- When words aren't enough, "screenshot" shows you the view, and "map" the walls you've seen so far, from above.
 - To use a door or a switch, walk right up to it, facing it, then "use".
 
 MEMORY
