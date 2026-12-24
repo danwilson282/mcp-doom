@@ -1,6 +1,6 @@
 # MCP-Doom curriculum: building a WAD-format engine from scratch
 
-This is the full build journey: **73 lessons in 14 phases** (0–13). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
+This is the full build journey: **96 lessons in 16 phases** (0–15). Each lesson has **one distinct goal** and introduces **one primary concept**. Lessons are deliberately small. If one grows during teaching, it gets split (`24a`, `24b`) and this file is updated.
 
 ## How a lesson works
 
@@ -43,6 +43,8 @@ Every lesson below uses these fields:
 | 11. Combat | 41–48c | Weapons, monster AI, damage, level flow |
 | 12. UI, audio & polish | 49–56 | HUD, menus, wipes, sound, music |
 | 13. Capstone & hand-off | 57–58 | Demo playback, headless runner for MCP |
+| 14. Agents play (MCP) | 59–70 | An AI agent plays over MCP while you watch; replay, video, score |
+| 15. In the browser (WebMCP) | 71 | The same tools from a static page |
 
 ---
 
@@ -932,6 +934,142 @@ Every lesson below uses these fields:
 
 ---
 
-## After the curriculum
+## Phase 14: Agents play (MCP)
 
-The **MCP server** phase (separate plan): wrap `Session` in an MCP server whose tools are `new_game`, `step`, `observe`, `screenshot` and `snapshot`/`restore`, with observations suited to agents (text summaries alongside images).
+Requirements, with the numbers cited below, are in [`mcp-requirements.md`](mcp-requirements.md). The design is in [`architecture.md`](architecture.md), section 4.
+
+**For every lesson in this phase and the next**, "Done when" also includes: `git diff main -- src/core` is empty (G1), and `src/agent` imports no Node, DOM or platform code (G3).
+
+### Lesson 59: A run: loadouts & attempts
+- **Goal:** Start straight in a level with a set loadout, and know when the attempt has ended and how.
+- **Concepts:** A *run* (one map and skill, until it's finished) made of *attempts* (one life each); the run as a state machine; why the wrapper must stop at death (a press of use would restart the level by itself) and at the exit; a loadout as a rule plus overrides; why it goes on before the first tic, and why it has to be recorded.
+- **You'll build:** `src/agent/` with its own architecture test; the headless game moved there from `src/platform/node/Session.ts`, which keeps only the PNG half, so a browser can use it too; `src/agent/run.ts` and `src/agent/config/loadouts.ts`.
+- **Tests:** Loadouts by map and skill, and an override; the same loadout after a restart; the run stops on the tic the player dies or exits; Lesson 58's tests still pass.
+- **Observable outcome:** A test prints the loadout for several maps at each skill, and a scripted run that dies, restarts and dies again.
+- **Done when:** A run starts on any map at any skill with its loadout, and ends as `died` or `completed`. (R2–R4, P5, P7)
+- **Original refs:** `g_game.c` (`G_InitNew`, `G_PlayerReborn`, `G_DoReborn`, `G_ExitLevel`), `p_inter.c` (`P_GiveWeapon`, `P_GiveAmmo`).
+- **Size:** M
+
+### Lesson 60: Command slips
+- **Goal:** Turn "forward 10, then turn left and fire for 5" into ticcmds, and run them as one turn.
+- **Concepts:** An action vocabulary for a model (names, not numbers); actions in sequence and at the same time; turning by degrees rather than by guesswork; a turn's budget of tics; stopping early, like an `AbortSignal`; errors that tell the agent how to fix its slip.
+- **You'll build:** `src/agent/slip.ts` (check a slip, turn it into ticcmds), `src/agent/turn.ts` (run it a tic at a time, stop early) and `src/agent/config/limits.ts`.
+- **Tests:** Each action's ticcmds; overlapping actions; turning 90 degrees turns 90 degrees; 17 tics with a monster in view and 70 without; stopping when hurt and when a monster appears; no slip can go faster than a player could; bad slips.
+- **Observable outcome:** A test plays a few slips and prints, for each, the tics used and why the turn ended.
+- **Done when:** A run can be played with slips alone, and every turn says how long it lasted and why it stopped. (P1–P4)
+- **Original refs:** `g_game.c` (`G_BuildTiccmd`), `d_ticcmd.h`.
+- **Size:** M
+
+### Lesson 61: What's in view: monsters & things
+- **Goal:** Describe the things in view in a few short lines of text.
+- **Concepts:** Text as a rendering target; what a token costs, and which details earn theirs; fairness: line of sight, and light (Lesson 58 left open that it lists monsters too dark to see); describing by looks, not by engine names; grouping and rounding.
+- **You'll build:** `src/agent/view/things.ts`, `src/agent/view/format.ts` and `src/agent/config/looks.ts` (how each thing looks, in words).
+- **Tests:** Distance, side and height of things at known places; nothing behind walls or in the dark; every kind of thing a map can hold has a description; no engine names in the text; a limit on its length.
+- **Observable outcome:** 📸 A screenshot of Freedoom's MAP14 beside the text an agent gets for the same moment.
+- **Done when:** You can point at everything the text mentions in the picture. (V1–V3)
+- **Original refs:** `r_things.c` (`R_ProjectSprite`), `p_sight.c` (`P_CheckSight`).
+- **Size:** M
+
+### Lesson 62: What's in view: the room
+- **Goal:** Describe the space in view: walls, openings, steps, drops and ceilings.
+- **Concepts:** Sampling the view with a fan of rays, like a very low-resolution depth buffer; what each two-sided line means for a player (a step up of 24 or less, a drop, a gap too low to fit through); floors, doors and switches by looks; merging neighbouring rays that say the same.
+- **You'll build:** `src/agent/view/room.ts` and `src/agent/view/view.ts` (the whole standard view: status, message, things, room).
+- **Tests:** Synthetic rooms: a wall's distance, a step, a ledge too high, a drop, a low ceiling, a door; looking changes nothing in the sim; a limit on the whole view's length.
+- **Observable outcome:** 📸 The same scene as a picture, with its rays drawn on the automap, and as text.
+- **Done when:** From the text alone, you can tell which ways out of a room a player could take. (V1–V3)
+- **Original refs:** `p_maputl.c` (`P_PathTraverse`, `P_LineOpening`), `p_map.c` (`P_TryMove`).
+- **Size:** M
+
+### Lesson 63: The journal: remembering a run
+- **Goal:** Record everything that happens in a run, and answer questions about it briefly.
+- **Concepts:** An append-only event log, with summaries worked out from it (event sourcing); what's worth remembering (places, damage and its cause, pickups, messages, comments, lessons learned); a "catch me up" summary that's enough to carry on after a cleared context; paging; storage behind an interface.
+- **You'll build:** `src/agent/journal.ts`, `src/agent/history.ts`, a store interface with an in-memory version, and `src/platform/node/runStore.ts` (one folder a run under `runs/`, gitignored).
+- **Tests:** The events of a scripted run; summaries of this attempt and earlier ones; a run read back from disk; exact inputs are never in the answers; a limit on the summary's length.
+- **Observable outcome:** A test prints the catch-up summary of a run with one death in it.
+- **Done when:** After a death, the history says where the agent went, what hurt it and what it had learned. (P6, T2, C2)
+- **Original refs:** none (the original remembers nothing between lives).
+- **Size:** M
+
+### Lesson 64: The MCP server
+- **Goal:** An AI agent connects and plays.
+- **Concepts:** What MCP is: tools with schemas, called over JSON-RPC; the stdio transport, and why nothing else may print to stdout; tool descriptions as an interface for a model; the server's instructions as the briefing, and what it leaves out; keeping the server a thin adapter.
+- **You'll build:** `src/agent/tools.ts` (the tools, knowing nothing of MCP), `src/agent/config/briefing.ts`, `src/platform/mcp/server.ts` (the official TypeScript SDK: our first runtime dependency) and `npm run mcp`. The tools: `status`, `play`, `look` and `history`.
+- **Tests:** An in-memory client lists the tools and plays a scripted run; a mistake comes back as a helpful tool error; there's no menu, cheat, restart or snapshot tool; the briefing gives nothing away (R6).
+- **Observable outcome:** An agent connects from an MCP client and plays its first turns on Freedoom's MAP01.
+- **Done when:** An agent can play an attempt through to a death or the exit. The map and skill are set at launch until Lesson 65. (R3, R5, R6, T1)
+- **Original refs:** `d_net.c` (`TryRunTics`: the other place ticcmds arrive from outside).
+- **Size:** M
+
+### Lesson 65: The control room
+- **Goal:** A local page where you choose the map and difficulty, watch the agent live, and decide on restarts.
+- **Concepts:** Sending inputs instead of video: the page runs the same game from the same ticcmds; server-sent events for the live stream, and plain requests for your decisions; playing turns back smoothly while the agent thinks; catching up when the page is opened late; listening on localhost only.
+- **You'll build:** `src/platform/mcp/controlRoom.ts` (the web server) and `src/platform/browser/control/` (the page: start, live view, restart).
+- **Tests:** The page's sim hash matches the server's after each turn; a page opened mid-run catches up; the agent is told it's waiting for the user; Playwright: pick a map, watch a scripted agent die, approve the restart.
+- **Observable outcome:** 📸 The control room during a run: the game, and the agent's status beside it.
+- **Done when:** You can start, watch and restart a run without touching the agent's client. (R1, P5)
+- **Original refs:** `d_net.c` (netgames also sent only ticcmds).
+- **Size:** M
+
+### Lesson 66: Pictures on request
+- **Goal:** Let the agent ask for a screenshot, or a map of where it's been.
+- **Concepts:** What an image costs in tokens, and how its size sets that; the original picture against a smaller one; the automap's "seen" flags are set by *drawing* a wall, so every tic has to be drawn for the map to be right; images in MCP results.
+- **You'll build:** `src/agent/pictures.ts`, the `screenshot` tool (`original` or `small`) and the `map` tool.
+- **Tests:** The map shows only what's been seen, and matches the browser's for the same inputs; asking for either changes nothing in the sim; the size of each picture.
+- **Observable outcome:** 📸 The two screenshots and the map from the same moment of a run.
+- **Done when:** An agent can ask for either picture at any point in an attempt. (V4, V5)
+- **Original refs:** `am_map.c` (`AM_Drawer`), `r_segs.c` (`ML_MAPPED`), `m_misc.c` (`M_ScreenShot`).
+- **Size:** S
+
+### Lesson 67: Commentary & replay
+- **Goal:** The agent talks as it plays, and you can play the whole attempt back with its commentary.
+- **Concepts:** Giving a model a voice through its briefing; comments pinned to a tic; a demo is inputs, not pictures, and what ours needs that the original format can't hold; captions: wrapping, how long they stay, and what happens when two come close together.
+- **You'll build:** A comment and a lesson-learned field on `play`, the `comment` tool, `src/agent/recording.ts` (the file format), and captions and a replay player in the control room, drawn into the canvas so that Lesson 68 can capture them.
+- **Tests:** A recording written, read and replayed ends on the same sim hash, loadout included; comments appear on their tic; caption timing and wrapping; a recording from another WAD is refused.
+- **Observable outcome:** 📸 A replay with a comment overlaid on the action.
+- **Done when:** Comments show live, and again at the same moments in the replay. (C1–C5, D1, D2, D4)
+- **Original refs:** `g_game.c` (`G_RecordDemo`, `G_WriteDemoTiccmd`, `G_DoPlayDemo`), `hu_stuff.c`.
+- **Size:** M
+
+### Lesson 68: The video
+- **Goal:** When a level ends, show the user the replay, and let them download it as a video.
+- **Concepts:** Recording a canvas and WebAudio together (`captureStream`, a `MediaStream` destination, `MediaRecorder`); why it takes as long as the attempt did; MP4 or WebM, depending on the browser; the original's tall pixels, and scaling up so captions are readable; what a hidden tab does to the timing.
+- **You'll build:** `src/platform/browser/control/video.ts`, and the end-of-level screen: the replay with sound and commentary, then a download button. Earlier attempts can be picked too.
+- **Tests:** Picking a format; the file name; Playwright: a short replay makes a video that plays, of about the right length, with a picture and a sound track.
+- **Observable outcome:** 📸 The end-of-level screen, and a video file you can open outside the browser.
+- **Done when:** After a level, you can watch the action with its commentary and save it as a video. (D3, D4)
+- **Original refs:** none (`-timedemo` is the nearest the original comes to replaying for its own sake).
+- **Size:** M
+
+### Lesson 69: The score
+- **Goal:** Give a finished run its end-of-level figures and a benchmark score.
+- **Concepts:** Turning goals into numbers; what a score rewards by accident, and how to check; reading the figures as the level ends, because the last level of an episode has no stats screen; why deaths multiply rather than subtract.
+- **You'll build:** `src/agent/score.ts`, `src/agent/config/scoring.ts`, and the results in the agent's last reply, on the end-of-level screen and in the run's folder.
+- **Tests:** The worked example in the requirements; the figures match the intermission's; an unfinished run scores 0; a fast run that skips the monsters scores less than a slower one that fights; no monsters, or no par, on the map.
+- **Observable outcome:** 📸 The results screen, and a test's table of scores for made-up runs.
+- **Done when:** A finished run shows the player's figures and a score, to both the agent and the user. (S1–S5)
+- **Original refs:** `wi_stuff.c` (`WI_Start`, `WI_updateStats`), `g_game.c` (`G_DoCompleted`).
+- **Size:** S
+
+### Lesson 70: The token budget
+- **Goal:** Measure what a whole run costs in tokens, then make it cheaper without making the agent play worse.
+- **Concepts:** Where the tokens go: each reply, and the whole conversation sent again with every call; prompt caching; why clearing context saves so much, and why a server can only suggest it; changing one thing at a time.
+- **You'll build:** `tools/agent-cost.ts` (a run's calls and estimated tokens, by tool), a reminder to clear context in the replies, and whatever trimming of the view and history the figures call for.
+- **Tests:** Limits on the size of each tool's reply, so later changes can't bloat them; a run carried on from only the briefing and one `history` call.
+- **Observable outcome:** The cost of the same recorded run before and after, as a table.
+- **Done when:** An agent can clear its context mid-level and carry on, and the saving is measured. (T1–T3)
+- **Original refs:** none.
+- **Size:** M
+
+---
+
+## Phase 15: In the browser (WebMCP)
+
+### Lesson 71 *(exploratory)*: WebMCP
+- **Goal:** Find out whether an agent in the browser can play from a static page, with nothing on a server.
+- **Concepts:** WebMCP: a page offering tools to the browser's own agent; the same `src/agent/tools.ts` behind a second adapter; keeping runs in IndexedDB; how the page gets a WAD (the user's own file, or Freedoom with its licence).
+- **You'll build:** First, a check of the API's current state and which browsers have it. Then `src/platform/browser/webmcp/`: the adapter, a browser run store, and a static build of the page.
+- **Tests:** The same scripted run through both adapters gives the same replies; a run survives a page reload; Playwright: the static build plays with no server behind it.
+- **Observable outcome:** 📸 The static page with its tools registered, and a run played through them.
+- **Done when:** The page works from static files, or the notes say exactly what's missing from the browsers. (W1, W2)
+- **Original refs:** none.
+- **Size:** M (split it if the check says it's worth building in full)

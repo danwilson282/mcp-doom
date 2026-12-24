@@ -2,8 +2,8 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** none: the curriculum is complete. Next is the MCP phase (see the end of CURRICULUM)
-**Status:** complete
+**Current lesson:** 59, the first of the MCP phase (requirements in `docs/mcp-requirements.md`)
+**Status:** todo
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
 
@@ -92,6 +92,19 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 56b | The OPL2 sound chip *(stretch)* | done | lesson/56b-the-sound-chip | 2026-12-23 | skipped |
 | 57 | Demo playback: the determinism test | done | lesson/57-demo-playback | 2026-12-23 | skipped |
 | 58 | Headless runner: hand-off to the MCP phase | done | lesson/58-headless-runner | 2026-12-23 | skipped |
+| 59 | A run: loadouts & attempts | todo | | | |
+| 60 | Command slips | todo | | | |
+| 61 | What's in view: monsters & things | todo | | | |
+| 62 | What's in view: the room | todo | | | |
+| 63 | The journal: remembering a run | todo | | | |
+| 64 | The MCP server | todo | | | |
+| 65 | The control room | todo | | | |
+| 66 | Pictures on request | todo | | | |
+| 67 | Commentary & replay | todo | | | |
+| 68 | The video | todo | | | |
+| 69 | The score | todo | | | |
+| 70 | The token budget | todo | | | |
+| 71 | WebMCP | todo | | | |
 
 ## Quiz log
 
@@ -272,3 +285,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 57: quiz skipped; take it later with `/quiz 57`.
 - 2026-12-23 · Lesson 58: `createSession` in `src/platform/node/Session.ts` is what the MCP server will wrap. A snapshot is the inputs so far (plain JSON), restored by replaying. Open question for the MCP phase: `things` lists monsters too dark to see on screen.
 - 2026-12-23 · Lesson 58: quiz skipped; take it later with `/quiz 58`.
+- 2026-12-24 · The MCP phase planned: Lessons 59–70 (Phase 14) and 71, WebMCP (Phase 15). Requirements and decisions are in `docs/mcp-requirements.md`. Turns are 17 tics at most, or 70 with no monster in view; the user picks the map and approves restarts on a local page; loadouts are a rule plus overrides; the score puts kills first; each attempt has a replay and a downloadable video. No `snapshot`/`restore` tool, which Lesson 58's hand-off had suggested. `src/core` isn't to change. Also corrected CURRICULUM's lesson count: it said 73, but splits had made it 83 before this phase.

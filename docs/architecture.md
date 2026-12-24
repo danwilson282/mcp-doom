@@ -181,3 +181,102 @@ Why id split engine from data:
 - **Tooling.** Level designers worked on map data in their own editors on NeXT workstations. The engine only needed to read the result.
 
 In MCP-Doom the platform supplies the WAD bytes as an `ArrayBuffer` (fetched in the browser, read from disk in Node). Core parses them, and it never knows where they came from. Lessons 02–04 build the reader.
+
+## 4. The agent layer: playing over MCP
+
+Planned for Lessons 59–71; the requirements are in [`mcp-requirements.md`](mcp-requirements.md). An agent is one more source of ticcmds. Nothing in `core` changes, or knows that it's there.
+
+### Where it sits
+
+```mermaid
+flowchart TD
+    agent["AI agent<br/>(any MCP client)"] <-->|"tools over stdio"| mcp
+    user["User"] <--> page
+    mcp["platform/mcp<br/>MCP server + control-room server"] <-->|"ticcmds and comments out,<br/>the user's choices in"| page["platform/browser/control<br/>live view, replay, video"]
+    webmcp["platform/browser/webmcp<br/>(Lesson 71)"]
+    mcp --> agentlayer
+    page --> agentlayer
+    webmcp --> agentlayer
+    agentlayer["src/agent<br/>run, slips, view, journal,<br/>recording, score, tools"] --> core["src/core<br/>(unchanged)"]
+```
+
+- **`src/agent` is pure**, like core: no Node, no DOM. That's what lets the same rules run in the MCP server and in a web page. It may import `core`; it never imports `platform`, and `core` never imports it.
+- **The adapters are thin.** `src/agent/tools.ts` defines each tool as a plain function. The MCP server and the WebMCP page only register them and pass calls through.
+- **Anything we may want to tune is in `src/agent/config/`**: loadouts, turn limits, descriptions, the briefing and score weights.
+
+| Module | Does | Web-dev analogy |
+|---|---|---|
+| `run` | Starts attempts with their loadout; ends them on death or exit | An order's state machine |
+| `slip`, `turn` | An agent's command → ticcmds, run until done or interrupted | A request handler with an `AbortSignal` |
+| `view` | The world in front of the player → short text | Rendering for a screen reader |
+| `journal`, `history` | Every event kept; short summaries on request | An event log and its read models |
+| `recording` | The start, inputs and comments → a file, and back | A session replay |
+| `score` | The level's figures → a number out of 100 | A Lighthouse score |
+| `tools` | The functions an agent can call | The controllers |
+
+### One run
+
+```mermaid
+stateDiagram-v2
+    [*] --> choosing
+    choosing --> playing: user picks map and skill
+    playing --> playing: agent sends a slip
+    playing --> died: health reaches 0
+    died --> playing: user approves a restart
+    playing --> completed: level exit
+    completed --> [*]: figures, score, replay, video
+```
+
+### One turn
+
+The game only moves while a slip is running. In between there are no tics, so the agent can think for as long as it likes.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant S as platform/mcp
+    participant T as src/agent
+    participant G as core/game
+    participant P as Control room
+    A->>S: play("forward 10, left 5 + fire", say: "whoa!")
+    S->>T: check the slip → ticcmds
+    loop each tic, up to 17 (70 if no monster is in view)
+        T->>G: game.tick(cmd)
+        T->>T: draw the frame, so the automap knows what's been seen
+        Note over T: stop if hurt, a monster appears, death or exit
+    end
+    T->>T: add to the journal
+    T-->>S: short view, tics used, why it stopped
+    S-->>A: reply
+    S-->>P: the same ticcmds and the comment
+    P->>P: run them at 35 a second, with the caption
+```
+
+The control room gets **ticcmds, not pictures**. It runs its own copy of the game, which stays the same because the sim is deterministic (section 1). The replay is the same thing from a file, and the video is a capture of that replay's canvas and sound.
+
+### What gets stored
+
+Each run has a folder under `runs/` (gitignored), or a record in the browser's IndexedDB for WebMCP:
+
+| Stored | Holds | Used for |
+|---|---|---|
+| The run | WAD hash, map, skill, loadout, state | Starting again exactly the same |
+| A recording per attempt | Every ticcmd, the comments and their tics, a final sim hash | Live catch-up, replay, video |
+| The journal | Events: places, damage, pickups, messages, lessons learned | The `history` tool, after a death or a cleared context |
+| The result | The level's figures and the score | The end-of-level screen, benchmarks |
+
+A recording differs from a vanilla demo in two ways: it holds the loadout, without which the replay would drift from the first shot, and it holds the comments.
+
+### Tools
+
+| Tool | For |
+|---|---|
+| `status` | What's happening: waiting for the user, playing, died or completed |
+| `play` | Run a slip, optionally with a comment and something learned; returns the view |
+| `look` | The view again, without moving |
+| `history` | Catch up on this attempt, or look back at earlier ones |
+| `comment` | Say something without moving |
+| `screenshot` | The picture, original or small |
+| `map` | The top-down map of what's been seen |
+
+There is deliberately no tool to choose a map, restart, open a menu, cheat, save or restore.
