@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { ACTIONS } from '../slip';
 import { briefing } from './briefing';
-import { MAX_TICS, MAX_TICS_IN_DANGER } from './limits';
+import { NOTE_CHARS, MAX_TICS, MAX_TICS_IN_DANGER } from './limits';
 
 const text = briefing();
 
@@ -26,6 +26,10 @@ describe('the briefing', () => {
     ['which game it is', /doom/i],
   ])('says nothing of %s', (_, pattern) => {
     expect(text).not.toMatch(pattern);
+  });
+
+  it('gives it a voice, and says how often and how long', () => {
+    for (const word of ['1993', 'teenager', 'camp', 'every few turns', `${NOTE_CHARS} characters`, '"say"', '"learned"']) expect(text).toContain(word);
   });
 
   it('is short: every agent pays for it, every time', () => {

@@ -4,6 +4,7 @@ import { describeIfWad } from '../../../../test/helpers/describeIfWad';
 import { HeadlessGame, type Snapshot } from '../../../agent/HeadlessGame';
 import type { HostMessage } from '../../../agent/host';
 import { emptyTicCmd, sk_hard } from '../../../core/game';
+import { makeRecording, type Recording } from '../../../agent/recording';
 import { openHost } from '../../mcp/server';
 import { MemoryRunStore } from '../../../agent/runStore';
 import { type CopyGame, LiveView, tempo } from './live';
@@ -97,12 +98,59 @@ describe('LiveView', () => {
     expect(live.backlog).toBe(0);
   });
 
+  it('a comment is shown at its own moment, not when it arrives', () => {
+    const { live, run } = view();
+    live.receive(attempt(1));
+    live.receive(turn(5, 5));
+    live.receive({ type: 'comment', tic: 5, text: 'ooh' });
+    run(4);
+    expect(live.captions.shown).toBeNull();
+    run(1);
+    expect(live).toMatchObject({ tic: 5, captions: { shown: 'ooh' } });
+    live.receive(attempt(2)); // a new life: that's old news
+    expect(live).toMatchObject({ tic: 0, captions: { shown: null } });
+  });
+
   it('forgets everything when the server is a new one', () => {
     const { live } = view();
     live.receive(attempt(1));
     live.receive(turn(5, 5));
     live.reset();
     expect(live).toMatchObject({ state: 'choosing', game: null, backlog: 0, attempts: [] });
+  });
+});
+
+describe('a replay', () => {
+  const recording = (hash: number): Recording =>
+    makeRecording({
+      wad: 1,
+      snapshot: { ...START, cmds: Array.from({ length: 9 }, emptyTicCmd), hash },
+      attempt: { number: 2, tics: 9, state: 'died' },
+      events: [
+        { attempt: 2, tic: 0, kind: 'said', text: 'one' },
+        { attempt: 2, tic: 4, kind: 'said', text: 'two' },
+        { attempt: 2, tic: 9, kind: 'said', text: 'the end' },
+      ],
+    });
+
+  it('plays the whole attempt, with each comment at its tic, and ends as it did', () => {
+    const { live, run } = view();
+    const added: [number, string][] = [];
+    live.captions.add = (text) => void added.push([live.tic, text]);
+    live.replay(recording(9));
+    expect(live).toMatchObject({ state: 'playing', tic: 0, backlog: 9, attempts: [{ number: 2 }] });
+    run(8);
+    expect(live.state).toBe('playing');
+    run(1);
+    expect(live).toMatchObject({ state: 'died', backlog: 0, problem: null, attempts: [{ number: 2, tics: 9 }] });
+    expect(added).toEqual([[0, 'one'], [4, 'two'], [9, 'the end']]);
+  });
+
+  it('says so if it comes out different', () => {
+    const { live, run } = view();
+    live.replay(recording(1234));
+    run(9);
+    expect(live.problem).toMatch(/different/);
   });
 });
 
@@ -121,6 +169,38 @@ describeIfWad('freedoom2.wad', 'a real game, seen twice', (path) => {
       return game;
     });
   }
+
+  it('comments come at the same moments live and in the replay, which ends on the same hash', async () => {
+    const store = new MemoryRunStore();
+    const host = openHost({ wad, store });
+    const live = copy();
+    host.watch((message) => live.receive(message));
+    /** Every caption, and the tic it appeared at. */
+    const show = (view: LiveView<HeadlessGame>): [number, string | null][] => {
+      const seen: [number, string | null][] = [[view.tic, view.captions.shown]];
+      while (view.backlog) {
+        view.captions.tick();
+        view.tick();
+        if (view.captions.shown !== seen.at(-1)![1]) seen.push([view.tic, view.captions.shown]);
+      }
+      return seen;
+    };
+    await host.start('MAP10', sk_hard);
+    const seen: [number, string | null][] = [];
+    for (let i = 0; i < 16; i++) {
+      await host.play(['forward 30', 'left 40 + fire', 'forward 20', 'right 30'][i % 4]!, i % 8 ? {} : { say: `remark ${i}` });
+      seen.push(...show(live));
+    }
+    const recording = await store.loadRecording((await store.list())[0]!, 1);
+    expect(recording.comments.map(({ text }) => text)).toEqual(['remark 0', 'remark 8']);
+    expect(seen.map(([, text]) => text)).toContain('remark 8');
+    const replay = new LiveView(({ map, skill, loadout }) => new HeadlessGame({ wad, map, skill, loadout }));
+    replay.replay(recording);
+    const changes = (list: [number, string | null][]) => list.filter(([, text], i) => text !== list[i - 1]?.[1]);
+    expect(changes(show(replay))).toEqual(changes(seen));
+    expect(replay.problem).toBeNull();
+    expect(replay.game!.hash()).toBe(live.game!.hash());
+  });
 
   it('the page’s sim is the server’s after every turn, from the start or opened half way', async () => {
     const host = openHost({ wad, store: new MemoryRunStore() });

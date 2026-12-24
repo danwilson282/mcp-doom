@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 67 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
+**Current lesson:** 68 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -100,7 +100,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 64 | The MCP server | done | lesson/64-mcp-server | 2026-12-24 | skipped |
 | 65 | The control room | done | lesson/65-control-room | 2026-12-24 | skipped |
 | 66 | Pictures on request | done | lesson/66-pictures-on-request | 2026-12-24 | skipped |
-| 67 | Commentary & replay | todo | | | |
+| 67 | Commentary & replay | done | lesson/67-commentary-and-replay | 2026-12-24 | skipped |
 | 68 | The video | todo | | | |
 | 69 | The score | todo | | | |
 | 70 | The token budget | todo | | | |
@@ -304,3 +304,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 65: quiz skipped; take it later with `/quiz 65`.
 - 2026-12-24 · Lesson 66: `src/agent/pictures.ts` has the screenshot (`original` or `small`) and the map, as palette numbers and a palette; the MCP server makes PNGs of them. An agent's game is now drawn every tic (`drawnEveryTic`, about 1 ms), because only the renderer sets `ML_MAPPED`. For Claude a 320 × 200 picture costs about 96 tokens, much the same as the text view, so `original` is the default. For Lesson 70: weigh pictures against text, and whether a larger one is worth it.
 - 2026-12-24 · Lesson 66: quiz skipped; take it later with `/quiz 66`.
+- 2026-12-24 · Lesson 67: `src/agent/recording.ts` is the recording format: start with loadout, inputs with counts, comments by tic, the sim's hash and the WAD's. `RunStore` keeps one per attempt (`attempt-N.json`), rewritten after each turn. `play` takes `say` and `learned`, and `comment` does the same without moving. In the control room, `LiveView#replay` plays a recording through the same queue as the live view, and `Captions` draws the comments into the framebuffer, so Lesson 68 can capture the canvas. Still silent: Lesson 68 adds sound.
+- 2026-12-24 · Lesson 67: quiz skipped; take it later with `/quiz 67`.

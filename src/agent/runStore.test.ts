@@ -1,9 +1,34 @@
 import { describe, expect, it } from '@jest/globals';
-import { describeRunStore, EVENTS, INFO } from '../../test/helpers/runStoreContract';
+import { describeRunStore, EVENTS, INFO, recordingOf } from '../../test/helpers/runStoreContract';
 import type { JournalEvent } from './journal';
-import { JournalSaver, MemoryRunStore } from './runStore';
+import { JournalSaver, listRecordings, MemoryRunStore } from './runStore';
 
 describeRunStore('MemoryRunStore', () => new MemoryRunStore());
+
+describe('listRecordings', () => {
+  it('newest run first, attempts in order, and none that never moved', async () => {
+    const store = new MemoryRunStore();
+    const [old, recent] = [await store.create(INFO), await store.create({ ...INFO, map: 'MAP02' })];
+    for (const recording of [recordingOf(1, 5), recordingOf(2, 7), recordingOf(3, 0)]) await store.saveRecording(old, recording);
+    await store.saveRecording(recent, { ...recordingOf(1, 9), start: { ...recordingOf(1, 9).start, map: 'MAP02' } });
+    expect(await listRecordings(store, 10)).toEqual([
+      { run: recent, attempt: 1, map: 'MAP02', skill: INFO.skill, state: 'died', tics: 9 },
+      { run: old, attempt: 1, map: 'MAP01', skill: INFO.skill, state: 'died', tics: 5 },
+      { run: old, attempt: 2, map: 'MAP01', skill: INFO.skill, state: 'died', tics: 7 },
+    ]);
+    expect(await listRecordings(store, 1)).toHaveLength(1); // that many runs
+  });
+
+  it('one that can’t be read doesn’t hide the rest', async () => {
+    const store = new MemoryRunStore();
+    const id = await store.create(INFO);
+    await store.saveRecording(id, recordingOf(1, 5));
+    await store.saveRecording(id, recordingOf(2, 5));
+    const load = store.loadRecording.bind(store);
+    store.loadRecording = (run, attempt) => (attempt === 1 ? Promise.reject(new Error('damaged')) : load(run, attempt));
+    expect(await listRecordings(store, 10)).toMatchObject([{ attempt: 2 }]);
+  });
+});
 
 describe('JournalSaver', () => {
   it('saves only what’s new since last time', async () => {

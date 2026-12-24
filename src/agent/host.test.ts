@@ -109,6 +109,40 @@ describe('watching', () => {
   });
 });
 
+describe('comments', () => {
+  const comments = (heard: readonly HostMessage[]) => heard.flatMap((m): (string | [number, string])[] => (m.type === 'turn' ? ['turn'] : m.type === 'comment' ? [[m.tic, m.text]] : []));
+
+  it('with a turn, comes before it, at the tic it starts on', async () => {
+    const host = new Host({ open });
+    const heard = watched(host);
+    await host.start('MAP02', sk_medium);
+    await host.play('wait 5', { say: 'first' });
+    await host.play('wait 5', { say: '  second\nline ', learned: 'a note' });
+    await host.play('wait 5', { say: '   ' });
+    expect(comments(heard)).toEqual([[0, 'first'], 'turn', [5, 'second line'], 'turn', 'turn']);
+  });
+
+  it('with a slip that makes no sense, isn’t said', async () => {
+    const host = new Host({ open });
+    const heard = watched(host);
+    await host.start('MAP02', sk_medium);
+    await expect(host.play('jump', { say: 'whee' })).rejects.toThrow(/jump/);
+    expect(comments(heard)).toEqual([]);
+  });
+
+  it('on its own, at any time there’s a game, even after a death', async () => {
+    const host = new Host({ open });
+    const heard = watched(host);
+    await expect(host.note({ say: 'hello?' })).rejects.toThrow(/no game/);
+    await host.start('MAP01', sk_medium);
+    await die(host);
+    const { tics } = host.table!.run.attempts[0]!;
+    await host.note({ say: 'oh no', learned: 'that floor hurts' });
+    expect(comments(heard).at(-1)).toEqual([tics, 'oh no']);
+    expect(host.table!.journal.events.slice(-2)).toMatchObject([{ kind: 'said', text: 'oh no' }, { kind: 'learned', text: 'that floor hurts' }]);
+  });
+});
+
 describe('waiting for the user', () => {
   it('lasts until they decide, or until `hold` gives up', async () => {
     const patient = new Host({ open, hold: (decided) => decided });

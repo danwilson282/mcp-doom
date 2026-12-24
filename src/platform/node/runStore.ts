@@ -1,13 +1,15 @@
 // Runs on disk: a folder for each, named by when it started, holding
-// run.json (how it was set up) and journal.jsonl (an event a line, only ever
-// added to).
-import { access, appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+// run.json (how it was set up), journal.jsonl (an event a line, only ever
+// added to), and a recording of each attempt: attempt-1.json.
+import { access, appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type JournalEvent, parseEvent } from '../../agent/journal';
+import { parseRecording, type Recording } from '../../agent/recording';
 import type { RunInfo, RunStore, StoredRun } from '../../agent/runStore';
 
 const INFO = 'run.json';
 const JOURNAL = 'journal.jsonl';
+const RECORDING = /^attempt-(\d+)\.json$/;
 /** Letters, digits and dashes: a name, never a path. */
 const ID = /^[A-Za-z0-9-]+$/;
 
@@ -83,6 +85,23 @@ export class FileRunStore implements RunStore {
       if (codeOf(err) === 'ENOENT') return []; // no runs yet
       throw err;
     }
+  }
+
+  async saveRecording(id: string, recording: Recording): Promise<void> {
+    const file = join(await this.folder(id), `attempt-${recording.attempt}.json`);
+    // Beside it, then into its place in one step: someone reading it gets the old one or the new one, never half.
+    await writeFile(`${file}.new`, JSON.stringify(recording));
+    await rename(`${file}.new`, file);
+  }
+
+  async loadRecording(id: string, attempt: number): Promise<Recording> {
+    if (!(await this.recordings(id)).includes(attempt)) throw new Error(`no recording of attempt ${attempt}`);
+    return parseRecording(JSON.parse(await readFile(join(this.root, id, `attempt-${attempt}.json`), 'utf8')));
+  }
+
+  async recordings(id: string): Promise<readonly number[]> {
+    const names = await readdir(await this.folder(id));
+    return names.flatMap((name) => RECORDING.exec(name)?.slice(1).map(Number) ?? []).sort((a, b) => a - b);
   }
 
   private async folder(id: string): Promise<string> {

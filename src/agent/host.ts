@@ -8,7 +8,7 @@
 // (d_net.c): each machine sent its ticcmds, and all of them ran the lot.
 import { type Skill, stateHash, type TicCmd } from '../core/game';
 import type { Snapshot } from './HeadlessGame';
-import type { Journal } from './journal';
+import type { Journal, Notes } from './journal';
 import type { MapPicture, Picture, ScreenshotSize } from './pictures';
 import type { Attempt, Run, RunState } from './run';
 import { slipToCmds } from './slip';
@@ -29,7 +29,7 @@ export interface Table {
   readonly snapshot: () => Snapshot;
   readonly map: string;
   readonly skill: Skill;
-  /** Called after each turn and restart, to keep the journal safe. */
+  /** Called after each turn, note and restart, to keep the run safe. */
   readonly save: () => Promise<void>;
 }
 
@@ -38,7 +38,9 @@ export type HostMessage =
   /** An attempt, from its start to where it stands: a new one, or the one going on when you began to watch. */
   | { readonly type: 'attempt'; readonly start: Snapshot; readonly attempts: readonly Attempt[] }
   /** A turn: the inputs that ran, and the sim's hash after them. `attempts` is how things stood then. */
-  | { readonly type: 'turn'; readonly slip: string; readonly result: TurnResult; readonly cmds: readonly TicCmd[]; readonly hash: number; readonly attempts: readonly Attempt[] };
+  | { readonly type: 'turn'; readonly slip: string; readonly result: TurnResult; readonly cmds: readonly TicCmd[]; readonly hash: number; readonly attempts: readonly Attempt[] }
+  /** Something the agent said, and when: tics into the attempt. One that goes with a turn comes before it. */
+  | { readonly type: 'comment'; readonly tic: number; readonly text: string };
 
 export interface HostOptions {
   /** Sets out a new game. Rejects if there's no such map. */
@@ -86,17 +88,31 @@ export class Host {
     await table.save();
   }
 
-  /** The agent's: a turn. Throws as `Journal#play` does. */
-  async play(slip: string): Promise<TurnResult> {
+  /** The agent's: a turn, and anything it has to say. Throws as `Journal#play` does. */
+  async play(slip: string, notes: Notes = {}): Promise<TurnResult> {
     const { table } = this;
     if (!table) throw new Error('there is no game yet');
     const { run, journal } = table;
-    const result = journal.play(slip);
+    const before = journal.events.length;
+    const result = journal.play(slip, notes);
+    this.tellComments(journal, before);
     // The slip always comes to the same cmds, and a turn runs them in order until it stops.
     const cmds = slipToCmds(slip).slice(0, result.tics);
     this.tell({ type: 'turn', slip, result, cmds, hash: stateHash(run.game), attempts: run.attempts });
     await table.save();
     return result;
+  }
+
+  /** The agent's: something to say or remember, without moving. */
+  async note({ say, learned }: Notes): Promise<void> {
+    const { table } = this;
+    if (!table) throw new Error('there is no game yet');
+    const { journal } = table;
+    const before = journal.events.length;
+    if (say !== undefined) journal.say(say);
+    if (learned !== undefined) journal.learn(learned);
+    this.tellComments(journal, before);
+    await table.save();
   }
 
   /** Resolves once it's the agent's move, or `hold` gives up. */
@@ -120,6 +136,11 @@ export class Host {
   private listen(watcher: (message: HostMessage) => void): () => void {
     this.watchers.add(watcher);
     return () => void this.watchers.delete(watcher);
+  }
+
+  /** Passes on what was said since the journal was `from` events long: the journal's words, which are tidied, not the agent's. */
+  private tellComments({ events }: Journal, from: number): void {
+    for (const event of events.slice(from)) if (event.kind === 'said') this.tell({ type: 'comment', tic: event.tic, text: event.text });
   }
 
   private tell(message: HostMessage): void {

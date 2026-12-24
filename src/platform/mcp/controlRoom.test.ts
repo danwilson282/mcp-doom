@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { request } from 'node:http';
+import { INFO, recordingOf } from '../../../test/helpers/runStoreContract';
 import { specRun } from '../../../test/helpers/specRun';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { FREEDOOM_LOOKS } from '../../agent/config/looks';
 import { Host } from '../../agent/host';
 import { Journal } from '../../agent/journal';
+import { MemoryRunStore } from '../../agent/runStore';
 import { loadoutFor } from '../../agent/loadout';
 import { stateHash } from '../../core/game';
 import { type ControlRoom, openControlRoom, type RoomMessage } from './controlRoom';
@@ -16,7 +18,8 @@ afterEach(async () => {
 });
 
 /** A control room for a game whose floor kills. */
-async function open(port = 0): Promise<{ room: ControlRoom; host: Host }> {
+async function open(port = 0): Promise<{ room: ControlRoom; host: Host; store: MemoryRunStore }> {
+  const store = new MemoryRunStore();
   const host = new Host({
     open: async (map, skill) => {
       const loadout = loadoutFor(map, skill);
@@ -26,9 +29,9 @@ async function open(port = 0): Promise<{ room: ControlRoom; host: Host }> {
       return { run, journal: new Journal(run, FREEDOOM_LOOKS), look: () => '', screenshot: () => picture, mapPicture: () => ({ picture, across: 0 }), snapshot, map, skill, save: async () => {} };
     },
   });
-  const room = await openControlRoom({ host, wad: WAD, maps: ['MAP01', 'MAP02'], port, pages: (_, res) => void res.writeHead(404).end() });
+  const room = await openControlRoom({ host, store, wad: WAD, maps: ['MAP01', 'MAP02'], port, pages: (_, res) => void res.writeHead(404).end() });
   rooms.push(room);
-  return { room, host };
+  return { room, host, store };
 }
 const post = (room: ControlRoom, path: string, body: unknown = {}, headers: Record<string, string> = {}) =>
   fetch(room.url + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
@@ -84,6 +87,18 @@ describe('the control room', () => {
     expect(await page.text()).toContain('control/main.ts');
     expect(await (await fetch(`${room.url}/wad`)).text()).toBe('IWAD');
     expect((await fetch(`${room.url}/nothing`)).status).toBe(404);
+  });
+
+  it('lists the recordings, and gives you one', async () => {
+    const { room, store } = await open();
+    expect(await (await fetch(`${room.url}/recordings`)).json()).toEqual([]);
+    const run = await store.create(INFO);
+    await store.saveRecording(run, recordingOf(1, 5));
+    expect(await (await fetch(`${room.url}/recordings`)).json()).toMatchObject([{ run, attempt: 1, tics: 5 }]);
+    expect(await (await fetch(`${room.url}/recording?run=${run}&attempt=1`)).json()).toEqual(recordingOf(1, 5));
+    const missing = await fetch(`${room.url}/recording?run=${run}&attempt=2`);
+    expect([missing.status, await missing.text()]).toEqual([404, 'no recording of attempt 2']);
+    expect((await fetch(`${room.url}/recording`)).status).toBe(404);
   });
 
   it('a decision that can’t be made says why', async () => {

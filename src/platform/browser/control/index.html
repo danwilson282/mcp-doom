@@ -17,9 +17,10 @@
       p { margin: 0; }
       #now { font-size: 16px; font-weight: bold; color: #8f8; }
       #problem { color: #f88; }
-      #turn, #attempts { white-space: pre-line; overflow-wrap: anywhere; }
-      label { display: grid; grid-template-columns: 90px 1fr; margin: 8px 0; }
+      #turn, #attempts, #replay { white-space: pre-line; overflow-wrap: anywhere; }
+      label { display: grid; grid-template-columns: 90px minmax(0, 1fr); margin: 8px 0; }
       select, button { font: inherit; padding: 4px 8px; background: #222; color: #eee; border: 1px solid #555; }
+      #recording { width: 100%; }
       button { width: 100%; margin-top: 8px; cursor: pointer; }
       button:hover { background: #333; }
       button:focus-visible, select:focus-visible { outline: 2px solid #8f8; }
@@ -39,6 +40,16 @@
         <p id="turn" data-testid="turn"></p>
         <h2>Attempts</h2>
         <p id="attempts" data-testid="attempts"></p>
+      </section>
+      <form id="watch" hidden>
+        <h2>Replays</h2>
+        <select id="recording" aria-label="Attempt"></select>
+        <button>Watch</button>
+      </form>
+      <section id="watching" hidden>
+        <h2>Replay</h2>
+        <p id="replay" data-testid="replay"></p>
+        <button id="back">Back to the game</button>
       </section>
       <form id="start" hidden>
         <h2>New run</h2>

@@ -48,3 +48,8 @@ export const PLACE_GAP = 200;
 
 /** How long `status` waits for the user before it says they haven't decided. Programs that call tools often give up after 60. */
 export const WAIT_SECONDS = 45;
+
+/** How long a comment stays on the picture, in tics: three seconds. */
+export const CAPTION_TICS = 105;
+/** The least it stays if another is waiting: two. */
+export const CAPTION_SHORTEST = 70;

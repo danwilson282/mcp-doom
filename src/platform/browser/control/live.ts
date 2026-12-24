@@ -2,14 +2,20 @@
 // one go; this plays them on a game of its own, a tic at a time, and checks
 // that it ends up in the same state. The original's network games do the same
 // (`TryRunTics`, d_net.c), down to the check: `consistancy`.
+//
+// A replay is the same thing from a recording: `G_DoPlayDemo` (g_game.c).
 import type { TicCmd } from '../../../core/game';
 import type { HeadlessGame, Snapshot } from '../../../agent/HeadlessGame';
 import type { HostMessage } from '../../../agent/host';
+import { type Recording, recordedCmds } from '../../../agent/recording';
 import type { Attempt, RunState } from '../../../agent/run';
+import { Captions } from './captions';
 
 /** What we need of a game. */
 export type CopyGame = Pick<HeadlessGame, 'tick' | 'hash'>;
 type Turn = Extract<HostMessage, { type: 'turn' }>;
+/** The end of a recording: how things should stand. */
+type End = { readonly type: 'end'; readonly attempts: readonly Attempt[]; readonly hash: number };
 
 /** Three seconds behind is fine: that's the agent's last turn, and it's thinking. */
 const COMFORTABLE = 105;
@@ -27,7 +33,12 @@ export class LiveView<G extends CopyGame> {
   problem: string | null = null;
   /** Tics still to play. */
   backlog = 0;
-  private queue: (TicCmd | HostMessage)[] = [];
+  /** Tics played of this attempt. */
+  tic = 0;
+  /** What the agent is saying. Whoever has the clock ticks it. */
+  readonly captions = new Captions();
+  /** Inputs, a tic each, and what happens between them. */
+  private queue: (TicCmd | HostMessage | End)[] = [];
 
   /** `begin` returns a game at the end of `start`'s inputs. */
   constructor(private readonly begin: (start: Snapshot) => G) {}
@@ -45,6 +56,22 @@ export class LiveView<G extends CopyGame> {
     this.settle();
   }
 
+  /** Shows a recorded attempt from its start, in place of anything else. */
+  replay(recording: Recording): void {
+    this.reset();
+    const { start, attempt: number, state, hash } = recording;
+    const cmds = recordedCmds(recording);
+    const comments = [...recording.comments];
+    this.queue.push({ type: 'attempt', start: { ...start, cmds: [], hash: 0 }, attempts: [{ number, tics: 0, state: 'playing' }] });
+    for (let tic = 0; tic <= cmds.length; tic++) {
+      while (comments[0] && comments[0].tic <= tic) this.queue.push({ type: 'comment', ...comments.shift()! });
+      if (tic < cmds.length) this.queue.push(cmds[tic]!);
+    }
+    this.queue.push({ type: 'end', attempts: [{ number, tics: cmds.length, state }], hash });
+    this.backlog = cmds.length;
+    this.settle();
+  }
+
   /** Plays one tic, if there's one to play. */
   tick(): void {
     const cmd = this.queue[0];
@@ -52,13 +79,15 @@ export class LiveView<G extends CopyGame> {
     this.queue.shift();
     this.backlog--;
     this.game?.tick(cmd);
+    this.tic++;
     this.settle();
   }
 
   /** Forgets everything. */
   reset(): void {
     this.queue = [];
-    Object.assign(this, { game: null, attempts: [], turn: null, problem: null, backlog: 0 });
+    this.captions.clear();
+    Object.assign(this, { game: null, attempts: [], turn: null, problem: null, backlog: 0, tic: 0 });
   }
 
   /** Deals with whatever comes before the next tic. */
@@ -71,15 +100,18 @@ export class LiveView<G extends CopyGame> {
     }
   }
 
-  private apply(message: HostMessage): void {
+  private apply(message: HostMessage | End): void {
+    if (message.type === 'comment') return this.captions.add(message.text);
     this.attempts = message.attempts;
-    if (message.type === 'turn') {
-      this.turn = message;
+    if (message.type !== 'attempt') {
+      if (message.type === 'turn') this.turn = message;
       if (this.game && this.game.hash() !== message.hash) this.problem = 'this page’s game came out different from the agent’s: reload the page';
       return;
     }
     this.turn = null;
     this.problem = null;
+    this.captions.clear();
+    this.tic = message.start.cmds.length;
     try {
       this.game = this.begin(message.start);
     } catch (err) {

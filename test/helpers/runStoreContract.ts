@@ -1,7 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
-import { sk_medium } from '../../src/core/game';
+import { emptyTicCmd, sk_medium } from '../../src/core/game';
 import type { JournalEvent } from '../../src/agent/journal';
 import { loadoutFor } from '../../src/agent/loadout';
+import { makeRecording, type Recording } from '../../src/agent/recording';
 import type { RunInfo, RunStore } from '../../src/agent/runStore';
 
 export const INFO: RunInfo = { map: 'MAP01', skill: sk_medium, loadout: loadoutFor('MAP01', sk_medium) };
@@ -10,6 +11,15 @@ export const EVENTS: readonly JournalEvent[] = [
   { attempt: 1, tic: 0, kind: 'said', text: 'ooh, “slime” \\ 💚' },
   { attempt: 1, tic: 9, kind: 'end', state: 'died', by: null, east: -5, north: 7 },
 ];
+
+/** A recording of `tics` tics of standing still. */
+export const recordingOf = (attempt: number, tics: number): Recording =>
+  makeRecording({
+    wad: 1,
+    snapshot: { ...INFO, nomonsters: false, cmds: Array.from({ length: tics }, emptyTicCmd), hash: tics },
+    attempt: { number: attempt, tics, state: 'died' },
+    events: EVENTS,
+  });
 
 /** What every `RunStore` has to do, wherever it keeps things. */
 export function describeRunStore(name: string, open: () => RunStore): void {
@@ -34,10 +44,23 @@ export function describeRunStore(name: string, open: () => RunStore): void {
       expect(await store.list()).toEqual(ids);
     });
 
+    it('keeps a recording of each attempt: the last one saved', async () => {
+      const store = open();
+      const id = await store.create(INFO);
+      expect(await store.recordings(id)).toEqual([]);
+      for (const recording of [recordingOf(1, 5), recordingOf(1, 9), recordingOf(2, 3)]) await store.saveRecording(id, recording);
+      expect(await store.recordings(id)).toEqual([1, 2]);
+      expect(await store.loadRecording(id, 1)).toEqual(recordingOf(1, 9));
+      await expect(store.loadRecording(id, 3)).rejects.toThrow(/no recording of attempt 3/);
+    });
+
     it('no such run is an error', async () => {
       const store = open();
       await expect(store.load('nope')).rejects.toThrow(/no run nope/);
       await expect(store.append('nope', EVENTS)).rejects.toThrow(/no run nope/);
+      await expect(store.saveRecording('nope', recordingOf(1, 1))).rejects.toThrow(/no run nope/);
+      await expect(store.recordings('nope')).rejects.toThrow(/no run nope/);
+      await expect(store.loadRecording('nope', 1)).rejects.toThrow(/no run nope/);
     });
 
     it('what it gives back is a copy', async () => {

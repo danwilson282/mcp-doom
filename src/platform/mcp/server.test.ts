@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describeIfWad } from '../../../test/helpers/describeIfWad';
 import { briefing } from '../../agent/config/briefing';
+import { recordedTics, wadHash } from '../../agent/recording';
 import { MemoryRunStore } from '../../agent/runStore';
 import { sk_hard, type Skill } from '../../core/game';
 import { createServer, openHost, parseArgs } from './server';
@@ -49,11 +50,11 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
     return { client, store };
   }
 
-  it('greets an agent with the briefing, and its six tools', async () => {
+  it('greets an agent with the briefing, and its seven tools', async () => {
     const { client } = await connect('MAP01');
     expect(client.getInstructions()).toBe(briefing());
     const { tools } = await client.listTools();
-    expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'look', 'screenshot', 'map', 'history']);
+    expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'comment', 'look', 'screenshot', 'map', 'history']);
     expect(tools[1]).toMatchObject({ inputSchema: { type: 'object', required: ['slip'] } });
   });
 
@@ -72,6 +73,10 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
     const { info, events } = await store.load(id!);
     expect(info).toMatchObject({ map: 'MAP10', skill: sk_hard });
     expect(events.at(-1)).toMatchObject({ kind: 'end', state: 'died' });
+    // And the recording is of the whole attempt.
+    const recording = await store.loadRecording(id!, 1);
+    expect(recording).toMatchObject({ wad: wadHash(wad), state: 'died', attempt: 1 });
+    expect(text).toContain(`after ${recordedTics(recording)} tics`);
   });
 
   it('sends pictures as PNG files', async () => {

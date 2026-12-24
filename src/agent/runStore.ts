@@ -5,6 +5,8 @@
 import type { Skill } from '../core/game';
 import type { Journal, JournalEvent } from './journal';
 import type { Loadout } from './loadout';
+import { type Recording, recordedTics } from './recording';
+import type { RunState } from './run';
 
 /** How a run was set up. Plain JSON. */
 export interface RunInfo {
@@ -28,15 +30,56 @@ export interface RunStore {
   load(id: string): Promise<StoredRun>;
   /** Every run's id, oldest first. */
   list(): Promise<readonly string[]>;
+  /** Keeps an attempt's recording, in place of any it had. */
+  saveRecording(id: string, recording: Recording): Promise<void>;
+  /** Rejects if there isn't one, or it can't be read. */
+  loadRecording(id: string, attempt: number): Promise<Recording>;
+  /** Which attempts have one, in order. */
+  recordings(id: string): Promise<readonly number[]>;
+}
+
+/** A recording, for someone choosing which to watch. */
+export interface RecordingInfo {
+  /** The run's id. */
+  readonly run: string;
+  readonly attempt: number;
+  readonly map: string;
+  readonly skill: Skill;
+  readonly state: RunState;
+  readonly tics: number;
+}
+
+/** The recordings of the last `runs` runs, newest run first. Leaves out attempts that never moved, and files that can't be read. */
+export async function listRecordings(store: RunStore, runs: number): Promise<RecordingInfo[]> {
+  const ids = (await store.list()).slice(-runs).reverse();
+  const each = await Promise.all(
+    ids.map(async (run) => {
+      const attempts = await store.recordings(run);
+      const found = await Promise.allSettled(attempts.map((attempt) => store.loadRecording(run, attempt)));
+      return found.flatMap((result) => {
+        if (result.status === 'rejected') return [];
+        const { attempt, start, state } = result.value;
+        const tics = recordedTics(result.value);
+        return tics > 0 ? [{ run, attempt, map: start.map, skill: start.skill, state, tics }] : [];
+      });
+    }),
+  );
+  return each.flat();
+}
+
+interface Kept {
+  readonly info: RunInfo;
+  readonly events: JournalEvent[];
+  readonly recordings: Map<number, Recording>;
 }
 
 /** Keeps runs for as long as the program runs. */
 export class MemoryRunStore implements RunStore {
-  private readonly runs = new Map<string, { info: RunInfo; events: JournalEvent[] }>();
+  private readonly runs = new Map<string, Kept>();
 
   async create(info: RunInfo): Promise<string> {
     const id = `run-${this.runs.size + 1}`;
-    this.runs.set(id, { info, events: [] });
+    this.runs.set(id, { info, events: [], recordings: new Map() });
     return id;
   }
 
@@ -53,7 +96,21 @@ export class MemoryRunStore implements RunStore {
     return [...this.runs.keys()];
   }
 
-  private get(id: string): { info: RunInfo; events: JournalEvent[] } {
+  async saveRecording(id: string, recording: Recording): Promise<void> {
+    this.get(id).recordings.set(recording.attempt, recording);
+  }
+
+  async loadRecording(id: string, attempt: number): Promise<Recording> {
+    const recording = this.get(id).recordings.get(attempt);
+    if (!recording) throw new Error(`no recording of attempt ${attempt}`);
+    return recording;
+  }
+
+  async recordings(id: string): Promise<readonly number[]> {
+    return [...this.get(id).recordings.keys()].sort((a, b) => a - b);
+  }
+
+  private get(id: string): Kept {
     const run = this.runs.get(id);
     if (!run) throw new Error(`no run ${id}`);
     return run;
