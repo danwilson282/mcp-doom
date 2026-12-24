@@ -5,24 +5,10 @@
 //
 // What's not here is on purpose: no tool picks a map, starts another
 // attempt, cheats, or saves and goes back. Those are the user's, or nobody's.
-import type { Skill } from '../core/game';
 import { attemptPage, catchUp } from './history';
+import type { Host, Table } from './host';
 import type { Journal } from './journal';
-import type { Run } from './run';
 import type { TurnResult } from './turn';
-
-/** A game set out for an agent to play. */
-export interface Table {
-  readonly run: Run;
-  /** The run's: turns are played through it. */
-  readonly journal: Journal;
-  /** What the player sees now, as text (`viewText`). */
-  readonly look: () => string;
-  readonly map: string;
-  readonly skill: Skill;
-  /** Called after each turn, to keep the journal safe. */
-  readonly save: () => Promise<void>;
-}
 
 interface Input {
   readonly type: 'string' | 'integer';
@@ -51,10 +37,13 @@ function lastHurt({ events }: Journal): string {
   return hurt?.kind === 'hurt' ? `hurt ${hurt.amount} by ${hurt.by}` : 'hurt';
 }
 
+/** What an agent does while the user makes up their mind. */
+const WAIT = 'Then call "status" to wait for them: it answers as soon as they decide, or says they haven\'t yet. Keep asking, unless they say to stop.';
+
 /** What to tell an agent whose attempt is over, or null while it isn't. */
-function overText({ run, journal }: Table): string | null {
+function overText({ run, journal }: Table, where: string): string | null {
   const { tics, state } = run.attempts.at(-1)!;
-  if (state === 'died') return `You died after ${tics} tics: ${lastHurt(journal)}.\nOnly the user can start another attempt. Tell them how it went, and wait.`;
+  if (state === 'died') return `You died after ${tics} tics: ${lastHurt(journal)}.\nWhether you get another attempt is up to the user, ${where}. Tell them how it went. ${WAIT}`;
   if (state === 'completed') return `You finished the level in ${tics} tics, with ${run.game.player!.health} health. Well played! There's nothing more to do: tell the user how it went.`;
   return null;
 }
@@ -66,39 +55,48 @@ function turnText({ tics, asked, stopped }: TurnResult, journal: Journal): strin
   return `ran ${tics} of ${asked} tics, then stopped: ${why}`;
 }
 
-/** The tools, for one game. */
-export function createTools(table: Table): readonly Tool[] {
-  const { run, journal, look, map, skill, save } = table;
-  const checkPlaying = (): void => {
-    const over = overText(table);
+/** The tools, for the games `host` sets out. */
+export function createTools(host: Host): readonly Tool[] {
+  /** The game, if there is one yet. */
+  const seated = (): Table => {
+    if (host.table) return host.table;
+    throw new Error(`There's no game yet: the user picks the level, ${host.where()}. Tell them. ${WAIT}`);
+  };
+  /** The game, if it's the agent's move. */
+  const playing = (): Table => {
+    const table = seated();
+    const over = overText(table, host.where());
     if (over) throw new Error(over);
+    return table;
   };
   return [
     {
       name: 'status',
-      description: 'Which level you are on, how hard it is, and how each attempt has gone. Costs no game time.',
+      description: 'Which level you are on, how hard it is, and how each attempt has gone. If the user has something to decide, it waits a while for them. Costs no game time.',
       inputs: {},
-      run: () => [`${map}, difficulty ${skill + 1} of 5`, ...run.attempts.map(({ number, tics, state }) => `attempt ${number}: ${state}, ${tics} tics${state === 'playing' ? ' in' : ''}`)].join('\n'),
+      run: async () => {
+        await host.wait();
+        const { map, skill, run } = seated();
+        const lines = [`${map}, difficulty ${skill + 1} of 5`, ...run.attempts.map(({ number, tics, state }) => `attempt ${number}: ${state}, ${tics} tics${state === 'playing' ? ' in' : ''}`)];
+        if (host.state === 'died') lines.push(`The user hasn't decided yet whether you get another attempt, ${host.where()}. Call "status" again to keep waiting.`);
+        return lines.join('\n');
+      },
     },
     {
       name: 'play',
       description: 'Take a turn: carry out a command slip, then see where that leaves you. The game stands still between turns, so take as long as you like. A turn stops early if you are hurt or a creature comes into view.',
       inputs: { slip: { type: 'string', description: 'What to do, such as "forward 20, left 90 + fire 10, use". A comma means "then", a plus means "at the same time".', required: true } },
       run: async ({ slip }) => {
-        checkPlaying();
-        const result = journal.play(String(slip));
-        await save();
-        return overText(table) ?? `${turnText(result, journal)}\n\n${look()}`;
+        const table = playing();
+        const result = await host.play(String(slip));
+        return overText(table, host.where()) ?? `${turnText(result, table.journal)}\n\n${table.look()}`;
       },
     },
     {
       name: 'look',
       description: 'See the view again without moving. Each turn already ends with it, so you only need this to start, or after clearing your context. Costs no game time.',
       inputs: {},
-      run: () => {
-        checkPlaying();
-        return look();
-      },
+      run: () => playing().look(),
     },
     {
       name: 'history',
@@ -108,6 +106,7 @@ export function createTools(table: Table): readonly Tool[] {
         page: { type: 'integer', description: 'Which page of it; 1 if you leave it out.' },
       },
       run: ({ attempt, page }) => {
+        const { journal } = seated();
         if (attempt !== undefined) return attemptPage(journal.events, Number(attempt), page === undefined ? 1 : Number(page));
         if (page !== undefined) throw new Error('"page" needs an "attempt" to go with it');
         return catchUp(journal.events);

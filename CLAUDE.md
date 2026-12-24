@@ -55,8 +55,9 @@ src/
     config/             # its tunable numbers, data only
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
+      control/          # the control-room page: plays the agent's inputs on its own copy of the game
     node/               # Session: the headless game plus PNG files; FileRunStore: runs kept on disk under `runs/` (gitignored); for the MCP server
-    mcp/                # the MCP server: a thin adapter over `src/agent/tools.ts`; stdout is the protocol's, so log to stderr
+    mcp/                # the MCP server: a thin adapter over `src/agent/tools.ts`, plus the control room's web server; stdout is the protocol's, so log to stderr
 tools/                  # CLIs (e.g. wad-info), run with tsx
 test/helpers/           # synthetic WAD builder, describeIfWad(), framebuffer helpers
 e2e/                    # Playwright specs + screenshot baselines
@@ -107,7 +108,7 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
   - `npm run demo-trace -- <wad> [demo] [--every tics] [--state tic]`: plays a demo headless and prints a trace, for finding desyncs (added in Lesson 57)
   - `npx tsx tools/headless-demo.ts [wad] [folder]`: plays a scripted game with no browser and writes PNGs to `headless/` (gitignored; added in Lesson 58)
   - `npx tsx tools/agent-view.ts [wad] [map] [folder]`: one moment as an agent is told it (text), as a player sees it and as rays on the automap (PNGs in `headless/`; added in Lesson 62)
-  - `npm run --silent mcp -- [wad] [map] [difficulty 1-5]`: the MCP server over stdio, for an agent's program to start; without `--silent`, npm's banner breaks the protocol (added in Lesson 64)
+  - `npm run --silent mcp -- [wad] [map] [difficulty 1-5]`: the MCP server over stdio, for an agent's program to start; without `--silent`, npm's banner breaks the protocol (added in Lesson 64). It also serves the control room at http://localhost:1993 (`MCP_DOOM_PORT`; another port if it's taken), where the user picks the map if none is given (added in Lesson 65)
   - `npm run check`: typecheck + test + test:e2e (used by `/finish-lesson`)
 
 ## Testing conventions

@@ -10,7 +10,7 @@ import { describeIfWad } from '../../../test/helpers/describeIfWad';
 import { briefing } from '../../agent/config/briefing';
 import { MemoryRunStore } from '../../agent/runStore';
 import { sk_hard, type Skill } from '../../core/game';
-import { createServer, openTable, parseArgs } from './server';
+import { createServer, openHost, parseArgs } from './server';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const SERVER = join(import.meta.dirname, 'server.ts');
@@ -24,7 +24,7 @@ async function call(client: Client, name: string, args: Record<string, unknown> 
 
 describe('parseArgs', () => {
   it('the WAD, the map and the difficulty, 1 to 5', () => {
-    expect(parseArgs([])).toEqual({ file: 'freedoom2.wad', map: 'MAP01', skill: 2 });
+    expect(parseArgs([])).toEqual({ file: 'freedoom2.wad', map: null, skill: 2 });
     expect(parseArgs(['DOOM1.WAD', 'e1m3', '4'])).toEqual({ file: 'DOOM1.WAD', map: 'E1M3', skill: 3 });
     for (const bad of ['0', '6', 'hard', '2.5']) expect(() => parseArgs(['x.wad', 'MAP01', bad])).toThrow(/from 1 to 5/);
   });
@@ -39,7 +39,9 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
 
   async function connect(map: string, skill: Skill = sk_hard): Promise<{ client: Client; store: MemoryRunStore }> {
     const store = new MemoryRunStore();
-    const server = createServer(await openTable({ wad, map, skill, store }));
+    const host = openHost({ wad, store });
+    await host.start(map, skill);
+    const server = createServer(host);
     const [ours, theirs] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: 'test', version: '1' });
     clients.push(client);
@@ -82,15 +84,15 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
   it('a journal that can’t be saved doesn’t stop the game', async () => {
     const store = new MemoryRunStore();
     const troubles: string[] = [];
-    const table = await openTable({ wad, map: 'MAP01', skill: sk_hard, store, onTrouble: (message) => troubles.push(message) });
+    const host = openHost({ wad, store, onTrouble: (message) => troubles.push(message) });
+    await host.start('MAP01', sk_hard);
     store.append = () => Promise.reject(new Error('disk full'));
-    table.journal.say('anyone there?');
-    await table.save();
+    expect((await host.play('wait 5')).tics).toBe(5);
     expect(troubles).toEqual([expect.stringMatching(/disk full/)]);
   });
 
   it('no such map is an error that says which there are', async () => {
-    await expect(openTable({ wad, map: 'E1M1', skill: sk_hard, store: new MemoryRunStore() })).rejects.toThrow(/no E1M1; it has MAP01/);
+    await expect(openHost({ wad, store: new MemoryRunStore() }).start('E1M1', sk_hard)).rejects.toThrow(/no E1M1; it has MAP01/);
   });
 
   describe('as a program of its own, over stdio', () => {
@@ -106,14 +108,26 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
     it('starts from any folder, plays a turn, and writes it down', async () => {
       const client = new Client({ name: 'test', version: '1' });
       clients.push(client);
-      await client.connect(new StdioClientTransport({ command: tsx, args: [SERVER, wadPath, 'MAP01'], cwd: tmpdir(), env: { ...process.env as Record<string, string>, MCP_DOOM_RUNS: runs }, stderr: 'ignore' }));
+      await client.connect(new StdioClientTransport({ command: tsx, args: [SERVER, wadPath, 'MAP01'], cwd: tmpdir(), env: { ...process.env as Record<string, string>, MCP_DOOM_RUNS: runs, MCP_DOOM_PORT: '0' }, stderr: 'ignore' }));
       expect((await call(client, 'play', { slip: 'forward 20' })).text).toMatch(/^ran all 20 tics\n\nhealth 100/);
       const [id] = readdirSync(runs);
       expect(readFileSync(join(runs, id!, 'journal.jsonl'), 'utf8')).toMatch(/"kind":"place"/);
     }, 30_000);
 
+    it('with no map, the agent waits while the user picks one', async () => {
+      const client = new Client({ name: 'test', version: '1' });
+      clients.push(client);
+      await client.connect(new StdioClientTransport({ command: tsx, args: [SERVER, wadPath], env: { ...process.env as Record<string, string>, MCP_DOOM_RUNS: runs, MCP_DOOM_PORT: '0' }, stderr: 'ignore' }));
+      const { text } = await call(client, 'look');
+      const url = /control room, at (http:\/\/localhost:\d+)/.exec(text)![1]!;
+      const status = call(client, 'status');
+      expect((await fetch(`${url}/src/platform/browser/control/live.ts`)).headers.get('content-type')).toMatch(/javascript/); // Vite's part
+      expect((await fetch(`${url}/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"map":"MAP02","skill":3}' })).status).toBe(204);
+      expect((await status).text).toBe('MAP02, difficulty 4 of 5\nattempt 1: playing, 0 tics in');
+    }, 30_000);
+
     it('says nothing on stdout but the protocol; people read stderr', async () => {
-      const child = spawn(tsx, [SERVER, wadPath, 'MAP01'], { env: { ...process.env, MCP_DOOM_RUNS: runs } });
+      const child = spawn(tsx, [SERVER, wadPath, 'MAP01'], { env: { ...process.env, MCP_DOOM_RUNS: runs, MCP_DOOM_PORT: '0' } });
       let out = '';
       let err = '';
       child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
@@ -125,7 +139,7 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
       const lines = out.trim().split('\n');
       expect(lines).toHaveLength(1);
       expect(JSON.parse(lines[0]!)).toMatchObject({ jsonrpc: '2.0', id: 1, result: { serverInfo: { name: 'mcp-doom' } } });
-      expect(err).toMatch(/MAP01, difficulty 3 of 5/);
+      expect(err).toMatch(/control room is at http:\/\/localhost:\d+\n/);
     }, 30_000);
 
     it('a bad start says why, on stderr, and fails', async () => {

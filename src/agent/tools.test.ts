@@ -2,11 +2,12 @@ import { describe, expect, it } from '@jest/globals';
 import type { MapSpec } from '../../test/helpers/mapBuilder';
 import { specRun } from '../../test/helpers/specRun';
 import { TWO_ROOM_MAP } from '../../test/helpers/twoRoomMap';
-import { sk_medium } from '../core/game';
+import { sk_medium, stateHash } from '../core/game';
 import { FREEDOOM_LOOKS } from './config/looks';
+import { Host, type HostOptions } from './host';
 import { Journal } from './journal';
 import { type Loadout, loadoutFor } from './loadout';
-import { callTool, createTools, inputSchema, type Table } from './tools';
+import { callTool, createTools, inputSchema } from './tools';
 
 const KIT: Loadout = { ...loadoutFor('MAP04', sk_medium), armor: { type: 0, points: 0 } };
 const IMP = 3001;
@@ -18,29 +19,35 @@ interface Setup {
   line?: number;
 }
 
-/** A game set out for an agent, on the two rooms, level. */
-function table({ angle = 90, things = [], floor = 0, line = 0 }: Setup = {}): Table & { saves: () => number } {
-  const run = specRun(
-    {
-      ...TWO_ROOM_MAP,
-      sectors: [{ ...TWO_ROOM_MAP.sectors[0], special: floor, floorpic: 'NUKAGE1' }, { ...TWO_ROOM_MAP.sectors[1], floor: 0 }],
-      linedefs: TWO_ROOM_MAP.linedefs.map((l, i) => (i === 6 ? { ...l, special: line } : l)),
-      things: [{ x: 64, y: 64, angle, type: 1 }, ...things],
-    },
-    KIT,
-  );
+/** An agent at a game on the two rooms, made level. */
+async function seat({ angle = 90, things = [], floor = 0, line = 0 }: Setup = {}, options: Partial<HostOptions> = {}): Promise<{ host: Host; tools: ReturnType<typeof createTools>; saves: () => number }> {
   let saves = 0;
-  return {
-    run,
-    journal: new Journal(run, FREEDOOM_LOOKS),
-    look: () => `the view at ${run.attempts.at(-1)!.tics}`,
-    map: 'MAP01',
-    skill: sk_medium,
-    save: async () => {
-      saves++;
-    },
-    saves: () => saves,
+  const spec = {
+    ...TWO_ROOM_MAP,
+    sectors: [{ ...TWO_ROOM_MAP.sectors[0], special: floor, floorpic: 'NUKAGE1' }, { ...TWO_ROOM_MAP.sectors[1], floor: 0 }],
+    linedefs: TWO_ROOM_MAP.linedefs.map((l, i) => (i === 6 ? { ...l, special: line } : l)),
+    things: [{ x: 64, y: 64, angle, type: 1 }, ...things],
   };
+  const host = new Host({
+    where: () => 'at the desk',
+    open: async (map, skill) => {
+      const run = specRun(spec, KIT, skill);
+      return {
+        run,
+        journal: new Journal(run, FREEDOOM_LOOKS),
+        look: () => `the view at ${run.attempts.at(-1)!.tics}`,
+        snapshot: () => ({ map, skill, nomonsters: false, loadout: KIT, cmds: [], hash: stateHash(run.game) }),
+        map,
+        skill,
+        save: async () => {
+          saves++;
+        },
+      };
+    },
+    ...options,
+  });
+  await host.start('MAP01', sk_medium);
+  return { host, tools: createTools(host), saves: () => saves };
 }
 const ask = async (tools: ReturnType<typeof createTools>, name: string, input: unknown = {}) => {
   const { text, isError } = await callTool(tools, name, input);
@@ -54,7 +61,7 @@ const mistake = async (tools: ReturnType<typeof createTools>, name: string, inpu
 };
 
 describe('the menu', () => {
-  const tools = createTools(table());
+  const tools = createTools(new Host({ open: () => Promise.reject(new Error('not here')) }));
 
   it('is these four, and nothing to choose a map, restart, cheat, save or load with', () => {
     expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'look', 'history']);
@@ -75,11 +82,10 @@ describe('the menu', () => {
 
 describe('play', () => {
   it('says how long it ran, why it stopped, and what there is to see', async () => {
-    const it = table();
-    const tools = createTools(it);
+    const { host, tools, saves } = await seat();
     expect(await ask(tools, 'play', { slip: 'wait 5' })).toBe('ran all 5 tics\n\nthe view at 5');
-    expect(it.saves()).toBe(1);
-    expect(it.journal.events.at(-1)).toMatchObject({ kind: 'place', tic: 5 });
+    expect(saves()).toBe(1);
+    expect(host.table!.journal.events.at(-1)).toMatchObject({ kind: 'place', tic: 5 });
   });
 
   it.each([
@@ -87,21 +93,20 @@ describe('play', () => {
     ['too long with one in view', { angle: 0, things: [{ x: 200, y: 64, angle: 0, type: IMP, options: 7 }] }, 'wait 40', 'ran 17 of 40 tics, then stopped: a turn can’t be longer with a creature in view'],
     ['hurt', { floor: 7 }, 'wait 40', 'ran 1 of 40 tics, then stopped: hurt 5 by standing in green liquid'],
   ])('stopped by %s', async (_, setup, slip, says) => {
-    expect((await ask(createTools(table(setup)), 'play', { slip })).split('\n')[0]).toBe(says);
+    expect((await ask((await seat(setup)).tools, 'play', { slip })).split('\n')[0]).toBe(says);
   });
 
   it('a death ends it, and what then is up to the user', async () => {
-    const it = table({ floor: 16 });
-    const tools = createTools(it);
+    const { host, tools } = await seat({ floor: 16 });
     let text = '';
-    while (it.run.state === 'playing') text = await ask(tools, 'play', { slip: 'wait 70' });
-    expect(text).toBe('You died after 129 tics: hurt 20 by standing in green liquid.\nOnly the user can start another attempt. Tell them how it went, and wait.');
+    while (host.state === 'playing') text = await ask(tools, 'play', { slip: 'wait 70' });
+    expect(text).toMatch(/^You died after 129 tics: hurt 20 by standing in green liquid\.\nWhether you get another attempt is up to the user, at the desk\. .*call "status" to wait/);
     for (const name of ['play', 'look']) expect(await mistake(tools, name, name === 'play' ? { slip: 'wait 5' } : {})).toMatch(/^You died after 129 tics/);
     expect(await ask(tools, 'history')).toMatch(/^attempt 1, died/);
   });
 
   it('so does the exit', async () => {
-    const tools = createTools(table({ angle: 0, line: 52 }));
+    const { tools } = await seat({ angle: 0, line: 52 });
     expect(await ask(tools, 'play', { slip: 'forward 60' })).toMatch(/^You finished the level in \d+ tics, with 100 health\. Well played!/);
     expect(await mistake(tools, 'play', { slip: 'wait 5' })).toMatch(/^You finished/);
   });
@@ -109,21 +114,20 @@ describe('play', () => {
 
 describe('the others', () => {
   it('status: which map, how hard, how it’s going', async () => {
-    const tools = createTools(table());
+    const { tools } = await seat();
     await ask(tools, 'play', { slip: 'wait 5' });
     expect(await ask(tools, 'status')).toBe('MAP01, difficulty 3 of 5\nattempt 1: playing, 5 tics in');
   });
 
   it('look: the view again, and no time passes', async () => {
-    const it = table();
-    const tools = createTools(it);
+    const { host, tools, saves } = await seat();
     expect(await ask(tools, 'look')).toBe('the view at 0');
-    expect(it.run.attempts[0]!.tics).toBe(0);
-    expect(it.saves()).toBe(0);
+    expect(host.table!.run.attempts[0]!.tics).toBe(0);
+    expect(saves()).toBe(0);
   });
 
   it('history: catch me up, or one attempt, a page at a time', async () => {
-    const tools = createTools(table());
+    const { tools } = await seat();
     await ask(tools, 'play', { slip: 'wait 5' });
     expect(await ask(tools, 'history')).toMatch(/^attempt 1, playing/);
     expect(await ask(tools, 'history', { attempt: 1 })).toMatch(/^attempt 1, page 1 of 1/);
@@ -132,9 +136,31 @@ describe('the others', () => {
   });
 });
 
+describe('while it’s the user’s move', () => {
+  it('before a game: every tool says who to wait for', async () => {
+    const tools = createTools(new Host({ where: () => 'at the desk', open: () => Promise.reject(new Error('not here')) }));
+    for (const [name, input] of [['status', {}], ['look', {}], ['history', {}], ['play', { slip: 'wait 5' }]] as const) {
+      expect(await mistake(tools, name, input)).toMatch(/^There's no game yet: the user picks the level, at the desk\./);
+    }
+  });
+
+  it('after a death: status waits, and says when there’s another attempt', async () => {
+    let gaveUp = false;
+    const { host, tools } = await seat({ floor: 16 }, { hold: (decided) => (gaveUp ? Promise.resolve() : decided) });
+    const die = async (): Promise<void> => {
+      while (host.state === 'playing') await ask(tools, 'play', { slip: 'wait 70' });
+    };
+    await die();
+    const answer = ask(tools, 'status');
+    await host.restart();
+    expect(await answer).toBe('MAP01, difficulty 3 of 5\nattempt 1: died, 129 tics\nattempt 2: playing, 0 tics in');
+    await die();
+    gaveUp = true; // they've gone for lunch
+    expect(await ask(tools, 'status')).toMatch(/attempt 2: died, \d+ tics\nThe user hasn't decided yet.*at the desk\. Call "status" again/);
+  });
+});
+
 describe('mistakes come back as advice, and cost nothing', () => {
-  const it2 = table();
-  const tools = createTools(it2);
   it.each([
     ['play', { slip: 'jump 5' }, /^step 1: there's no action called "jump"; use forward, back/],
     ['play', {}, /^play needs "slip"/],
@@ -146,8 +172,9 @@ describe('mistakes come back as advice, and cost nothing', () => {
     ['look', { far: true }, /^look has no input called "far"; it takes none/],
     ['restart', {}, /^there's no tool called "restart"; use status, play, look, history/],
   ])('%s %j', async (name, input, says) => {
+    const { host, tools } = await seat();
     expect(await mistake(tools, name, input)).toMatch(says);
-    expect(it2.run.attempts).toEqual([{ number: 1, tics: 0, state: 'playing' }]);
+    expect(host.table!.run.attempts).toEqual([{ number: 1, tics: 0, state: 'playing' }]);
   });
 });
 

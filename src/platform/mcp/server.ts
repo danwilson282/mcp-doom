@@ -5,6 +5,9 @@
  *
  *   npm run --silent mcp -- [wad] [map] [difficulty 1-5]
  *
+ * With no map, the user picks one in the control room (controlRoom.ts), the
+ * web page this also serves.
+ *
  * It only translates. What an agent can do is in src/agent/tools.ts, and
  * what it's told is in src/agent/config/briefing.ts. In the original, input
  * from outside the machine came in through `TryRunTics` (d_net.c).
@@ -19,44 +22,49 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { briefing } from '../../agent/config/briefing';
 import { HeadlessGame } from '../../agent/HeadlessGame';
+import { Host, type HostOptions, type Table } from '../../agent/host';
 import { Journal } from '../../agent/journal';
-import { loadoutFor, loadoutLine } from '../../agent/loadout';
+import { loadoutFor } from '../../agent/loadout';
 import { Run } from '../../agent/run';
 import { JournalSaver, type RunStore } from '../../agent/runStore';
-import { callTool, createTools, inputSchema, type Table } from '../../agent/tools';
+import { callTool, createTools, inputSchema } from '../../agent/tools';
 import { viewText } from '../../agent/view/view';
 import { type Skill, SKILLS } from '../../core/game';
+import { listMaps, Wad } from '../../core/wad';
+import { WAIT_SECONDS } from '../../agent/config/limits';
 import { FileRunStore } from '../node/runStore';
 import { readWadFile } from '../node/wadFile';
+import { openControlRoom } from './controlRoom';
 
-export interface Opening {
+export interface Opening extends Pick<HostOptions, 'where' | 'hold'> {
   readonly wad: ArrayBuffer;
-  readonly map: string;
-  readonly skill: Skill;
   readonly store: RunStore;
   /** Told when the journal can't be saved. The game goes on: the next save tries again. */
   readonly onTrouble?: (message: string) => void;
 }
 
-/** Sets out a new run for an agent. */
-export async function openTable({ wad, map, skill, store, onTrouble = () => {} }: Opening): Promise<Table> {
-  const loadout = loadoutFor(map, skill);
-  const headless = new HeadlessGame({ wad, map, skill, loadout });
-  const run = new Run(headless);
-  const journal = new Journal(run, headless.looks);
-  const saver = new JournalSaver(journal, store, await store.create({ map, skill, loadout }));
-  const save = (): Promise<void> => saver.save().catch((err: unknown) => onTrouble(`the journal wasn't saved: ${String(err)}`));
-  await save();
-  return { run, journal, look: () => viewText(headless.observe(), headless.looks), map, skill, save };
+/** A host for this WAD's games, each with a journal of its own in `store`. */
+export function openHost({ wad, store, onTrouble = () => {}, ...options }: Opening): Host {
+  const open = async (map: string, skill: Skill): Promise<Table> => {
+    const loadout = loadoutFor(map, skill);
+    const headless = new HeadlessGame({ wad, map, skill, loadout });
+    const run = new Run(headless);
+    const journal = new Journal(run, headless.looks);
+    const saver = new JournalSaver(journal, store, await store.create({ map, skill, loadout }));
+    const save = (): Promise<void> => saver.save().catch((err: unknown) => onTrouble(`the journal wasn't saved: ${String(err)}`));
+    await save();
+    return { run, journal, look: () => viewText(headless.observe(), headless.looks), snapshot: () => headless.snapshot(), map, skill, save };
+  };
+  return new Host({ ...options, open });
 }
 
 /**
- * The tools of `table`, over MCP. This is the SDK's lower-level `Server`:
+ * `host`'s tools, over MCP. This is the SDK's lower-level `Server`:
  * its `McpServer` wants inputs described with a library, and ours are
  * already in the form the protocol sends.
  */
-export function createServer(table: Table): Server {
-  const tools = createTools(table);
+export function createServer(host: Host): Server {
+  const tools = createTools(host);
   const server = new Server({ name: 'mcp-doom', version: '0.1.0' }, { capabilities: { tools: {} }, instructions: briefing() });
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: tools.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: inputSchema(tool) })),
@@ -68,28 +76,49 @@ export function createServer(table: Table): Server {
   return server;
 }
 
-/** The command line: which WAD, which map, how hard. */
-export function parseArgs([file = 'freedoom2.wad', map = 'MAP01', difficulty = '3']: readonly string[]): { file: string; map: string; skill: Skill } {
+/** The command line: which WAD, and which map and how hard, unless the user is to pick. */
+export function parseArgs([file = 'freedoom2.wad', map, difficulty = '3']: readonly string[]): { file: string; map: string | null; skill: Skill } {
   const skill = SKILLS.find((s) => String(s + 1) === difficulty);
   if (skill === undefined) throw new Error(`the difficulty goes from 1 to 5, not ${difficulty}`);
-  return { file, map: map.toUpperCase(), skill };
+  return { file, map: map?.toUpperCase() ?? null, skill };
 }
+
+/** Waits for the user, but not for ever: an agent's program gives up on a tool after a minute or so. */
+const hold = async (decided: Promise<void>): Promise<void> => {
+  let timer: NodeJS.Timeout | undefined;
+  const enough = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, WAIT_SECONDS * 1000);
+    timer.unref(); // don't stay up just for this
+  });
+  await Promise.race([decided, enough]);
+  clearTimeout(timer);
+};
+
+/** The control room's usual port. */
+const PORT = 1993;
 
 async function main(args: readonly string[]): Promise<void> {
   const say = (text: string): void => console.error(text); // stderr
-  try {
-    const { file, map, skill } = parseArgs(args);
-    const runs = process.env['MCP_DOOM_RUNS'] ?? join(import.meta.dirname, '..', '..', '..', 'runs');
-    const table = await openTable({ wad: readWadFile(file), map, skill, store: new FileRunStore(runs), onTrouble: say });
-    await createServer(table).connect(new StdioServerTransport());
-    say(`${map}, difficulty ${skill + 1} of 5: ${loadoutLine(loadoutFor(map, skill))}\nready for an agent; the journal is in ${runs}`);
-  } catch (err) {
-    say(err instanceof Error ? err.message : String(err));
-    process.exitCode = 1;
-  }
+  const { file, map, skill } = parseArgs(args);
+  const runs = process.env['MCP_DOOM_RUNS'] ?? join(import.meta.dirname, '..', '..', '..', 'runs');
+  const wad = readWadFile(file);
+  let url = '';
+  const host = openHost({ wad, store: new FileRunStore(runs), onTrouble: say, hold, where: () => `in the control room, at ${url}` });
+  if (map) await host.start(map, skill);
+  const room = await openControlRoom({ host, wad, maps: listMaps(Wad.fromBuffer(wad)), port: Number(process.env['MCP_DOOM_PORT'] ?? PORT) });
+  url = room.url;
+  // The agent's program has gone, so there's no game to watch: without this, the web server would keep us running.
+  process.stdin.once('end', () => void room.close());
+  await createServer(host).connect(new StdioServerTransport());
+  say(`the control room is at ${url}\nthe journals are in ${runs}`);
 }
 
 // Run only when executed as a script, not when imported by the tests.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main(process.argv.slice(2));
+  try {
+    await main(process.argv.slice(2));
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 1;
+  }
 }

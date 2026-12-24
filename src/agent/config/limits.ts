@@ -45,3 +45,6 @@ export const PAGE_CHARS = 1500;
 export const RECALL = { places: 10, hurts: 6, messages: 6, said: 2 } as const;
 /** How far apart, in map units, two places have to be to be worth telling apart. */
 export const PLACE_GAP = 200;
+
+/** How long `status` waits for the user before it says they haven't decided. Programs that call tools often give up after 60. */
+export const WAIT_SECONDS = 45;
