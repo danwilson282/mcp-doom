@@ -7,8 +7,9 @@
     "lib": ["ES2023"],
     "types": []
   },
-  "include": ["src/core"],
+  // The agent layer keeps the same rule: it also has to run in a web page.
+  "include": ["src/core", "src/agent"],
   // Tests run under Node/Jest and may use Node APIs (e.g. the architecture
   // test reads files), so they're checked by tsconfig.json instead.
-  "exclude": ["src/core/**/*.test.ts"]
+  "exclude": ["src/core/**/*.test.ts", "src/agent/**/*.test.ts"]
 }

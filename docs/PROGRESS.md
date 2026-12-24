@@ -2,8 +2,8 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 59, the first of the MCP phase (requirements in `docs/mcp-requirements.md`)
-**Status:** todo
+**Current lesson:** 60 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
+**Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
 
@@ -92,7 +92,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 56b | The OPL2 sound chip *(stretch)* | done | lesson/56b-the-sound-chip | 2026-12-23 | skipped |
 | 57 | Demo playback: the determinism test | done | lesson/57-demo-playback | 2026-12-23 | skipped |
 | 58 | Headless runner: hand-off to the MCP phase | done | lesson/58-headless-runner | 2026-12-23 | skipped |
-| 59 | A run: loadouts & attempts | todo | | | |
+| 59 | A run: loadouts & attempts | done | lesson/59-a-run-loadouts-attempts | 2026-12-24 | skipped |
 | 60 | Command slips | todo | | | |
 | 61 | What's in view: monsters & things | todo | | | |
 | 62 | What's in view: the room | todo | | | |
@@ -286,3 +286,6 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-23 · Lesson 58: `createSession` in `src/platform/node/Session.ts` is what the MCP server will wrap. A snapshot is the inputs so far (plain JSON), restored by replaying. Open question for the MCP phase: `things` lists monsters too dark to see on screen.
 - 2026-12-23 · Lesson 58: quiz skipped; take it later with `/quiz 58`.
 - 2026-12-24 · The MCP phase planned: Lessons 59–70 (Phase 14) and 71, WebMCP (Phase 15). Requirements and decisions are in `docs/mcp-requirements.md`. Turns are 17 tics at most, or 70 with no monster in view; the user picks the map and approves restarts on a local page; loadouts are a rule plus overrides; the score puts kills first; each attempt has a replay and a downloadable video. No `snapshot`/`restore` tool, which Lesson 58's hand-off had suggested. `src/core` isn't to change. Also corrected CURRICULUM's lesson count: it said 73, but splits had made it 83 before this phase.
+- 2026-12-24 · Lesson 59: new pure layer `src/agent`. Lesson 58's session moved there as `HeadlessGame`; `platform/node/Session.ts` only adds PNGs. `loadoutFor`/`applyLoadout` (tiers in `config/loadouts.ts`, no overrides yet), saved in the snapshot. `Run` stops on the tic of a death or exit; an exit on the same tic as a death counts as completed. Each attempt restarts the random numbers.
+- 2026-12-24 · Lesson 59: quiz skipped; take it later with `/quiz 59`.
+- 2026-12-24 · Fixed a flaky browser test from Lesson 48c (`e2e/boss.spec.ts`): its two simulations shared a renderer, whose fuzz position carries on from the last frame drawn.

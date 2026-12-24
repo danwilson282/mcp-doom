@@ -72,16 +72,21 @@ test.describe('the last mancubus on MAP07', () => {
   test.skip(!hasFreedoom2, 'wads/freedoom2.wad not present (see wads/README.md)');
 
   const wad = hasFreedoom2 ? Wad.fromBuffer(new Uint8Array(readFileSync(FREEDOOM2)).buffer) : null;
-  const renderer = wad ? new Renderer(undefined, loadTextures(wad), loadColormap(wad.getLump('COLORMAP')), loadFlats(wad)) : null;
-  if (renderer && wad) renderer.sprites = initSprites(wad, sprnames);
+
+  /** A fresh one for each simulation: the fuzz on a spectre carries on from the last frame drawn, so a used one draws another picture. */
+  function newRenderer(): Renderer {
+    const renderer = new Renderer(undefined, loadTextures(wad!), loadColormap(wad!.getLump('COLORMAP')), loadFlats(wad!));
+    renderer.sprites = initSprites(wad!, sprnames);
+    return renderer;
+  }
 
   /** What the shell draws for the player: the world, then the weapon in hand. */
-  function frameHash(game: Game): number {
+  function frameHash(renderer: Renderer, game: Game): number {
     const player: Player = game.player!;
     const fb = new Framebuffer();
     fb.clear(STATUS_BAR_COLOR);
-    renderer!.skytexture = skyTextureNum(renderer!.textures!, game.map!);
-    renderer!.renderFrame(game.level!, setupFrame(player.mo, player.viewz), fb, {
+    renderer.skytexture = skyTextureNum(renderer.textures!, game.map!);
+    renderer.renderFrame(game.level!, setupFrame(player.mo, player.viewz), fb, {
       extralight: player.extralight,
       fixedcolormap: player.fixedcolormap,
       player: playerSpritesView(player),
@@ -91,9 +96,10 @@ test.describe('the last mancubus on MAP07', () => {
 
   /** The script in Node: what each step ends with. */
   function simulate(): Record<Step, Check> {
+    const renderer = newRenderer();
     const game = new Game();
-    game.pics = initPicAnimation(renderer!.textures, renderer!.flats);
-    renderer!.translation = game.pics.translation;
+    game.pics = initPicAnimation(renderer.textures, renderer.flats);
+    renderer.translation = game.pics.translation;
     game.levels = { maps: listMaps(wad!), load: (map) => loadLevel(wad!, map) };
     game.initNew(sk_medium, 'MAP07');
     for (let i = 0; i < 8; i++) giveWeapon(game.world!, game.player!, wp_bfg, false);
@@ -106,7 +112,7 @@ test.describe('the last mancubus on MAP07', () => {
       for (let i = 0; i < tics; i++) tic({ fire });
       const monsters = monsterStatus(game.world!.thinkers);
       out[name] = {
-        hash: frameHash(game),
+        hash: frameHash(renderer, game),
         gametic: game.gametic,
         mancubi: monsters.filter((m) => m.type === 'MT_FATSO').length,
         floor: game.level!.sectors[176]!.floorheight / FRACUNIT,
