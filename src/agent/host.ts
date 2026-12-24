@@ -12,6 +12,7 @@ import type { Journal, Notes } from './journal';
 import type { MapPicture, Picture, ScreenshotSize } from './pictures';
 import type { Attempt, Run, RunState } from './run';
 import { slipToCmds } from './slip';
+import { type Results, resultsOf } from './score';
 import type { TurnResult } from './turn';
 
 /** A game set out for an agent to play. */
@@ -29,16 +30,16 @@ export interface Table {
   readonly snapshot: () => Snapshot;
   readonly map: string;
   readonly skill: Skill;
-  /** Called after each turn, note and restart, to keep the run safe. */
-  readonly save: () => Promise<void>;
+  /** Called after each turn, note and restart, to keep the run safe. The results are null until the level's finished. */
+  readonly save: (results: Results | null) => Promise<void>;
 }
 
 /** What a watcher is told. Plain JSON. Never for the agent: it holds inputs (requirement P6). */
 export type HostMessage =
   /** An attempt, from its start to where it stands: a new one, or the one going on when you began to watch. */
-  | { readonly type: 'attempt'; readonly start: Snapshot; readonly attempts: readonly Attempt[] }
-  /** A turn: the inputs that ran, and the sim's hash after them. `attempts` is how things stood then. */
-  | { readonly type: 'turn'; readonly slip: string; readonly result: TurnResult; readonly cmds: readonly TicCmd[]; readonly hash: number; readonly attempts: readonly Attempt[] }
+  | { readonly type: 'attempt'; readonly start: Snapshot; readonly attempts: readonly Attempt[]; readonly results?: Results }
+  /** A turn: the inputs that ran, and the sim's hash after them. `attempts` is how things stood then. `results` is only there if it finished the level. */
+  | { readonly type: 'turn'; readonly slip: string; readonly result: TurnResult; readonly cmds: readonly TicCmd[]; readonly hash: number; readonly attempts: readonly Attempt[]; readonly results?: Results }
   /** Something the agent said, and when: tics into the attempt. One that goes with a turn comes before it. */
   | { readonly type: 'comment'; readonly tic: number; readonly text: string };
 
@@ -55,6 +56,10 @@ export class Host {
   /** The game being played, or the last one. Null until the user picks a level. */
   table: Table | null = null;
   readonly where: () => string;
+  /** What the run came to, once the level's finished; null until then. */
+  results: Results | null = null;
+  /** Tool calls in this run. */
+  private calls = 0;
   private readonly watchers = new Set<(message: HostMessage) => void>();
   private busy = false;
 
@@ -73,6 +78,8 @@ export class Host {
     this.busy = true; // setting out a game takes a moment, and a button can be clicked twice
     try {
       this.table = await this.options.open(map, skill);
+      this.results = null;
+      this.calls = 0;
     } finally {
       this.busy = false;
     }
@@ -85,7 +92,12 @@ export class Host {
     if (!table || this.state !== 'died' || this.busy) throw new Error('only a death can be restarted');
     table.journal.restart();
     this.tell(this.attempt(table));
-    await table.save();
+    await table.save(this.results);
+  }
+
+  /** Counts a tool call, for the results. */
+  called(): void {
+    this.calls++;
   }
 
   /** The agent's: a turn, and anything it has to say. Throws as `Journal#play` does. */
@@ -96,10 +108,11 @@ export class Host {
     const before = journal.events.length;
     const result = journal.play(slip, notes);
     this.tellComments(journal, before);
+    this.results = resultsOf(run, this.calls);
     // The slip always comes to the same cmds, and a turn runs them in order until it stops.
     const cmds = slipToCmds(slip).slice(0, result.tics);
-    this.tell({ type: 'turn', slip, result, cmds, hash: stateHash(run.game), attempts: run.attempts });
-    await table.save();
+    this.tell({ type: 'turn', slip, result, cmds, hash: stateHash(run.game), attempts: run.attempts, ...this.outcome() });
+    await table.save(this.results);
     return result;
   }
 
@@ -112,7 +125,7 @@ export class Host {
     if (say !== undefined) journal.say(say);
     if (learned !== undefined) journal.learn(learned);
     this.tellComments(journal, before);
-    await table.save();
+    await table.save(this.results);
   }
 
   /** Resolves once it's the agent's move, or `hold` gives up. */
@@ -147,7 +160,12 @@ export class Host {
     for (const watcher of [...this.watchers]) watcher(message);
   }
 
+  /** The results, as a part of a message, if there are any. */
+  private outcome(): { results?: Results } {
+    return this.results ? { results: this.results } : {};
+  }
+
   private attempt({ snapshot, run }: Table): HostMessage {
-    return { type: 'attempt', start: snapshot(), attempts: run.attempts };
+    return { type: 'attempt', start: snapshot(), attempts: run.attempts, ...this.outcome() };
   }
 }

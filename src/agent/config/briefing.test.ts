@@ -7,7 +7,7 @@ const text = briefing();
 
 describe('the briefing', () => {
   it('says what it is, the goal, how it’s judged, and how to keep a small context', () => {
-    for (const word of ['first-person', 'exit', 'tic', 'judged', 'history', 'context', 'user']) expect(text).toContain(word);
+    for (const word of ['up to 45', '30 for', '25 for', '15% off', 'first-person', 'exit', 'tic', 'judged', 'history', 'context', 'user']) expect(text).toContain(word);
   });
 
   it('every action, and the real limits', () => {

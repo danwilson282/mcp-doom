@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 69 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
+**Current lesson:** 70 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -102,7 +102,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 66 | Pictures on request | done | lesson/66-pictures-on-request | 2026-12-24 | skipped |
 | 67 | Commentary & replay | done | lesson/67-commentary-and-replay | 2026-12-24 | skipped |
 | 68 | The video | done | lesson/68-the-video | 2026-12-24 | skipped |
-| 69 | The score | todo | | | |
+| 69 | The score | done | lesson/69-the-score | 2026-12-24 | skipped |
 | 70 | The token budget | todo | | | |
 | 71 | WebMCP | todo | | | |
 
@@ -309,3 +309,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 68: every replay in the control room now has sound and is filmed as it plays. `control/replay.ts` (`Replay`) keeps the game, `control/sound.ts` (`ReplaySound`) and `control/video.ts` (`VideoRecorder`) in step, and lingers two seconds. When a level ends its replay starts by itself; the `#end` card has the download, and is where Lesson 69's score can go. `e2e/video.spec.ts` makes a level that takes seconds by turning MAP01's lines into exits. Tried in Chrome and Chromium only.
 - 2026-12-24 · Lesson 68: quiz skipped; take it later with `/quiz 68`.
 - 2026-12-24 · Fixes after Lesson 68: the control room lists only recordings made on the WAD in use (`listRecordings` takes its hash), and a page left open reloads if the server comes back on another WAD (`hello` carries the hash). A replay shows how much of its video is made and how long is left, and the download button no longer shows before there's a video.
+- 2026-12-24 · Lesson 69: `src/agent/score.ts` reads the level's figures as the exit is used and marks them out of 100, then multiplies by how hard it was: the difficulty and how far into the game the map is (`mapDepth`), added at the user's request (S6). The weights are in `config/scoring.ts`, and the briefing quotes them. `Host#results` is fixed by the turn that finishes the level; it counts tool calls (`Host#called`), for Lesson 70 too. It's saved as `results.json`, and `RunStore#load` returns it. `test/helpers/shortWad.ts` makes a MAP01 that ends in seconds.
+- 2026-12-24 · Lesson 69: quiz skipped; take it later with `/quiz 69`.

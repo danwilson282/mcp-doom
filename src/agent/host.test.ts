@@ -7,12 +7,13 @@ import { Host, type HostMessage, type Table } from './host';
 import { Journal } from './journal';
 import { loadoutFor } from './loadout';
 import { mapPicture } from './pictures';
+import type { Results } from './score';
 
-/** A game on the two rooms. MAP01's floor kills in a few seconds. */
+/** A game on the two rooms. MAP01's floor kills in a few seconds. The way between the rooms is an exit. */
 async function open(map: string, skill: Skill): Promise<Table> {
   if (map === 'MAP99') throw new Error('the WAD has no MAP99');
   const loadout = { ...loadoutFor(map, skill), armor: { type: 0, points: 0 } } as const;
-  const run = specRun({ ...TWO_ROOM_MAP, sectors: TWO_ROOM_MAP.sectors.map((s) => ({ ...s, special: map === 'MAP01' ? 16 : 0 })), things: [{ x: 64, y: 64, angle: 90, type: 1 }] }, loadout, skill);
+  const run = specRun({ ...TWO_ROOM_MAP, sectors: TWO_ROOM_MAP.sectors.map((s) => ({ ...s, special: map === 'MAP01' ? 16 : 0 })), linedefs: TWO_ROOM_MAP.linedefs.map((l, i) => (i === 6 ? { ...l, special: 52 } : l)), things: [{ x: 64, y: 64, angle: 90, type: 1 }] }, loadout, skill);
   return {
     run,
     journal: new Journal(run, FREEDOOM_LOOKS),
@@ -140,6 +141,34 @@ describe('comments', () => {
     await host.note({ say: 'oh no', learned: 'that floor hurts' });
     expect(comments(heard).at(-1)).toEqual([tics, 'oh no']);
     expect(host.table!.journal.events.slice(-2)).toMatchObject([{ kind: 'said', text: 'oh no' }, { kind: 'learned', text: 'that floor hurts' }]);
+  });
+});
+
+describe('the results', () => {
+  it('come with the turn that finishes the level, and to anyone who looks later; a new run starts without', async () => {
+    const saved: (Results | null)[] = [];
+    const host = new Host({ open: async (map, skill) => ({ ...(await open(map, skill)), save: async (results) => void saved.push(results) }) });
+    const heard = watched(host);
+    await host.start('MAP01', sk_medium);
+    host.called(); // once, in a life that came to nothing: it still counts
+    await die(host);
+    expect(host.results).toBeNull();
+    await host.restart();
+    await host.play('right 90');
+    for (let i = 0; host.state === 'playing' && i < 10; i++) await host.play('forward 20'); // the way out is on the right
+    expect(host.state).toBe('completed');
+
+    const { results } = host;
+    expect(results).toMatchObject({ map: 'MAP01', attempts: 2, calls: 1, score: { deaths: 1 }, figures: { health: host.table!.run.game.player!.health } });
+    host.called(); // too late to matter
+    expect(heard.filter((message) => 'results' in message)).toEqual([heard.at(-1)]);
+    expect(heard.at(-1)).toMatchObject({ type: 'turn', results });
+    expect(watched(host)).toMatchObject([{ type: 'attempt', results }]);
+    expect(saved.at(-1)).toEqual(results);
+
+    await host.start('MAP02', sk_medium);
+    expect(host.results).toBeNull();
+    expect(heard.at(-1)).not.toHaveProperty('results');
   });
 });
 

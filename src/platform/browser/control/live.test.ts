@@ -6,12 +6,14 @@ import type { HostMessage } from '../../../agent/host';
 import { emptyTicCmd, sk_hard } from '../../../core/game';
 import { makeRecording, type Recording } from '../../../agent/recording';
 import { openHost } from '../../mcp/server';
+import { RESULTS } from '../../../../test/helpers/runStoreContract';
+import type { RunState } from '../../../agent/run';
 import { MemoryRunStore } from '../../../agent/runStore';
 import { type CopyGame, LiveView, tempo } from './live';
 
 const START: Snapshot = { map: 'MAP01', skill: 2, nomonsters: false, loadout: null, cmds: [], hash: 0 };
 const attempt = (number: number, start = START): HostMessage => ({ type: 'attempt', start, attempts: [{ number, tics: start.cmds.length, state: 'playing' }] });
-const turn = (tics: number, hash: number, state: 'playing' | 'died' = 'playing'): HostMessage => ({
+const turn = (tics: number, hash: number, state: RunState = 'playing'): HostMessage => ({
   type: 'turn',
   slip: `wait ${tics}`,
   result: { tics, asked: tics, stopped: 'done' },
@@ -109,6 +111,22 @@ describe('LiveView', () => {
     expect(live).toMatchObject({ tic: 5, captions: { shown: 'ooh' } });
     live.receive(attempt(2)); // a new life: that's old news
     expect(live).toMatchObject({ tic: 0, captions: { shown: null } });
+  });
+
+  it('the results show when the end has been played, not before', () => {
+    const { live, run } = view();
+    live.receive(attempt(1));
+    live.receive({ ...turn(5, 5, 'completed'), results: RESULTS } as HostMessage);
+    run(4);
+    expect(live.results).toBeNull();
+    run(1);
+    expect(live.results).toEqual(RESULTS);
+    live.receive(attempt(1)); // a new run
+    expect(live.results).toBeNull();
+    live.receive({ ...attempt(1), results: RESULTS } as HostMessage); // or come in late
+    expect(live.results).toEqual(RESULTS);
+    live.reset();
+    expect(live.results).toBeNull();
   });
 
   it('forgets everything when the server is a new one', () => {

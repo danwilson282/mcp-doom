@@ -29,6 +29,7 @@ import { drawnEveryTic, mapPicture, screenshot } from '../../agent/pictures';
 import { makeRecording, wadHash } from '../../agent/recording';
 import { Run } from '../../agent/run';
 import { JournalSaver, type RunStore } from '../../agent/runStore';
+import type { Results } from '../../agent/score';
 import { callTool, createTools, inputSchema } from '../../agent/tools';
 import { viewText } from '../../agent/view/view';
 import { type Skill, SKILLS } from '../../core/game';
@@ -56,14 +57,15 @@ export function openHost({ wad, store, onTrouble = () => {}, ...options }: Openi
     const journal = new Journal(run, headless.looks);
     const id = await store.create({ map, skill, loadout });
     const saver = new JournalSaver(journal, store, id);
-    const saveAll = async (): Promise<void> => {
+    const saveAll = async (results: Results | null): Promise<void> => {
       await saver.save();
       await store.saveRecording(id, makeRecording({ wad: hash, snapshot: headless.snapshot(), attempt: run.attempts.at(-1)!, events: journal.events }));
+      if (results) await store.saveResults(id, results);
     };
     /** One save at a time: an agent can call two tools at once. */
     let last = Promise.resolve();
-    const save = (): Promise<void> => (last = last.then(saveAll).catch((err: unknown) => onTrouble(`the run wasn't saved: ${String(err)}`)));
-    await save();
+    const save = (results: Results | null): Promise<void> => (last = last.then(() => saveAll(results)).catch((err: unknown) => onTrouble(`the run wasn't saved: ${String(err)}`)));
+    await save(null);
     return {
       run,
       journal,

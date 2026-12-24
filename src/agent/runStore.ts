@@ -7,6 +7,7 @@ import type { Journal, JournalEvent } from './journal';
 import type { Loadout } from './loadout';
 import { type Recording, recordedTics } from './recording';
 import type { RunState } from './run';
+import type { Results } from './score';
 
 /** How a run was set up. Plain JSON. */
 export interface RunInfo {
@@ -19,6 +20,8 @@ export interface StoredRun {
   readonly id: string;
   readonly info: RunInfo;
   readonly events: readonly JournalEvent[];
+  /** Null if the level was never finished. */
+  readonly results: Results | null;
 }
 
 /** Async, because a browser's storage is. Events are only ever added. */
@@ -26,6 +29,8 @@ export interface RunStore {
   /** Makes a place for a new run, and returns its id. */
   create(info: RunInfo): Promise<string>;
   append(id: string, events: readonly JournalEvent[]): Promise<void>;
+  /** Keeps what a finished run came to. */
+  saveResults(id: string, results: Results): Promise<void>;
   /** Rejects if there's no such run. */
   load(id: string): Promise<StoredRun>;
   /** Every run's id, oldest first. */
@@ -73,6 +78,7 @@ interface Kept {
   readonly info: RunInfo;
   readonly events: JournalEvent[];
   readonly recordings: Map<number, Recording>;
+  results: Results | null;
 }
 
 /** Keeps runs for as long as the program runs. */
@@ -81,7 +87,7 @@ export class MemoryRunStore implements RunStore {
 
   async create(info: RunInfo): Promise<string> {
     const id = `run-${this.runs.size + 1}`;
-    this.runs.set(id, { info, events: [], recordings: new Map() });
+    this.runs.set(id, { info, events: [], recordings: new Map(), results: null });
     return id;
   }
 
@@ -90,12 +96,16 @@ export class MemoryRunStore implements RunStore {
   }
 
   async load(id: string): Promise<StoredRun> {
-    const { info, events } = this.get(id);
-    return { id, info, events: [...events] };
+    const { info, events, results } = this.get(id);
+    return { id, info, events: [...events], results };
   }
 
   async list(): Promise<readonly string[]> {
     return [...this.runs.keys()];
+  }
+
+  async saveResults(id: string, results: Results): Promise<void> {
+    this.get(id).results = results;
   }
 
   async saveRecording(id: string, recording: Recording): Promise<void> {

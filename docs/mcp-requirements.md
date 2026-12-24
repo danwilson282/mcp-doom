@@ -62,15 +62,18 @@ Numbers marked *(tunable)* are starting values. Each lives in a config file, so 
 ## Score
 
 - **S1.** On finishing, the agent gets the same figures a player does: kills, items, secrets, time and par.
-- **S2.** It also gets a benchmark score out of 100. A run that never finishes the level scores 0.
+- **S2.** It also gets a benchmark mark out of 100, and a score that allows for how hard the level was (S6). A run that never finishes the level scores 0.
 - **S3.** Fighting counts for more than speed. Starting weights *(tunable)*:
   - **Kills, 45:** the share of the level's monsters killed.
   - **Time, 30:** all of it at par or faster, falling in a straight line to none at 6 × par. A map with no par counts as 180 seconds.
   - **Health, 25:** the health left at the exit, counting at most 100.
 - **S4.** Then × 0.85 for each death *(tunable)*, because the agent had its earlier attempts to learn from.
 - **S5.** Only the winning attempt's figures count. Tool calls, tics and attempts are reported beside the score, not included in it.
+- **S6.** The mark out of 100 says how well it played. The final score multiplies that by how hard it was *(tunable)*, as in diving:
+  - **Difficulty:** × 0.5, 0.75, 1, 1.5 or 2, from the easiest to the hardest.
+  - **Level:** × 1 for the first map, rising evenly to × 2 for the last. An episode counts as a whole game.
 
-*Example:* 80% of the monsters (36), twice par (24) and 60 health (15) make 75. After one death: 64.
+*Example:* 80% of the monsters (36), twice par (24) and 60 health (15) make 75. After one death: 64. That was on the first map at difficulty 3, so the score is 64 too. On MAP10 at difficulty 4 it would be 125.
 
 ## WebMCP (exploratory)
 

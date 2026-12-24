@@ -36,7 +36,7 @@ describe('FileRunStore', () => {
     const root = folder();
     const id = await new FileRunStore(root, NOON).create(INFO);
     await new FileRunStore(root).append(id, EVENTS);
-    expect(await new FileRunStore(root).load(id)).toEqual({ id, info: INFO, events: EVENTS });
+    expect(await new FileRunStore(root).load(id)).toEqual({ id, info: INFO, events: EVENTS, results: null });
   });
 
   it('a last line cut short by a crash costs that line; anything else wrong is an error', async () => {

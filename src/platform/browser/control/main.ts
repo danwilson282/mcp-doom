@@ -10,6 +10,7 @@ import { HeadlessGame, type Snapshot } from '../../../agent/HeadlessGame';
 import { checkWad, parseRecording, wadHash } from '../../../agent/recording';
 import type { Attempt } from '../../../agent/run';
 import type { RecordingInfo } from '../../../agent/runStore';
+import { type Results, resultRows } from '../../../agent/score';
 import type { Stopped } from '../../../agent/turn';
 import { TICRATE } from '../../../core/game';
 import { SCREENHEIGHT, SCREENWIDTH } from '../../../core/render/Framebuffer';
@@ -74,6 +75,9 @@ const back = find('back', HTMLButtonElement);
 const end = find('end', HTMLElement);
 const endTitle = find('endTitle', HTMLElement);
 const endText = find('endText', HTMLElement);
+const score = find('score', HTMLElement);
+const mark = find('mark', HTMLElement);
+const figures = find('figures', HTMLTableElement);
 const download = find('download', HTMLAnchorElement);
 const again = find('again', HTMLButtonElement);
 
@@ -157,7 +161,7 @@ function drawPanel(): void {
   set(level, playing && state !== 'choosing' ? `${playing.map}, difficulty ${playing.skill + 1} of 5` : '');
   set(problem, showing().problem ?? replay?.problem ?? refused ?? '');
   set(turn, live.turn ? `${live.turn.slip}\n${STOPPED[live.turn.result.stopped]}, ${live.turn.result.tics} of ${live.turn.result.asked} tics` : 'none yet');
-  set(attempts, live.attempts.map(attemptLine).join('\n'));
+  set(attempts, [...live.attempts.map(attemptLine), ...(live.results ? [scoreText(live.results)] : [])].join('\n'));
   history.hidden = state === 'choosing';
   restart.hidden = !connected || !over || state !== 'died';
   start.hidden = !connected || !over;
@@ -182,11 +186,34 @@ function drawProgress(): void {
   else filming.removeAttribute('value');
 }
 
+const scoreText = ({ score: { total } }: Results): string => `Score: ${total}`;
+
+/** The results on the page now, so as not to build the same table every frame. */
+let resultsShown: Results | null = null;
+function drawResults(results: Results | null): void {
+  if (results === resultsShown) return;
+  resultsShown = results;
+  score.textContent = results && scoreText(results);
+  mark.textContent = results && `${results.score.mark} out of 100, x ${(results.score.difficulty * results.score.level).toFixed(2)} for how hard it was`;
+  figures.replaceChildren(
+    ...(results ? resultRows(results) : []).map(([what, how, points]) => {
+      const row = document.createElement('tr');
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = what;
+      row.append(heading);
+      for (const text of [how, points]) row.insertCell().textContent = text;
+      return row;
+    }),
+  );
+}
+
 /** The screen at the end of a level, or of a replay. */
 function drawEnd(set: (element: HTMLElement, text: string) => void): void {
   const { film = null, over = false } = replay ?? {};
   end.hidden = replay ? !over : !ending || opening;
   if (end.hidden) return;
+  drawResults(replay && watched !== ending ? null : live.results); // an earlier attempt has none
   if (replay) {
     set(endTitle, 'The end');
     set(endText, film ? `Your video is ready: ${(film.size / 1e6).toFixed(1)} MB` : replay.problem || !format ? 'This browser couldn’t make a video of it.' : 'Finishing the video');
