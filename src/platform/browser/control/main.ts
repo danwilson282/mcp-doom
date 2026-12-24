@@ -7,7 +7,7 @@
 // the agent may still be playing. When a level ends, its replay starts by
 // itself, and is filmed as it plays (video.ts).
 import { HeadlessGame, type Snapshot } from '../../../agent/HeadlessGame';
-import { checkWad, parseRecording, wadHash } from '../../../agent/recording';
+import { checkWad, parseRecording, type Recording, wadHash } from '../../../agent/recording';
 import type { Attempt } from '../../../agent/run';
 import type { RecordingInfo } from '../../../agent/runStore';
 import { type Results, resultRows } from '../../../agent/score';
@@ -24,6 +24,7 @@ import { fitCanvas } from '../scale';
 import { drawCaption } from './captions';
 import { LiveView, tempo } from './live';
 import { Replay } from './replay';
+import { drawResultsCard, markText, scoreText } from './resultsCard';
 import { ReplaySound } from './sound';
 import { pickFormat, type VideoFormat, videoName, VideoRecorder } from './video';
 
@@ -39,6 +40,8 @@ export interface ControlHook {
   shownTics(): number;
   /** What the agent is saying, or null. */
   caption(): string | null;
+  /** Whether the results are in the picture. */
+  results(): boolean;
   /** Stops the clock: only `runTics` moves the page from then on. */
   pause(): void;
   runTics(n: number): void;
@@ -115,6 +118,10 @@ try {
   console.warn(`no captions: ${String(err)}`);
 }
 
+/** How the results are coloured: the WAD's shades, and its palette with no tint of red or gold left over from the game. */
+const shades = lumps.getLump('COLORMAP');
+const plainPalette = lumps.getLump('PLAYPAL').subarray(0, 768);
+
 /** The attempt being played back, or null when we're with the agent. */
 let replay: Replay<HeadlessGame> | null = null;
 /** Which recording it is, as `/recording` takes it. */
@@ -161,7 +168,7 @@ function drawPanel(): void {
   set(level, playing && state !== 'choosing' ? `${playing.map}, difficulty ${playing.skill + 1} of 5` : '');
   set(problem, showing().problem ?? replay?.problem ?? refused ?? '');
   set(turn, live.turn ? `${live.turn.slip}\n${STOPPED[live.turn.result.stopped]}, ${live.turn.result.tics} of ${live.turn.result.asked} tics` : 'none yet');
-  set(attempts, [...live.attempts.map(attemptLine), ...(live.results ? [scoreText(live.results)] : [])].join('\n'));
+  set(attempts, [...live.attempts.map(attemptLine), ...(live.results ? [scoreText(live.results.score)] : [])].join('\n'));
   history.hidden = state === 'choosing';
   restart.hidden = !connected || !over || state !== 'died';
   start.hidden = !connected || !over;
@@ -186,15 +193,13 @@ function drawProgress(): void {
   else filming.removeAttribute('value');
 }
 
-const scoreText = ({ score: { total } }: Results): string => `Score: ${total}`;
-
 /** The results on the page now, so as not to build the same table every frame. */
 let resultsShown: Results | null = null;
 function drawResults(results: Results | null): void {
   if (results === resultsShown) return;
   resultsShown = results;
-  score.textContent = results && scoreText(results);
-  mark.textContent = results && `${results.score.mark} out of 100, x ${(results.score.difficulty * results.score.level).toFixed(2)} for how hard it was`;
+  score.textContent = results && scoreText(results.score);
+  mark.textContent = results && markText(results.score);
   figures.replaceChildren(
     ...(results ? resultRows(results) : []).map(([what, how, points]) => {
       const row = document.createElement('tr');
@@ -233,8 +238,11 @@ function drawGame(view: LiveView<HeadlessGame>): void {
   canvas.classList.toggle('empty', !view.game);
   if (!view.game) return;
   const { framebuffer, palette } = view.game.screen();
-  if (font && view.captions.shown) drawCaption(framebuffer, font, view.captions.shown); // drawn over by the next look
-  blit(framebuffer, buildPaletteLut(palette), words);
+  const card = view === replay?.view ? replay.card : null;
+  // Either is drawn over by the next look.
+  if (font && card) drawResultsCard(framebuffer, font, shades, card);
+  else if (font && view.captions.shown) drawCaption(framebuffer, font, view.captions.shown);
+  blit(framebuffer, buildPaletteLut(card ? plainPalette : palette), words);
   ctx.putImageData(image, 0, 0);
 }
 
@@ -287,6 +295,15 @@ async function attemptTo<T>(make: () => T | Promise<T>): Promise<T | null> {
   }
 }
 
+/** What a recording's run came to, if this is the attempt that finished it: only that one ends on the results. */
+async function resultsFor(which: string, { state }: Recording): Promise<Results | null> {
+  if (state !== 'completed') return null;
+  if (which === ending) return live.results; // the server may still be writing them down
+  const answer = await fetch(`/results?${which}`);
+  if (!answer.ok) throw new Error(await answer.text());
+  return (await answer.json()) as Results | null; // from our own server
+}
+
 /** Whether a replay is being set out: it takes a moment, and buttons can be clicked twice. */
 let opening = false;
 /** Shows a recording, and films it. Only after a click, or there'd be no sound. */
@@ -302,10 +319,11 @@ async function watchRecording(which: string): Promise<void> {
     checkWad(chosen, hash);
     const view = new LiveView(({ map: name, skill: level, nomonsters, loadout }) => new HeadlessGame({ wad, map: name, skill: level, nomonsters, loadout }));
     view.replay(chosen);
+    const results = await attemptTo(() => resultsFor(which, chosen));
     const sound = await attemptTo(() => ReplaySound.open(lumps, workletUrl));
     drawGame(view); // or the film would open on the picture that was up before
     const camera = format && (await attemptTo(() => new VideoRecorder(canvas, sound?.stream ?? null, format)));
-    replay = new Replay(chosen, view, sound, camera);
+    replay = new Replay(chosen, view, sound, camera, results);
     watched = which;
     if (document.hidden) replay.pause();
     clock.reset(); // it starts now, not when we began loading it
@@ -430,6 +448,7 @@ window.__control = {
   problem: () => showing().problem,
   shownTics: () => showing().tic,
   caption: () => showing().captions.shown,
+  results: () => Boolean(replay?.card),
   pause: () => {
     paused = true;
   },

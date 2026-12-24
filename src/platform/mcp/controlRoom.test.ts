@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { request } from 'node:http';
-import { INFO, recordingOf } from '../../../test/helpers/runStoreContract';
+import { INFO, recordingOf, RESULTS } from '../../../test/helpers/runStoreContract';
 import { specRun } from '../../../test/helpers/specRun';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { FREEDOOM_LOOKS } from '../../agent/config/looks';
@@ -102,6 +102,16 @@ describe('the control room', () => {
     const missing = await fetch(`${room.url}/recording?run=${run}&attempt=2`);
     expect([missing.status, await missing.text()]).toEqual([404, 'no recording of attempt 2']);
     expect((await fetch(`${room.url}/recording`)).status).toBe(404);
+  });
+
+  it('gives you a finished run’s results, and null for one that wasn’t', async () => {
+    const { room, store } = await open();
+    const run = await store.create(INFO);
+    const results = async () => (await fetch(`${room.url}/results?run=${run}`)).json() as Promise<unknown>;
+    expect(await results()).toBeNull();
+    await store.saveResults(run, RESULTS);
+    expect(await results()).toEqual(RESULTS);
+    expect((await fetch(`${room.url}/results?run=nope`)).status).toBe(404);
   });
 
   it('a decision that can’t be made says why', async () => {

@@ -153,6 +153,10 @@ npx playwright test score
 
 Or let your agent finish a level, with http://localhost:1993 open. To mark things differently, change the numbers in `src/agent/config/scoring.ts`.
 
+Added later: a finished level's replay, and so its video, ends on the same results for five seconds (`RESULTS_TICS`). `resultsCard.ts` draws them into the picture itself, as the captions are, because the film only sees the canvas and not the page around it. This is the last picture of a video file:
+
+![The end of the video: the score and every figure, in the game's font, over the darkened last picture](img/69-video-results.png)
+
 ## Quiz (optional)
 
 1. Suppose you wanted to know which agent is the best fighter, and gave kills all 100 points. What would agents end up doing that you didn't intend?

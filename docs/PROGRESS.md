@@ -313,3 +313,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 69: quiz skipped; take it later with `/quiz 69`.
 - 2026-12-24 · Lesson 70: `tools/agent-cost.ts` estimates a recorded run's tokens; run it before and after changing a reply. Shorter replies and clearing every 25 turns (`CLEAR_TURNS`) took the MAP24 run from 308,792 to 133,624. Also fixed: the room view crashed when a ray went exactly through a corner. Not yet tried: whether a real agent plays as well after clearing.
 - 2026-12-24 · Lesson 70: quiz skipped; take it later with /quiz 70.
+- 2026-12-24 · After Lesson 70, at the user's request: the replay and video of a finished level end on its results for five seconds (`resultsCard.ts`, `RESULTS_TICS`). Runs from before Lesson 69 have no saved results, so theirs end as before.
