@@ -28,8 +28,11 @@ export class SoundPlayer implements SoundOutput {
   /** What each channel is playing. */
   private readonly voices = new Map<number, Voice>();
 
-  /** `createContext` isn't called until `unlock`: a page that makes one too early gets a warning. */
-  constructor(private readonly createContext: () => AudioOutput) {}
+  /** `createContext` isn't called until `unlock`: a page that makes one too early gets a warning. `destination` is where the sound goes: the speakers, if you don't say. */
+  constructor(
+    private readonly createContext: () => AudioOutput,
+    private readonly destination: (ctx: AudioOutput) => AudioNode = (ctx) => ctx.destination,
+  ) {}
 
   /** The sounds of a new WAD. */
   load(find: (sfx: SfxName) => DmxSound | null): void {
@@ -48,7 +51,7 @@ export class SoundPlayer implements SoundOutput {
       this.ctx = this.createContext();
       this.out = this.ctx.createGain();
       this.out.gain.value = VOLUME;
-      this.out.connect(this.ctx.destination);
+      this.out.connect(this.destination(this.ctx));
     }
     await this.ctx.resume();
   }

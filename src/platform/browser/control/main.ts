@@ -4,9 +4,10 @@
 //
 // The picture is this page's own: LiveView (live.ts) plays the agent's
 // inputs on a game that runs right here. A replay is a second one, beside it:
-// the agent may still be playing.
+// the agent may still be playing. When a level ends, its replay starts by
+// itself, and is filmed as it plays (video.ts).
 import { HeadlessGame, type Snapshot } from '../../../agent/HeadlessGame';
-import { checkWad, parseRecording, type Recording, wadHash } from '../../../agent/recording';
+import { checkWad, parseRecording, wadHash } from '../../../agent/recording';
 import type { Attempt } from '../../../agent/run';
 import type { RecordingInfo } from '../../../agent/runStore';
 import type { Stopped } from '../../../agent/turn';
@@ -15,11 +16,15 @@ import { SCREENHEIGHT, SCREENWIDTH } from '../../../core/render/Framebuffer';
 import { type Font, loadFont } from '../../../core/ui/font';
 import { Wad } from '../../../core/wad';
 import type { RoomMessage } from '../../mcp/controlRoom';
+import workletUrl from '../opl/worklet?worker&url';
 import { blit, buildPaletteLut } from '../blit';
 import { TicClock } from '../loop';
 import { fitCanvas } from '../scale';
 import { drawCaption } from './captions';
 import { LiveView, tempo } from './live';
+import { Replay } from './replay';
+import { ReplaySound } from './sound';
+import { pickFormat, type VideoFormat, videoName, VideoRecorder } from './video';
 
 /** For the end-to-end tests. */
 export interface ControlHook {
@@ -65,6 +70,11 @@ const recording = find('recording', HTMLSelectElement);
 const watching = find('watching', HTMLElement);
 const replayText = find('replay', HTMLElement);
 const back = find('back', HTMLButtonElement);
+const end = find('end', HTMLElement);
+const endTitle = find('endTitle', HTMLElement);
+const endText = find('endText', HTMLElement);
+const download = find('download', HTMLAnchorElement);
+const again = find('again', HTMLButtonElement);
 
 canvas.width = SCREENWIDTH;
 canvas.height = SCREENHEIGHT;
@@ -91,16 +101,23 @@ const live = new LiveView((from) => {
 });
 
 const hash = wadHash(wad);
+const lumps = Wad.fromBuffer(wad);
 /** Without one there are no captions: a WAD can leave it out. */
 let font: Font | null = null;
 try {
-  font = loadFont(Wad.fromBuffer(wad));
+  font = loadFont(lumps);
 } catch (err) {
   console.warn(`no captions: ${String(err)}`);
 }
 
 /** The attempt being played back, or null when we're with the agent. */
-let replay: { readonly view: LiveView<HeadlessGame>; readonly recording: Recording } | null = null;
+let replay: Replay<HeadlessGame> | null = null;
+/** Which recording it is, as `/recording` takes it. */
+let watched = '';
+/** The recording of the level the agent has just finished, or null. */
+let ending: string | null = null;
+/** What this browser's videos are, or null if it can't make them. */
+const format: VideoFormat | null = typeof MediaRecorder === 'undefined' ? null : pickFormat((type) => MediaRecorder.isTypeSupported(type));
 const showing = (): LiveView<HeadlessGame> => replay?.view ?? live;
 
 const STOPPED: Readonly<Record<Stopped, string>> = {
@@ -132,7 +149,7 @@ function drawPanel(): void {
   const over = state !== 'playing' && live.backlog === 0;
   set(now, nowText());
   set(level, playing && state !== 'choosing' ? `${playing.map}, difficulty ${playing.skill + 1} of 5` : '');
-  set(problem, showing().problem ?? refused ?? '');
+  set(problem, showing().problem ?? replay?.problem ?? refused ?? '');
   set(turn, live.turn ? `${live.turn.slip}\n${STOPPED[live.turn.result.stopped]}, ${live.turn.result.tics} of ${live.turn.result.asked} tics` : 'none yet');
   set(attempts, live.attempts.map(attemptLine).join('\n'));
   history.hidden = state === 'choosing';
@@ -140,11 +157,35 @@ function drawPanel(): void {
   start.hidden = !connected || !over;
   watch.hidden = recording.options.length === 0;
   watching.hidden = !replay;
-  if (replay) set(replayText, `${title(replay.recording.start.map, replay.recording.start.skill, replay.recording.attempt)}\n${seconds(replay.view.tic)}${replay.view.backlog ? '' : `, the end: ${replay.view.state}`}`);
+  if (replay) {
+    const { recording: { start: { map: name, skill: difficulty }, attempt }, view, over: ended } = replay;
+    const film = ended || !format ? '' : '\nFilming as it plays. Keep this tab in view.';
+    set(replayText, `${title(name, difficulty, attempt)}\n${seconds(view.tic)}${view.backlog ? '' : `, the end: ${view.state}`}${film}`);
+  }
+  drawEnd(set);
 }
 
-function drawGame(): void {
-  const view = showing();
+/** The screen at the end of a level, or of a replay. */
+function drawEnd(set: (element: HTMLElement, text: string) => void): void {
+  const { film = null, over = false } = replay ?? {};
+  end.hidden = replay ? !over : !ending || opening;
+  if (end.hidden) return;
+  if (replay) {
+    set(endTitle, 'The end');
+    set(endText, film ? `Your video is ready: ${(film.size / 1e6).toFixed(1)} MB` : replay.problem || !format ? 'This browser couldn’t make a video of it.' : 'Finishing the video');
+  } else {
+    set(endTitle, 'The agent finished the level!');
+    set(endText, 'Watch how it went, with its commentary, and keep the video.');
+  }
+  set(again, replay ? 'Watch again' : 'Watch the replay');
+  download.hidden = !film;
+  if (film && replay && format && !download.href) {
+    download.href = URL.createObjectURL(film);
+    download.download = videoName(replay.recording, format.extension);
+  }
+}
+
+function drawGame(view: LiveView<HeadlessGame>): void {
   canvas.classList.toggle('empty', !view.game);
   if (!view.game) return;
   const { framebuffer, palette } = view.game.screen();
@@ -161,24 +202,55 @@ function fit(): void {
 addEventListener('resize', fit);
 fit();
 
+/** A recording's address, after `/recording?`. */
+const queryFor = ({ run, attempt }: RecordingInfo): string => `run=${run}&attempt=${attempt}`;
+
 /** Fills the list of replays, keeping what's chosen. */
-async function listRecordings(): Promise<void> {
+async function listRecordings(): Promise<readonly RecordingInfo[]> {
   try {
     const answer = await fetch('/recordings');
-    if (!answer.ok) return;
+    if (!answer.ok) return [];
     const chosen = recording.value;
     const infos = (await answer.json()) as RecordingInfo[]; // from our own server
     recording.replaceChildren(
-      ...infos.map(({ run, attempt, map: name, state, tics }) => new Option(`${name} #${attempt}: ${state === 'playing' ? 'unfinished' : state}, ${seconds(tics)}`, `run=${run}&attempt=${attempt}`)),
+      ...infos.map((info) => {
+        const { attempt, map: name, state, tics } = info;
+        return new Option(`${name} #${attempt}: ${state === 'playing' ? 'unfinished' : state}, ${seconds(tics)}`, queryFor(info));
+      }),
     );
-    if (infos.some(({ run, attempt }) => chosen === `run=${run}&attempt=${attempt}`)) recording.value = chosen;
+    if (infos.some((info) => chosen === queryFor(info))) recording.value = chosen;
+    return infos;
   } catch {
-    // The server has gone: the page says so already.
+    return []; // the server has gone: the page says so already
   }
 }
 
+/** Back to the agent. */
+function closeReplay(): void {
+  replay?.close();
+  replay = null;
+  if (download.href) URL.revokeObjectURL(download.href); // or the browser would keep the whole video
+  download.removeAttribute('href');
+}
+
+/** `make`'s, or null if it can't: a replay with no sound, or no film, is still worth watching. */
+async function attemptTo<T>(make: () => T | Promise<T>): Promise<T | null> {
+  try {
+    return await make();
+  } catch (err) {
+    console.warn(err);
+    return null;
+  }
+}
+
+/** Whether a replay is being set out: it takes a moment, and buttons can be clicked twice. */
+let opening = false;
+/** Shows a recording, and films it. Only after a click, or there'd be no sound. */
 async function watchRecording(which: string): Promise<void> {
+  if (opening) return;
+  opening = true;
   refused = null;
+  closeReplay();
   try {
     const answer = await fetch(`/recording?${which}`);
     if (!answer.ok) throw new Error(await answer.text());
@@ -186,17 +258,54 @@ async function watchRecording(which: string): Promise<void> {
     checkWad(chosen, hash);
     const view = new LiveView(({ map: name, skill: level, nomonsters, loadout }) => new HeadlessGame({ wad, map: name, skill: level, nomonsters, loadout }));
     view.replay(chosen);
-    replay = { view, recording: chosen };
+    const sound = await attemptTo(() => ReplaySound.open(lumps, workletUrl));
+    drawGame(view); // or the film would open on the picture that was up before
+    const camera = format && (await attemptTo(() => new VideoRecorder(canvas, sound?.stream ?? null, format)));
+    replay = new Replay(chosen, view, sound, camera);
+    watched = which;
+    if (document.hidden) replay.pause();
+    clock.reset(); // it starts now, not when we began loading it
   } catch (err) {
     refused = err instanceof Error ? err.message : String(err);
+  } finally {
+    opening = false;
   }
 }
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The level's over: finds its recording, and shows it if the browser will let us make a noise. If not, the end screen has a button. */
+async function showEnding(): Promise<void> {
+  const { attempts: [...all] } = live;
+  const last = all.at(-1)!;
+  for (let tries = 0; tries < 20 && live.state === 'completed'; tries++) {
+    const infos = await listRecordings();
+    // The newest run may be another agent's, and ours may not be saved yet.
+    const found = infos.find((info) => info.map === playing?.map && info.skill === playing.skill && info.attempt === last.number && info.tics === last.tics && info.state === 'completed');
+    if (found) {
+      const which = queryFor(found);
+      if (ending === which) return; // the connection dropped and came back: we've shown it
+      ending = which;
+      if (navigator.userActivation?.hasBeenActive && !replay) await watchRecording(which);
+      return;
+    }
+    await wait(250);
+  }
+}
+
 watch.addEventListener('submit', (event) => {
   event.preventDefault();
   void watchRecording(recording.value);
 });
-back.addEventListener('click', () => {
-  replay = null;
+again.addEventListener('click', () => {
+  const which = replay ? watched : ending;
+  if (which) void watchRecording(which);
+});
+back.addEventListener('click', closeReplay);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return replay?.pause();
+  clock.reset(); // the time away never happened
+  replay?.resume();
 });
 
 const events = new EventSource('/events'); // reconnects by itself
@@ -231,17 +340,27 @@ start.addEventListener('submit', (event) => {
 });
 restart.addEventListener('click', () => void decide('/restart', {}));
 
+/** The live game's state when we last looked. */
+let stateSeen = live.state;
+/** Another attempt has begun, or ended. */
+function changed(): void {
+  if (live.state === 'completed') return void showEnding();
+  if (live.state === 'playing') ending = null;
+  void listRecordings();
+}
+
 /** One tic of the page's time. The agent's game goes on under a replay, faster if it's behind. */
 function runTic(): void {
-  const over = live.state;
   live.captions.tick();
   for (let i = tempo(live.backlog); i > 0 && live.backlog > 0; i--) live.tick();
-  if (live.state !== over) void listRecordings(); // another attempt has begun, or ended
-  replay?.view.captions.tick();
-  replay?.view.tick();
+  if (live.state !== stateSeen) {
+    stateSeen = live.state;
+    changed();
+  }
+  replay?.tick();
 }
 function draw(): void {
-  drawGame();
+  drawGame(showing());
   drawPanel();
 }
 
@@ -249,9 +368,12 @@ const clock = new TicClock();
 let paused = false;
 function frame(time: number): void {
   requestAnimationFrame(frame);
+  if (document.hidden) return; // a browser gives a hidden tab no frames, or very few
   if (paused) return drawPanel();
-  for (let due = clock.ticsDue(time); due > 0; due--) runTic();
+  const due = clock.ticsDue(time);
+  for (let i = 0; i < due; i++) runTic();
   draw();
+  if (due > 0) replay?.draw(); // the screen may be faster than the game: film each picture once
 }
 requestAnimationFrame(frame);
 
@@ -269,5 +391,6 @@ window.__control = {
   runTics: (n) => {
     for (let i = 0; i < n; i++) runTic();
     draw();
+    replay?.draw();
   },
 };

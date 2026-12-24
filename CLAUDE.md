@@ -55,7 +55,7 @@ src/
     config/             # its tunable numbers, data only
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
-      control/          # the control-room page: plays the agent's inputs on its own copy of the game, live or from a recording, with captions
+      control/          # the control-room page: plays the agent's inputs on its own copy of the game, live or from a recording, with captions; a replay has sound and is filmed for download
     node/               # Session: the headless game plus PNG files; FileRunStore: runs kept on disk under `runs/` (gitignored); for the MCP server
     mcp/                # the MCP server: a thin adapter over `src/agent/tools.ts`, plus the control room's web server; stdout is the protocol's, so log to stderr
 tools/                  # CLIs (e.g. wad-info), run with tsx
