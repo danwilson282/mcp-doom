@@ -83,7 +83,7 @@ A comment is told to watchers *before* its turn, with the tic it was made at.
 
 ### `src/platform/browser/control/captions.ts` (`captions.test.ts`)
 
-What's being said, and drawing it. `Captions` decides which comment is up: each stays 3 seconds, but gives way after 2 if another is waiting. `wrap` breaks it into lines. `drawCaption` draws it into the framebuffer with the WAD's own font, so whatever captures the canvas next lesson gets the captions with it.
+What's being said, and drawing it. `Captions` decides which comments are up, in two boxes: one at the top and one above the status bar. Each stays 3 seconds, but gives way after 2 if another is waiting. `wrap` breaks them into lines. `drawCaptions` draws them into the framebuffer with the WAD's own font, so whatever captures the canvas next lesson gets the captions with it.
 
 ### `src/platform/browser/control/live.ts` (`live.test.ts`)
 
@@ -111,6 +111,9 @@ Two more routes, `/recordings` and `/recording`, and a list of attempts to watch
 - **The hash was slow only in the tests.** Checking a 28 MB WAD byte by byte took 33 ms in Node and 7 seconds in Jest, which makes every use of a global such as `Math` slow. Four bytes at a time, with `imul` looked up once, takes 11 ms.
 - **A recording depends on the engine too.** If a later lesson changed how the sim behaves, old recordings would come out different. The hash at the end would say so.
 - **No sound in replays yet.** That's next, with the video.
+- **Fixed later: comments drifted behind the game.** There was one box, and comments queued for it. One agent said 453 things in a 191-second attempt, and by the end its captions were nearly 12 minutes late. Now there are two boxes, and a comment that still has no box a second after its moment is left out. It's still in the journal.
+
+![Two comments at once: one at the top, one above the status bar](img/67-two-captions.png)
 
 ## Original engine cross-reference
 
@@ -119,7 +122,7 @@ Two more routes, `/recordings` and `/recording`, and a list of attempts to watch
 | `makeRecording` | `G_RecordDemo`, `G_BeginRecording`, `G_WriteDemoTiccmd` (g_game.c) |
 | `LiveView#replay` | `G_DoPlayDemo`, `G_ReadDemoTiccmd` (g_game.c) |
 | `checkWad`, the version | `G_DoPlayDemo` refuses a demo from another version |
-| `Captions`, `drawCaption` | `HU_Ticker`'s message counter, `HUlib_drawTextLine` (hu_stuff.c, hu_lib.c) |
+| `Captions`, `drawCaptions` | `HU_Ticker`'s message counter, `HUlib_drawTextLine` (hu_stuff.c, hu_lib.c) |
 | `wrap` | none: vanilla's messages are one line |
 
 ## Try it

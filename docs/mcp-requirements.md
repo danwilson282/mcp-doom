@@ -44,7 +44,7 @@ Numbers marked *(tunable)* are starting values. Each lives in a config file, so 
 - **C2.** It doubles as a record of what the agent is learning: what hurts, what opened a door, what to do differently.
 - **C3.** A comment can go along with a command slip, so talking doesn't cost an extra call. There's also a tool for it.
 - **C4.** The user sees comments live, and overlaid on the replay and the video at the moment they were made.
-- **C5.** Comments are short, and stay up long enough to read *(tunable: 140 characters, 3 seconds)*. The briefing asks for one every few turns, not every turn.
+- **C5.** Comments are short, and stay up long enough to read *(tunable: 140 characters, 3 seconds)*. Up to two show at once, so that each appears at its own moment. If there are more than anyone could read, some are left off the picture, so that the rest stay in step. The briefing asks for one every few turns, not every turn.
 
 ## Tokens
 

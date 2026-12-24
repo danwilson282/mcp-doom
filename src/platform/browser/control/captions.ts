@@ -2,41 +2,73 @@
 // game's own font. In the picture, not over it, so that whatever captures the
 // canvas captures them too. The original's messages work much the same
 // (hu_stuff.c): a line at the top, and a counter until it goes.
-import { CAPTION_SHORTEST, CAPTION_TICS } from '../../../agent/config/limits';
+import { CAPTION_LATEST, CAPTION_SHORTEST, CAPTION_TICS } from '../../../agent/config/limits';
 import type { Framebuffer } from '../../../core/render/Framebuffer';
 import { drawText, type Font, textWidth } from '../../../core/ui/font';
+import { ST_Y } from '../../../core/ui/statusbar';
+
+/** What the two boxes say: the one at the top, and the one at the bottom. Null is empty. */
+type Shown = readonly [top: string | null, bottom: string | null];
+
+/** `age` is in tics: since it was shown, or while it waits, since its moment. */
+interface Aged {
+  readonly text: string;
+  readonly age: number;
+}
 
 /**
- * Which comment is showing. It counts tics of real time, not the game's: the
- * game stands still while the agent thinks, and a caption shouldn't.
+ * Which comments are showing. Each goes up at its moment, in whichever box is
+ * free, and stays there long enough to read. An agent can say more than anyone
+ * could read. Then some are left out, so that the rest still go with what's
+ * happening. (They're all in the journal.)
+ *
+ * It counts tics of real time, not the game's: the game stands still while
+ * the agent thinks, and a caption shouldn't.
  */
 export class Captions {
-  shown: string | null = null;
-  private age = 0;
-  private waiting: string[] = [];
+  private boxes: readonly (Aged | null)[] = [null, null];
+  /** The latest comment, if both boxes were taken when it came. */
+  private waiting: Aged | null = null;
 
-  /** Shows `text` now, or once the one that's up has had time to be read. */
+  get shown(): Shown {
+    const [top, bottom] = this.boxes;
+    return [top?.text ?? null, bottom?.text ?? null];
+  }
+
+  /** Nothing is showing. */
+  get quiet(): boolean {
+    return this.boxes.every((box) => box === null);
+  }
+
+  /** Shows `text` as soon as there's a box for it, in place of any other still waiting. */
   add(text: string): void {
-    this.waiting.push(text);
-    this.next();
+    this.waiting = { text, age: 0 };
+    this.place();
   }
 
   /** Call 35 times a second. */
   tick(): void {
-    this.age++;
-    if (this.age >= CAPTION_TICS) this.shown = null;
-    this.next();
+    const older = (aged: Aged | null, most: number): Aged | null => (aged && aged.age < most ? { ...aged, age: aged.age + 1 } : null);
+    this.boxes = this.boxes.map((box) => older(box, CAPTION_TICS - 1));
+    this.waiting = older(this.waiting, CAPTION_LATEST);
+    this.place();
   }
 
   clear(): void {
-    this.shown = null;
-    this.waiting = [];
+    this.boxes = [null, null];
+    this.waiting = null;
   }
 
-  private next(): void {
-    if (this.waiting.length === 0 || (this.shown !== null && this.age < CAPTION_SHORTEST)) return;
-    this.shown = this.waiting.shift()!;
-    this.age = 0;
+  /** Puts the waiting comment in an empty box, or else in place of the older one, if that's been up long enough. */
+  private place(): void {
+    const { waiting } = this;
+    if (!waiting) return;
+    const ages = this.boxes.map((box) => box?.age ?? Infinity);
+    const oldest = Math.max(...ages);
+    if (oldest < CAPTION_SHORTEST) return;
+    const free = ages.indexOf(oldest);
+    this.boxes = this.boxes.map((box, i) => (i === free ? { ...waiting, age: 0 } : box));
+    this.waiting = null;
   }
 }
 
@@ -78,16 +110,25 @@ export function wrap(font: Font, text: string, width: number): string[] {
 
 /** Below the game's own messages, which are on the top line. */
 const TOP = 12;
+/** Just above the status bar. */
+const BOTTOM = ST_Y - 4;
 const PADDING = 3;
 const LINE_GAP = 2;
 const BLACK = 0;
 
-/** Draws `text` across the top of the picture, on black, so that it can be read over anything. */
-export function drawCaption(fb: Framebuffer, font: Font, text: string): void {
-  const lines = wrap(font, plain(text), fb.width - 40);
-  if (lines.length === 0) return;
+/** Draws the two captions on black, so that they can be read over anything: one at the top of the picture and one at the bottom, with the middle, where the action is, left clear. */
+export function drawCaptions(fb: Framebuffer, font: Font, [top, bottom]: Shown): void {
   const pitch = font.height + LINE_GAP;
-  const widest = Math.max(...lines.map((line) => textWidth(font, line)));
-  fb.fillRect(Math.floor((fb.width - widest) / 2) - PADDING, TOP, widest + 2 * PADDING, lines.length * pitch - LINE_GAP + 2 * PADDING, BLACK);
-  lines.forEach((line, i) => drawText(fb, font, Math.floor((fb.width - textWidth(font, line)) / 2), TOP + PADDING + i * pitch, line));
+  /** `place` says where a box this high starts. */
+  const draw = (text: string | null, place: (height: number) => number): void => {
+    const lines = wrap(font, plain(text ?? ''), fb.width - 40);
+    if (lines.length === 0) return;
+    const widest = Math.max(...lines.map((line) => textWidth(font, line)));
+    const height = lines.length * pitch - LINE_GAP + 2 * PADDING;
+    const y = place(height);
+    fb.fillRect(Math.floor((fb.width - widest) / 2) - PADDING, y, widest + 2 * PADDING, height, BLACK);
+    lines.forEach((line, i) => drawText(fb, font, Math.floor((fb.width - textWidth(font, line)) / 2), y + PADDING + i * pitch, line));
+  };
+  draw(top, () => TOP);
+  draw(bottom, (height) => BOTTOM - height);
 }

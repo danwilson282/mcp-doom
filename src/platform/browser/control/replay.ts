@@ -73,7 +73,7 @@ export class Replay<G extends ReplayGame = ReplayGame> {
     view.tick();
     if (view.game) this.sound?.tick(view.game.game, moved);
     if (this.cardUp) this.cardLeft--;
-    else if (moved || --this.left > 0 || view.captions.shown !== null) return;
+    else if (moved || --this.left > 0 || !view.captions.quiet) return;
     else this.cardUp = true;
     if (this.cardLeft > 0) return;
     this.over = true;
