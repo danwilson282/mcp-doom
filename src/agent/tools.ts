@@ -5,9 +5,10 @@
 //
 // What's not here is on purpose: no tool picks a map, starts another
 // attempt, cheats, or saves and goes back. Those are the user's, or nobody's.
+import { NOTE_CHARS } from './config/limits';
 import { attemptPage, catchUp } from './history';
 import type { Host, Table } from './host';
-import type { Journal } from './journal';
+import type { Journal, Notes } from './journal';
 import { type Picture, SCREENSHOT_SIZES } from './pictures';
 import type { TurnResult } from './turn';
 
@@ -50,7 +51,7 @@ const WAIT = 'Then call "status" to wait for them: it answers as soon as they de
 /** What to tell an agent whose attempt is over, or null while it isn't. */
 function overText({ run, journal }: Table, where: string): string | null {
   const { tics, state } = run.attempts.at(-1)!;
-  if (state === 'died') return `You died after ${tics} tics: ${lastHurt(journal)}.\nWhether you get another attempt is up to the user, ${where}. Tell them how it went. ${WAIT}`;
+  if (state === 'died') return `You died after ${tics} tics: ${lastHurt(journal)}.\nWhether you get another attempt is up to the user, ${where}. If you learned something, note it with "comment". ${WAIT}`;
   if (state === 'completed') return `You finished the level in ${tics} tics, with ${run.game.player!.health} health. Well played! There's nothing more to do: tell the user how it went.`;
   return null;
 }
@@ -61,6 +62,18 @@ function turnText({ tics, asked, stopped }: TurnResult, journal: Journal): strin
   const why = { hurt: lastHurt(journal), monster: 'a creature came into view', limit: 'a turn can’t be longer with a creature in view', died: 'you died', completed: 'you finished the level' }[stopped];
   return `ran ${tics} of ${asked} tics, then stopped: ${why}`;
 }
+
+/** The two things an agent can add to a turn, or note on their own. */
+const NOTES = {
+  say: { type: 'string', description: `A comment for the people watching, up to ${NOTE_CHARS} characters. Every few turns, not every turn.` },
+  learned: { type: 'string', description: `Something worth remembering, up to ${NOTE_CHARS} characters. It comes back in "history", in this attempt and later ones.` },
+} as const satisfies Record<string, Input>;
+
+/** The notes among a tool's inputs. */
+const notesIn = ({ say, learned }: Readonly<Record<string, string | number | undefined>>): Notes => ({
+  ...(say !== undefined && { say: String(say) }),
+  ...(learned !== undefined && { learned: String(learned) }),
+});
 
 /** The tools, for the games `host` sets out. */
 export function createTools(host: Host): readonly Tool[] {
@@ -92,11 +105,24 @@ export function createTools(host: Host): readonly Tool[] {
     {
       name: 'play',
       description: 'Take a turn: carry out a command slip, then see where that leaves you. The game stands still between turns, so take as long as you like. A turn stops early if you are hurt or a creature comes into view.',
-      inputs: { slip: { type: 'string', description: 'What to do, such as "forward 20, left 90 + fire 10, use". A comma means "then", a plus means "at the same time".', required: true } },
-      run: async ({ slip }) => {
+      inputs: { slip: { type: 'string', description: 'What to do, such as "forward 20, left 90 + fire 10, use". A comma means "then", a plus means "at the same time".', required: true }, ...NOTES },
+      run: async (inputs) => {
         const table = playing();
-        const result = await host.play(String(slip));
+        const result = await host.play(String(inputs['slip']), notesIn(inputs));
         return overText(table, host.where()) ?? `${turnText(result, table.journal)}\n\n${table.look()}`;
+      },
+    },
+    {
+      name: 'comment',
+      description: 'Say something, or note something you learned, without moving. If you are about to take a turn, add it to "play" instead: that saves a call. Costs no game time.',
+      inputs: NOTES,
+      run: async (inputs) => {
+        seated();
+        const notes = notesIn(inputs);
+        const given = Object.values(notes).filter((text) => text.trim());
+        if (given.length === 0) throw new Error('comment needs something to "say", something "learned", or both');
+        await host.note(notes);
+        return given.some((text) => text.trim().length > NOTE_CHARS) ? `noted, but only the first ${NOTE_CHARS} characters of each` : 'noted';
       },
     },
     {

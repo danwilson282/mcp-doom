@@ -1,11 +1,13 @@
 /**
  * The control room's web server: the user's side of a run. The page it serves
  * (src/platform/browser/control/) picks the level, shows the game live and
- * decides on restarts.
+ * decides on restarts, and plays attempts back.
  *
  *   GET  /         the page
  *   GET  /wad      the WAD being played, so that the page can play it too
  *   GET  /events   what happens, as it happens (server-sent events)
+ *   GET  /recordings             the attempts there are to watch (`RecordingInfo`)
+ *   GET  /recording?run=&attempt= one of them
  *   POST /start    { map, skill }
  *   POST /restart
  *
@@ -18,6 +20,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { Host, HostMessage } from '../../agent/host';
+import { listRecordings, type RunStore } from '../../agent/runStore';
 import { type Skill, SKILLS } from '../../core/game';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
@@ -25,6 +28,8 @@ const PAGE = join(ROOT, 'src', 'platform', 'browser', 'control', 'index.html');
 const LOCAL = '127.0.0.1';
 /** Our decisions are a few words. */
 const MAX_BODY = 1000;
+/** How many runs back the page offers to replay. */
+const RUNS_LISTED = 20;
 
 /** What the page is sent. `hello` comes first, each time it connects: forget what you knew. */
 export type RoomMessage = { readonly type: 'hello'; readonly maps: readonly string[] } | HostMessage;
@@ -33,6 +38,8 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<voi
 
 export interface ControlRoomOptions {
   readonly host: Host;
+  /** Where the recordings are. */
+  readonly store: RunStore;
   readonly wad: ArrayBuffer;
   readonly maps: readonly string[];
   /** 0 for any that's free. If it's taken, we use one that isn't. */
@@ -90,6 +97,8 @@ function checkCaller({ headers, method }: IncomingMessage, port: number): void {
   if (method === 'POST' && headers['content-type'] !== 'application/json') throw new Refused(403, 'JSON only');
 }
 
+const sendJson = (res: ServerResponse, value: unknown): void => void res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(value));
+
 async function readJson(req: IncomingMessage): Promise<unknown> {
   let text = '';
   for await (const chunk of req) {
@@ -121,7 +130,7 @@ const listen = (server: Server, port: number): Promise<void> =>
     });
   });
 
-export async function openControlRoom({ host, wad, maps, port, pages }: ControlRoomOptions): Promise<ControlRoom> {
+export async function openControlRoom({ host, store, wad, maps, port, pages }: ControlRoomOptions): Promise<ControlRoom> {
   const vite = pages ? null : vitePages();
   const handlePages = pages ?? vite!.handler;
   /** The user's decisions. One that can't be made now is a 409: "conflict". */
@@ -139,6 +148,14 @@ export async function openControlRoom({ host, wad, maps, port, pages }: ControlR
       const send = (message: RoomMessage): void => void res.write(`data: ${JSON.stringify(message)}\n\n`);
       send({ type: 'hello', maps });
       req.once('close', host.watch(send)); // nothing can happen in between: this all runs in one go
+    },
+    'GET /recordings': async (_, res) => sendJson(res, await listRecordings(store, RUNS_LISTED)),
+    'GET /recording': async (req, res) => {
+      const { searchParams } = new URL(req.url!, 'http://localhost'); // only for its query
+      const recording = await store.loadRecording(searchParams.get('run') ?? '', Number(searchParams.get('attempt'))).catch((err: unknown) => {
+        throw new Refused(404, err instanceof Error ? err.message : String(err));
+      });
+      sendJson(res, recording);
     },
     'POST /start': async (req, res) => {
       const { map, skill } = readChoice(await readJson(req), maps);

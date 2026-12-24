@@ -26,6 +26,7 @@ import { Host, type HostOptions, type Table } from '../../agent/host';
 import { Journal } from '../../agent/journal';
 import { loadoutFor } from '../../agent/loadout';
 import { drawnEveryTic, mapPicture, screenshot } from '../../agent/pictures';
+import { makeRecording, wadHash } from '../../agent/recording';
 import { Run } from '../../agent/run';
 import { JournalSaver, type RunStore } from '../../agent/runStore';
 import { callTool, createTools, inputSchema } from '../../agent/tools';
@@ -41,19 +42,27 @@ import { openControlRoom } from './controlRoom';
 export interface Opening extends Pick<HostOptions, 'where' | 'hold'> {
   readonly wad: ArrayBuffer;
   readonly store: RunStore;
-  /** Told when the journal can't be saved. The game goes on: the next save tries again. */
+  /** Told when the run can't be saved. The game goes on: the next save tries again. */
   readonly onTrouble?: (message: string) => void;
 }
 
-/** A host for this WAD's games, each with a journal of its own in `store`. */
+/** A host for this WAD's games, each kept in `store`: its journal, and a recording of every attempt. */
 export function openHost({ wad, store, onTrouble = () => {}, ...options }: Opening): Host {
+  const hash = wadHash(wad);
   const open = async (map: string, skill: Skill): Promise<Table> => {
     const loadout = loadoutFor(map, skill);
     const headless = new HeadlessGame({ wad, map, skill, loadout });
     const run = new Run(drawnEveryTic(headless));
     const journal = new Journal(run, headless.looks);
-    const saver = new JournalSaver(journal, store, await store.create({ map, skill, loadout }));
-    const save = (): Promise<void> => saver.save().catch((err: unknown) => onTrouble(`the journal wasn't saved: ${String(err)}`));
+    const id = await store.create({ map, skill, loadout });
+    const saver = new JournalSaver(journal, store, id);
+    const saveAll = async (): Promise<void> => {
+      await saver.save();
+      await store.saveRecording(id, makeRecording({ wad: hash, snapshot: headless.snapshot(), attempt: run.attempts.at(-1)!, events: journal.events }));
+    };
+    /** One save at a time: an agent can call two tools at once. */
+    let last = Promise.resolve();
+    const save = (): Promise<void> => (last = last.then(saveAll).catch((err: unknown) => onTrouble(`the run wasn't saved: ${String(err)}`)));
     await save();
     return {
       run,
@@ -117,15 +126,16 @@ async function main(args: readonly string[]): Promise<void> {
   const { file, map, skill } = parseArgs(args);
   const runs = process.env['MCP_DOOM_RUNS'] ?? join(import.meta.dirname, '..', '..', '..', 'runs');
   const wad = readWadFile(file);
+  const store = new FileRunStore(runs);
   let url = '';
-  const host = openHost({ wad, store: new FileRunStore(runs), onTrouble: say, hold, where: () => `in the control room, at ${url}` });
+  const host = openHost({ wad, store, onTrouble: say, hold, where: () => `in the control room, at ${url}` });
   if (map) await host.start(map, skill);
-  const room = await openControlRoom({ host, wad, maps: listMaps(Wad.fromBuffer(wad)), port: Number(process.env['MCP_DOOM_PORT'] ?? PORT) });
+  const room = await openControlRoom({ host, store, wad, maps: listMaps(Wad.fromBuffer(wad)), port: Number(process.env['MCP_DOOM_PORT'] ?? PORT) });
   url = room.url;
   // The agent's program has gone, so there's no game to watch: without this, the web server would keep us running.
   process.stdin.once('end', () => void room.close());
   await createServer(host).connect(new StdioServerTransport());
-  say(`the control room is at ${url}\nthe journals are in ${runs}`);
+  say(`the control room is at ${url}\nthe runs are kept in ${runs}`);
 }
 
 // Run only when executed as a script, not when imported by the tests.

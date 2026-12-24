@@ -66,8 +66,8 @@ const mistake = async (tools: ReturnType<typeof createTools>, name: string, inpu
 describe('the menu', () => {
   const tools = createTools(new Host({ open: () => Promise.reject(new Error('not here')) }));
 
-  it('is these six, and nothing to choose a map, restart, cheat, save or load with', () => {
-    expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'look', 'screenshot', 'map', 'history']);
+  it('is these seven, and nothing to choose a map, restart, cheat, save or load with', () => {
+    expect(tools.map(({ name }) => name)).toEqual(['status', 'play', 'comment', 'look', 'screenshot', 'map', 'history']);
     const words = JSON.stringify(tools.map((tool) => [tool.name, tool.description, inputSchema(tool)]));
     expect(words).not.toMatch(/snapshot|restore|cheat|menu|new game/i);
   });
@@ -75,12 +75,12 @@ describe('the menu', () => {
   it('inputs as JSON Schema, for whoever connects us', () => {
     expect(inputSchema(tools[1]!)).toEqual({
       type: 'object',
-      properties: { slip: { type: 'string', description: expect.any(String) } },
+      properties: { slip: { type: 'string', description: expect.any(String) }, say: { type: 'string', description: expect.any(String) }, learned: { type: 'string', description: expect.any(String) } },
       required: ['slip'],
       additionalProperties: false,
     });
-    expect(inputSchema(tools[3]!)).toMatchObject({ properties: { size: { type: 'string', enum: ['original', 'small'] } }, required: [] });
-    expect(inputSchema(tools[5]!)).toMatchObject({ properties: { attempt: { type: 'integer' }, page: { type: 'integer' } }, required: [] });
+    expect(inputSchema(tools[4]!)).toMatchObject({ properties: { size: { type: 'string', enum: ['original', 'small'] } }, required: [] });
+    expect(inputSchema(tools[6]!)).toMatchObject({ properties: { attempt: { type: 'integer' }, page: { type: 'integer' } }, required: [] });
   });
 });
 
@@ -128,6 +128,30 @@ describe('the others', () => {
     expect(await ask(tools, 'look')).toBe('the view at 0');
     expect(host.table!.run.attempts[0]!.tics).toBe(0);
     expect(saves()).toBe(0);
+  });
+
+  it('a comment and a lesson go along with a turn, and the lesson comes back', async () => {
+    const { host, tools, saves } = await seat();
+    await ask(tools, 'play', { slip: 'wait 5', say: 'ooh!', learned: 'the first room is empty' });
+    expect(host.table!.journal.events).toContainEqual({ attempt: 1, tic: 0, kind: 'said', text: 'ooh!' });
+    expect(await ask(tools, 'history')).toContain('the first room is empty');
+    expect(saves()).toBe(1);
+  });
+
+  it('comment: without moving, and after a death too', async () => {
+    const { host, tools, saves } = await seat({ floor: 16 });
+    expect(await ask(tools, 'comment', { say: 'where am I?' })).toBe('noted');
+    expect(saves()).toBe(1);
+    expect(host.table!.run.attempts[0]!.tics).toBe(0);
+    while (host.state === 'playing') await ask(tools, 'play', { slip: 'wait 70' });
+    await ask(tools, 'comment', { learned: 'the green stuff hurts' });
+    expect(await ask(tools, 'history')).toContain('the green stuff hurts');
+    expect(await mistake(tools, 'comment', {})).toMatch(/^comment needs something to "say", something "learned", or both/);
+  });
+
+  it('a comment too long is cut, and the agent told', async () => {
+    const { tools } = await seat();
+    expect(await ask(tools, 'comment', { say: 'x'.repeat(200) })).toBe('noted, but only the first 140 characters of each');
   });
 
   it('screenshot: the picture, original unless you say; no time passes', async () => {
@@ -190,13 +214,13 @@ describe('mistakes come back as advice, and cost nothing', () => {
     ['play', { slip: 'jump 5' }, /^step 1: there's no action called "jump"; use forward, back/],
     ['play', {}, /^play needs "slip"/],
     ['play', { slip: 5 }, /^"slip" must be text, not 5/],
-    ['play', { slip: 'wait 5', cheat: true }, /^play has no input called "cheat"; it takes slip/],
+    ['play', { slip: 'wait 5', cheat: true }, /^play has no input called "cheat"; it takes slip, say, learned/],
     ['play', 'wait 5', /^the inputs must be an object/],
     ['play', null, /^the inputs must be an object/],
     ['history', { attempt: 1.5 }, /^"attempt" must be a whole number, not 1.5/],
     ['screenshot', { size: 'huge' }, /^"size" must be original or small, not "huge"/],
     ['look', { far: true }, /^look has no input called "far"; it takes none/],
-    ['restart', {}, /^there's no tool called "restart"; use status, play, look, screenshot, map, history/],
+    ['restart', {}, /^there's no tool called "restart"; use status, play, comment, look, screenshot, map, history/],
   ])('%s %j', async (name, input, says) => {
     const { host, tools } = await seat();
     expect(await mistake(tools, name, input)).toMatch(says);

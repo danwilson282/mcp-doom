@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describeRunStore, EVENTS, INFO } from '../../../test/helpers/runStoreContract';
+import { describeRunStore, EVENTS, INFO, recordingOf } from '../../../test/helpers/runStoreContract';
 import { FileRunStore } from './runStore';
 
 const folders: string[] = [];
@@ -52,6 +52,19 @@ describe('FileRunStore', () => {
     expect((await store.load(id)).events).toEqual([...EVENTS, EVENTS[0]]);
     writeFileSync(file, '{"kind":"dance"}\n{"attempt":1,"tic":0,"kind":"start"}\n');
     await expect(store.load(id)).rejects.toThrow(/journal.jsonl, line 1/);
+  });
+
+  it('a recording is a file of its own, and a damaged one says so', async () => {
+    const root = folder();
+    const store = new FileRunStore(root, NOON);
+    const id = await store.create(INFO);
+    await store.saveRecording(id, recordingOf(1, 5));
+    expect(readdirSync(join(root, id)).sort()).toEqual(['attempt-1.json', 'journal.jsonl', 'run.json']); // and nothing half-written
+    writeFileSync(join(root, id, 'attempt-1.json'), '{"format":"zip"}');
+    await expect(store.loadRecording(id, 1)).rejects.toThrow(/not a recording/);
+    writeFileSync(join(root, id, 'notes.txt'), 'mine');
+    expect(await store.recordings(id)).toEqual([1]);
+    await expect(store.loadRecording(id, Number.NaN)).rejects.toThrow(/no recording/);
   });
 
   it('an id can’t lead out of the folder', async () => {

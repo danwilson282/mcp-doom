@@ -51,11 +51,11 @@ src/
     game/               # game state machine: levels, skill, ticcmds, demos (g_game)
     audio/              # format DECODERS only (DMX sounds, MUS); no playback
     ui/                 # menus, HUD, status bar, wipes, drawn into the framebuffer
-  agent/                # PURE too: what an AI agent plays through (headless game, runs, loadouts, command slips, `view/`: what it sees, as text, `pictures.ts`, its journal). Imports core only
+  agent/                # PURE too: what an AI agent plays through (headless game, runs, loadouts, command slips, `view/`: what it sees, as text, `pictures.ts`, its journal, `recording.ts`). Imports core only
     config/             # its tunable numbers, data only
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
-      control/          # the control-room page: plays the agent's inputs on its own copy of the game
+      control/          # the control-room page: plays the agent's inputs on its own copy of the game, live or from a recording, with captions
     node/               # Session: the headless game plus PNG files; FileRunStore: runs kept on disk under `runs/` (gitignored); for the MCP server
     mcp/                # the MCP server: a thin adapter over `src/agent/tools.ts`, plus the control room's web server; stdout is the protocol's, so log to stderr
 tools/                  # CLIs (e.g. wad-info), run with tsx
