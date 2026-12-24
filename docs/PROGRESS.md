@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 61 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
+**Current lesson:** 62 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -94,7 +94,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 58 | Headless runner: hand-off to the MCP phase | done | lesson/58-headless-runner | 2026-12-23 | skipped |
 | 59 | A run: loadouts & attempts | done | lesson/59-a-run-loadouts-attempts | 2026-12-24 | skipped |
 | 60 | Command slips | done | lesson/60-command-slips | 2026-12-24 | skipped |
-| 61 | What's in view: monsters & things | todo | | | |
+| 61 | What's in view: monsters & things | done | lesson/61-whats-in-view-things | 2026-12-24 | skipped |
 | 62 | What's in view: the room | todo | | | |
 | 63 | The journal: remembering a run | todo | | | |
 | 64 | The MCP server | todo | | | |
@@ -291,3 +291,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Fixed a flaky browser test from Lesson 48c (`e2e/boss.spec.ts`): its two simulations shared a renderer, whose fuzz position carries on from the last frame drawn.
 - 2026-12-24 · Lesson 60: `slipToCmds` (`src/agent/slip.ts`) turns "forward 10, left 90 + fire, use" into ticcmds (comma: then; plus: at once), and `playTurn` (`turn.ts`) runs them until done, the limit (70 tics, 17 with a monster in view), hurt, a new monster, death or exit. Bad slips throw a `SlipError` before anything runs. Left for Lesson 61: a turn also stops for monsters too dark to see.
 - 2026-12-24 · Lesson 60: quiz skipped; take it later with `/quiz 60`.
+- 2026-12-24 · Lesson 61: `src/agent/view/things.ts` decides what a player can see (on screen, at least 4 pixels tall, colormap 26 or brighter, `checkSight`) and `view/format.ts` puts it in words, at most 600 characters. Turns use the same answer, so they no longer stop for monsters in the dark (the question Lesson 58 left open). `config/looks.ts` describes Freedoom's pictures; another WAD would need its own.
+- 2026-12-24 · Lesson 61: quiz skipped; take it later with `/quiz 61`.
