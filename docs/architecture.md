@@ -184,7 +184,7 @@ In MCP-Doom the platform supplies the WAD bytes as an `ArrayBuffer` (fetched in 
 
 ## 4. The agent layer: playing over MCP
 
-Built in Lessons 59–71 (so far: the headless game, loadouts and runs, Lesson 59); the requirements are in [`mcp-requirements.md`](mcp-requirements.md). An agent is one more source of ticcmds. Nothing in `core` changes, or knows that it's there.
+Built in Lessons 59–71 (so far: the headless game, loadouts and runs, Lesson 59; slips and turns, Lesson 60); the requirements are in [`mcp-requirements.md`](mcp-requirements.md). An agent is one more source of ticcmds. Nothing in `core` changes, or knows that it's there.
 
 ### Where it sits
 
