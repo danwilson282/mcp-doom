@@ -18,12 +18,19 @@ const NOTHING = 'nothing but the room';
 
 const round = (n: number, to: number): number => Math.round(n / to) * to;
 
-/** Where it is, in a slip's words: "left 12" is what to write to face it. */
-function place({ distance, bearing, up }: VisibleThing): string {
+/** A distance as you'd say it: to the nearest 10, or 5 up close. */
+export const approx = (n: number): number => round(n, n < 64 ? 5 : 10);
+
+/** Which way, in a slip's words: "left 12" is what to write to face it. */
+export function direction(bearing: number): string {
   const degrees = Math.round(Math.abs(bearing));
-  const side = degrees === 0 ? 'ahead' : `${bearing > 0 ? 'left' : 'right'} ${degrees}`;
+  return degrees === 0 ? 'ahead' : `${bearing > 0 ? 'left' : 'right'} ${degrees}`;
+}
+
+/** Where a thing is. */
+function place({ distance, bearing, up }: VisibleThing): string {
   const height = Math.abs(up) > STEP ? ` ${up > 0 ? 'up' : 'down'} ${round(Math.abs(up), 10)}` : '';
-  return `${round(distance, distance < 64 ? 5 : 10)} ${side}${height}`;
+  return `${approx(distance)} ${direction(bearing)}${height}`;
 }
 
 /** How things look in a WAD with these lumps. Freedoom's have one with its name on; anything else is taken to have the original's pictures. */
