@@ -293,3 +293,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 60: quiz skipped; take it later with `/quiz 60`.
 - 2026-12-24 · Lesson 61: `src/agent/view/things.ts` decides what a player can see (on screen, at least 4 pixels tall, colormap 26 or brighter, `checkSight`) and `view/format.ts` puts it in words, at most 600 characters. Turns use the same answer, so they no longer stop for monsters in the dark (the question Lesson 58 left open). `config/looks.ts` describes Freedoom's pictures; another WAD would need its own.
 - 2026-12-24 · Lesson 61: quiz skipped; take it later with `/quiz 61`.
+- 2026-12-24 · After Lesson 61: `config/looks.ts` also describes the shareware WAD's pictures (`ORIGINAL_LOOKS`, only where they differ from Freedoom's). `looksFor` picks by the `FREEDOOM` lump; `HeadlessGame#looks` has the result, to pass to `thingsText`. Things only a full game's WAD has still get Freedoom's words.

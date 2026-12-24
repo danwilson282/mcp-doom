@@ -3,7 +3,7 @@
 // look alike, round numbers, and a limit on the whole.
 import { MF_MISSILE, mobjinfo } from '../../core/sim';
 import { PLACES, THINGS_CHARS } from '../config/limits';
-import { BODY, LOOKS } from '../config/looks';
+import { BODY, FREEDOOM_LOOKS, type Looks, ORIGINAL_LOOKS } from '../config/looks';
 import type { VisibleThing } from './things';
 
 /** In the order they're told. */
@@ -26,34 +26,38 @@ function place({ distance, bearing, up }: VisibleThing): string {
   return `${round(distance, distance < 64 ? 5 : 10)} ${side}${height}`;
 }
 
-function look({ type, kind }: VisibleThing): string | null {
+/** How things look in a WAD with these lumps. Freedoom's have one with its name on; anything else is taken to have the original's pictures. */
+export const looksFor = (lumps: readonly string[]): Looks => (lumps.includes('FREEDOOM') ? FREEDOOM_LOOKS : { ...FREEDOOM_LOOKS, ...ORIGINAL_LOOKS });
+
+function look({ type, kind }: VisibleThing, looks: Looks): string | null {
   if (kind === 'corpse') return BODY;
   // A shot that has hit something is a flash, soon gone.
   if (kind === 'other' && SHOTS.has(type)) return null;
-  return LOOKS[type] ?? null;
+  return looks[type] ?? null;
 }
 
 /** A group of things that look alike, nearest first: "2 x brown spiky creature: 100 ahead; 200 left 9". */
-function line(looks: string, group: readonly VisibleThing[]): string {
+function line(words: string, group: readonly VisibleThing[]): string {
   const places = PLACES[group[0]!.kind];
   const listed = group.slice(0, places).map(place);
   if (group.length > places) listed.push('...');
-  return `${group.length > 1 ? `${group.length} x ` : ''}${looks}: ${listed.join('; ')}`;
+  return `${group.length > 1 ? `${group.length} x ` : ''}${words}: ${listed.join('; ')}`;
 }
 
 /**
  * What an agent is told about the things in view (`thingsInView`, nearest
- * first): a line for each look, at most `THINGS_CHARS` in all.
+ * first): a line for each look, at most `THINGS_CHARS` in all. `looks` is
+ * the WAD's (`looksFor`).
  */
-export function thingsText(things: readonly VisibleThing[]): string {
+export function thingsText(things: readonly VisibleThing[], looks: Looks = FREEDOOM_LOOKS): string {
   const groups = new Map<string, VisibleThing[]>();
   for (const kind of KINDS) {
     for (const thing of things) {
-      const looks = thing.kind === kind ? look(thing) : null;
-      if (looks === null) continue;
-      const group = groups.get(looks);
+      const words = thing.kind === kind ? look(thing, looks) : null;
+      if (words === null) continue;
+      const group = groups.get(words);
       if (group) group.push(thing);
-      else groups.set(looks, [thing]);
+      else groups.set(words, [thing]);
     }
   }
   if (groups.size === 0) return NOTHING;
@@ -62,8 +66,8 @@ export function thingsText(things: readonly VisibleThing[]): string {
   /** Room for the last line, "and 123 more things". */
   let room = THINGS_CHARS - 24;
   let left = [...groups.values()].reduce((sum, { length }) => sum + length, 0);
-  for (const [looks, group] of groups) {
-    const text = line(looks, group);
+  for (const [words, group] of groups) {
+    const text = line(words, group);
     if (text.length + 1 > room) break;
     lines.push(text);
     room -= text.length + 1;

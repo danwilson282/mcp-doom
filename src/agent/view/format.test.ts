@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
 import { MF_MISSILE, MF_NOSECTOR, mobjinfo, sprnames } from '../../core/sim';
 import { THINGS_CHARS } from '../config/limits';
-import { LOOKS } from '../config/looks';
-import { thingsText } from './format';
+import { FREEDOOM_LOOKS as LOOKS, ORIGINAL_LOOKS } from '../config/looks';
+import { looksFor, thingsText } from './format';
 import type { VisibleThing } from './things';
 
 const thing = (type: string, distance: number, bearing = 0, more: Partial<VisibleThing> = {}): VisibleThing => ({ type, kind: 'monster', distance, bearing, up: 0, x: 0, y: 0, ...more });
@@ -59,7 +59,7 @@ describe('thingsText', () => {
   });
 });
 
-describe('LOOKS', () => {
+describe('looks', () => {
   const visible = mobjinfo.filter(({ flags, name }) => !(flags & MF_NOSECTOR) && name !== 'MT_PLAYER');
 
   it('every kind of thing a map can hold, or a monster can throw, has a look', () => {
@@ -71,14 +71,25 @@ describe('LOOKS', () => {
     expect(visible.filter(({ name }) => LOOKS[name] === undefined).map(({ name }) => name)).toEqual([]);
   });
 
-  it('no look gives away a name from the engine or the manual', () => {
+  it.each([['Freedoom', LOOKS], ['the original', ORIGINAL_LOOKS]])('%s: no look gives away a name from the engine or the manual', (_, looks) => {
     const names = ['imp', 'demon', 'spectre', 'caco', 'baron', 'hell', 'knight', 'revenant', 'mancubus', 'arachno', 'elemental', 'lost soul', 'mastermind', 'cyber', 'vile', 'zombie', 'sergeant', 'medikit', 'stimpack', 'berserk', 'invuln', 'invisib', 'mega', 'soul', 'radiation', 'plasma', 'bfg', 'doom', 'explo', 'heal', 'health'];
-    for (const [type, look] of Object.entries(LOOKS)) {
+    for (const [type, look] of Object.entries(looks)) {
       if (look === null) continue;
       for (const name of names) expect(`${type}: ${new RegExp(`\\b${name}`, 'i').test(look) ? look : 'fine'}`).toBe(`${type}: fine`);
       expect(look).not.toMatch(/MT_|[:;\n]/);
       expect(sprnames.filter((s) => look.includes(s))).toEqual([]);
       expect(look.length).toBeLessThanOrEqual(45);
     }
+  });
+
+  it('the WAD decides: the same thing can look different', () => {
+    const freedoom = looksFor(['PLAYPAL', 'FREEDOOM']);
+    const original = looksFor(['PLAYPAL']);
+    const flask = item('MT_MISC2', 100);
+    expect(thingsText([flask], freedoom)).toBe('small green flask: 100 ahead');
+    expect(thingsText([flask], original)).toBe('small blue flask: 100 ahead');
+    // Only what differs is written twice.
+    expect(thingsText([thing('MT_SHADOWS', 100)], original)).toBe('shimmering blur: 100 ahead');
+    for (const [type, look] of Object.entries(ORIGINAL_LOOKS)) expect(`${type} ${look}`).not.toBe(`${type} ${LOOKS[type]}`);
   });
 });

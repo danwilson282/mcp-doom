@@ -28,6 +28,8 @@ import { loadStatusBar, type StatusBarGraphics } from '../core/ui/statusbar';
 import { loadTitlePictures, type TitlePictures } from '../core/ui/title';
 import { listMaps, Wad } from '../core/wad';
 import { applyLoadout, type Loadout } from './loadout';
+import type { Looks } from './config/looks';
+import { looksFor } from './view/format';
 import { thingsInView, type VisibleThing } from './view/things';
 
 export interface HeadlessOptions {
@@ -111,6 +113,8 @@ interface Pictures {
 export class HeadlessGame {
   /** The game being played. For looking at: anything you change here, a snapshot won't know about. */
   game: Game;
+  /** How this WAD's things look, in words, for `thingsText`. */
+  readonly looks: Looks;
   private cmds: TicCmd[] = [];
   private readonly fb = new Framebuffer();
 
@@ -121,6 +125,7 @@ export class HeadlessGame {
   /** Loads the WAD and starts a game. Our `D_DoomMain`: the WAD, the renderer, the sim, then the level. */
   constructor({ wad, map, skill = sk_medium, nomonsters = false, loadout = null }: HeadlessOptions) {
     this.wad = Wad.fromBuffer(wad);
+    this.looks = looksFor(this.wad.lumps.map(({ name }) => name));
     this.pictures = loadPictures(this.wad);
     this.start = { map: map.toUpperCase(), skill, nomonsters, loadout };
     this.game = this.newGame(this.start);

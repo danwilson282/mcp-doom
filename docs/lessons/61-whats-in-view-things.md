@@ -57,7 +57,7 @@ return scalelight[band]![scale]! <= DARKEST;
 
 Lesson 60's turns now use the same answer, so they no longer stop for a monster in the dark.
 
-**`src/agent/config/looks.ts`** says how each thing looks: `MT_TROOP: 'brown spiky creature'`. They're written from Freedoom's pictures. Things that are gone in a moment, like a puff of smoke, are `null`: left out on purpose.
+**`src/agent/config/looks.ts`** says how each thing looks: `MT_TROOP: 'brown spiky creature'`. There's a list for Freedoom's pictures (`FREEDOOM_LOOKS`), and a short one for where the original's differ (`ORIGINAL_LOOKS`), written from the shareware WAD. A lump called `FREEDOOM` says which to use. Things that are gone in a moment, like a puff of smoke, are `null`: left out on purpose.
 
 **`src/agent/view/format.ts`** (test: `format.test.ts`) writes the text:
 
@@ -84,7 +84,7 @@ red keycard: 330 right 40 up 110
 - **Checked against the real picture.** A test hides each thing the text mentions and draws again. If no pixel changes, it wasn't really visible. At least 9 in 10 have to pass on each of five maps.
 - **The rest are behind something.** Only walls block sight here. A thing right behind a pillar or another monster may still be mentioned.
 - **Only a thing's middle counts.** One that's half round a corner may be drawn but not mentioned.
-- **Looks belong to a WAD.** Freedoom's "pink fleshy worm" is something else entirely in another game's files, which would need a list of their own.
+- **Looks belong to a WAD.** Freedoom's "pink fleshy worm" is a "bulky pink beast" in the original's files, and its green flask is blue. The shareware WAD only has the first episode's things, so a full game's WAD would still get Freedoom's words for the rest.
 - **Your own shots aren't mentioned**, only other people's.
 - **A model may still guess.** "Brown spiky creature" that throws fireballs isn't hard to place. We can hold back the name, not what a model already knows.
 
