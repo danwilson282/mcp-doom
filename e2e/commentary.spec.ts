@@ -12,7 +12,7 @@ import { FileRunStore } from '../src/platform/node/runStore';
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const REMARK = 'Oh my GOSH, there’s a whole welcoming committee — and they’ve brought GUNS! 💅';
 
-const caption = (page: Page) => page.evaluate(() => window.__control!.caption());
+const captions = (page: Page) => page.evaluate(() => window.__control!.captions());
 /** Stops the page's clock, so that only `runTics` moves it. */
 const pause = (page: Page) => page.evaluate(() => window.__control!.pause());
 const runTics = (page: Page, n: number) => page.evaluate((tics) => window.__control!.runTics(tics), n);
@@ -46,9 +46,9 @@ test.describe('commentary and replays', () => {
     await host.play('forward 10', { say: REMARK });
     await expect.poll(() => page.evaluate(() => window.__control!.backlog())).toBe(tics + 10);
     await runTics(page, tics - 1);
-    expect(await caption(page)).toBeNull();
+    expect(await captions(page)).toEqual([null, null]);
     await runTics(page, 1);
-    expect(await caption(page)).toBe(REMARK);
+    expect(await captions(page)).toEqual([REMARK, null]);
     await runTics(page, 10);
     const live = await page.evaluate(() => window.__control!.hash());
 
@@ -61,9 +61,9 @@ test.describe('commentary and replays', () => {
     await expect(page.getByTestId('replay')).toContainText('MAP01');
     await expect.poll(() => shownTics(page)).toBe(0);
     await runTics(page, tics - 1);
-    expect(await caption(page)).toBeNull();
+    expect(await captions(page)).toEqual([null, null]);
     await runTics(page, 1);
-    expect(await caption(page)).toBe(REMARK);
+    expect(await captions(page)).toEqual([REMARK, null]);
     await runTics(page, 5);
     await page.screenshot({ path: 'docs/lessons/img/67-replay.png' });
     await runTics(page, 5);
@@ -71,11 +71,38 @@ test.describe('commentary and replays', () => {
     expect(await page.evaluate(() => window.__control!.problem())).toBeNull();
     await expect(page.getByTestId('replay')).toContainText('the end');
     await runTics(page, 105); // the game has stopped, and the caption still goes
-    expect(await caption(page)).toBeNull();
+    expect(await captions(page)).toEqual([null, null]);
 
     await page.getByRole('button', { name: 'Back to the game' }).click();
     await expect(page.getByTestId('replay')).toBeHidden();
     await expect(page.getByTestId('now')).toHaveText('The agent is thinking');
+  });
+
+  test('two comments close together are both on time, in a box each', async ({ page }) => {
+    const store = new FileRunStore(runs);
+    const host = openHost({ wad: wad(), store });
+    await host.start('MAP01', sk_hard);
+    for (const slip of ['forward 30', 'forward 30', 'use, wait 30']) await host.play(slip);
+    const { tics } = host.table!.run.attempts[0]!;
+    await host.play('forward 10', { say: REMARK });
+    const { tics: next } = host.table!.run.attempts[0]!;
+    const REPLY = 'Hello, boys! Which one of you is going to tell me where the TOILET is?';
+    await host.play('forward 10', { say: REPLY });
+    room = await openControlRoom({ host, store, wad: wad(), maps: ['MAP01'], port: 0 });
+    await page.goto(room.url);
+    await page.waitForFunction(() => window.__control !== undefined);
+    await pause(page);
+    await page.getByLabel('Attempt').selectOption({ index: 0 });
+    await page.getByRole('button', { name: 'Watch' }).click();
+    await expect.poll(() => shownTics(page)).toBe(0);
+    await runTics(page, tics);
+    expect(await captions(page)).toEqual([REMARK, null]);
+    await runTics(page, next - tics);
+    expect(await captions(page)).toEqual([REMARK, REPLY]);
+    await runTics(page, 5);
+    await page.locator('canvas').screenshot({ path: 'docs/lessons/img/67-two-captions.png' });
+    await runTics(page, 100 - (next - tics));
+    expect(await captions(page)).toEqual([null, REPLY]); // each has its three seconds
   });
 
   test('a recording from another WAD isn’t offered', async ({ page }) => {

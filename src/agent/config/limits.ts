@@ -60,7 +60,9 @@ export const WAIT_SECONDS = 45;
 
 /** How long a comment stays on the picture, in tics: three seconds. */
 export const CAPTION_TICS = 105;
-/** The least it stays if another is waiting: two. */
+/** The least it stays if another is waiting for its box: two. */
 export const CAPTION_SHORTEST = 70;
+/** The most a comment may come after its moment: one. If there's no box for it by then, it's left out. */
+export const CAPTION_LATEST = 35;
 /** How long a replay, and so a video, ends on the results: five seconds. */
 export const RESULTS_TICS = 175;

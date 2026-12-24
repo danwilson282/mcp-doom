@@ -21,7 +21,7 @@ import workletUrl from '../opl/worklet?worker&url';
 import { blit, buildPaletteLut } from '../blit';
 import { TicClock } from '../loop';
 import { fitCanvas } from '../scale';
-import { drawCaption } from './captions';
+import { drawCaptions } from './captions';
 import { LiveView, tempo } from './live';
 import { Replay } from './replay';
 import { drawResultsCard, markText, scoreText } from './resultsCard';
@@ -38,8 +38,8 @@ export interface ControlHook {
   screenHash(): number;
   problem(): string | null;
   shownTics(): number;
-  /** What the agent is saying, or null. */
-  caption(): string | null;
+  /** What the agent is saying: the box at the top, and the one at the bottom. */
+  captions(): readonly (string | null)[];
   /** Whether the results are in the picture. */
   results(): boolean;
   /** Stops the clock: only `runTics` moves the page from then on. */
@@ -241,7 +241,7 @@ function drawGame(view: LiveView<HeadlessGame>): void {
   const card = view === replay?.view ? replay.card : null;
   // Either is drawn over by the next look.
   if (font && card) drawResultsCard(framebuffer, font, shades, card);
-  else if (font && view.captions.shown) drawCaption(framebuffer, font, view.captions.shown);
+  else if (font) drawCaptions(framebuffer, font, view.captions.shown);
   blit(framebuffer, buildPaletteLut(card ? plainPalette : palette), words);
   ctx.putImageData(image, 0, 0);
 }
@@ -447,7 +447,7 @@ window.__control = {
   screenHash: () => showing().game?.screenHash() ?? 0,
   problem: () => showing().problem,
   shownTics: () => showing().tic,
-  caption: () => showing().captions.shown,
+  captions: () => showing().captions.shown,
   results: () => Boolean(replay?.card),
   pause: () => {
     paused = true;

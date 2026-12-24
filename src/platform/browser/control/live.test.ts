@@ -106,11 +106,11 @@ describe('LiveView', () => {
     live.receive(turn(5, 5));
     live.receive({ type: 'comment', tic: 5, text: 'ooh' });
     run(4);
-    expect(live.captions.shown).toBeNull();
+    expect(live.captions.quiet).toBe(true);
     run(1);
-    expect(live).toMatchObject({ tic: 5, captions: { shown: 'ooh' } });
+    expect(live).toMatchObject({ tic: 5, captions: { shown: ['ooh', null] } });
     live.receive(attempt(2)); // a new life: that's old news
-    expect(live).toMatchObject({ tic: 0, captions: { shown: null } });
+    expect(live).toMatchObject({ tic: 0, captions: { shown: [null, null] } });
   });
 
   it('the results show when the end has been played, not before', () => {
@@ -194,27 +194,28 @@ describeIfWad('freedoom2.wad', 'a real game, seen twice', (path) => {
     const live = copy();
     host.watch((message) => live.receive(message));
     /** Every caption, and the tic it appeared at. */
-    const show = (view: LiveView<HeadlessGame>): [number, string | null][] => {
-      const seen: [number, string | null][] = [[view.tic, view.captions.shown]];
+    const show = (view: LiveView<HeadlessGame>): [number, string][] => {
+      const said = (): string => view.captions.shown.join();
+      const seen: [number, string][] = [[view.tic, said()]];
       while (view.backlog) {
         view.captions.tick();
         view.tick();
-        if (view.captions.shown !== seen.at(-1)![1]) seen.push([view.tic, view.captions.shown]);
+        if (said() !== seen.at(-1)![1]) seen.push([view.tic, said()]);
       }
       return seen;
     };
     await host.start('MAP10', sk_hard);
-    const seen: [number, string | null][] = [];
+    const seen: [number, string][] = [];
     for (let i = 0; i < 16; i++) {
       await host.play(['forward 30', 'left 40 + fire', 'forward 20', 'right 30'][i % 4]!, i % 8 ? {} : { say: `remark ${i}` });
       seen.push(...show(live));
     }
     const recording = await store.loadRecording((await store.list())[0]!, 1);
     expect(recording.comments.map(({ text }) => text)).toEqual(['remark 0', 'remark 8']);
-    expect(seen.map(([, text]) => text)).toContain('remark 8');
+    expect(seen.map(([, text]) => text)).toContain('remark 0,remark 8');
     const replay = new LiveView(({ map, skill, loadout }) => new HeadlessGame({ wad, map, skill, loadout }));
     replay.replay(recording);
-    const changes = (list: [number, string | null][]) => list.filter(([, text], i) => text !== list[i - 1]?.[1]);
+    const changes = (list: [number, string][]) => list.filter(([, text], i) => text !== list[i - 1]?.[1]);
     expect(changes(show(replay))).toEqual(changes(seen));
     expect(replay.problem).toBeNull();
     expect(replay.game!.hash()).toBe(live.game!.hash());
