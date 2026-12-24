@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 64 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
+**Current lesson:** 65 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -97,7 +97,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 61 | What's in view: monsters & things | done | lesson/61-whats-in-view-things | 2026-12-24 | skipped |
 | 62 | What's in view: the room | done | lesson/62-whats-in-view-room | 2026-12-24 | skipped |
 | 63 | The journal: remembering a run | done | lesson/63-journal | 2026-12-24 | skipped |
-| 64 | The MCP server | todo | | | |
+| 64 | The MCP server | done | lesson/64-mcp-server | 2026-12-24 | skipped |
 | 65 | The control room | todo | | | |
 | 66 | Pictures on request | todo | | | |
 | 67 | Commentary & replay | todo | | | |
@@ -298,3 +298,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 62: quiz skipped; take it later with `/quiz 62`.
 - 2026-12-24 · Lesson 63: play goes through `Journal` (`src/agent/journal.ts`), which notes places, damage and its cause by looks, messages, kills, comments and lessons, but never the inputs. `catchUp` and `attemptPage` (`history.ts`) are worked out from it. `RunStore` (`runStore.ts`) is where runs are kept: `MemoryRunStore`, and `FileRunStore` in `platform/node`, which share the tests in `test/helpers/runStoreContract.ts`. For Lesson 64: play and restart through the journal, and save with `JournalSaver` after each turn.
 - 2026-12-24 · Lesson 63: quiz skipped; take it later with `/quiz 63`.
+- 2026-12-24 · Lesson 64: `src/agent/tools.ts` is all an agent can do (`status`, `play`, `look`, `history`), and `src/platform/mcp/server.ts` only passes calls through. The SDK is the first runtime dependency. One process is one run, with the map and difficulty on the command line. Start it with `npm run --silent mcp`, and start the agent in an empty folder: with file access it could read the WAD. For Lesson 65: `openTable` builds a run, and restarts go through `Journal#restart`. For Lesson 67: `play` needs inputs for a comment and a lesson learned, and the briefing needs the voice to use (R5).
+- 2026-12-24 · Lesson 64: quiz skipped; take it later with `/quiz 64`.

@@ -8,12 +8,13 @@
  * A bare file name is also looked for in wads/. All the formatting lives in
  * `wadInfo`, a pure function the tests call directly; `main` only does I/O.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isSubsector, type Level, loadLevel, type Node, subsectorNum } from '../src/core/map';
 import { BOXBOTTOM, BOXLEFT, BOXRIGHT, BOXTOP, type BBox, fromFixed } from '../src/core/math';
 import { getMapLumps, isMapName, listMaps, lumpsBetween, MAP_LUMP_ORDER, NAMESPACES, Wad } from '../src/core/wad';
+import { resolveWadPath } from '../src/platform/node/wadFile';
 
 /** `hexdump -C` style: offset, 16 bytes in two groups of 8, printable ASCII. */
 export function hexdump(bytes: Uint8Array, maxBytes = 256): string {
@@ -165,14 +166,6 @@ function tryRange(wad: Wad, start: string, end: string): number[] | undefined {
 function isSubMarker(wad: Wad, index: number): boolean {
   const { name, size } = wad.lumps[index]!;
   return size === 0 && /_(START|END)$/.test(name);
-}
-
-/** Finds the WAD: the path as given, or a bare file name inside wads/. */
-export function resolveWadPath(arg: string): string {
-  if (existsSync(arg)) return arg;
-  const inWads = join(import.meta.dirname, '..', 'wads', arg);
-  if (existsSync(inWads)) return inWads;
-  throw new Error(`${arg} not found (see wads/README.md)`);
 }
 
 function main(args: string[]): void {

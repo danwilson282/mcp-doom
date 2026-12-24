@@ -16,7 +16,7 @@ import { loadLevel } from '../src/core/map';
 import { FRACUNIT } from '../src/core/math';
 import { loadTextures } from '../src/core/render';
 import { listMaps, Wad } from '../src/core/wad';
-import { resolveWadPath } from './wad-info';
+import { resolveWadPath } from '../src/platform/node/wadFile';
 
 const USAGE = 'usage: npm run demo-trace -- <wad> [demo] [--every tics] [--state tic]';
 

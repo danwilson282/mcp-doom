@@ -20,7 +20,7 @@ import { Framebuffer } from '../src/core/render/Framebuffer';
 import { createAutomapView, cxmtof, cymtof, drawAutomap, followPlayer, M_ZOOMIN, zoomAutomap } from '../src/core/ui/automap';
 import { encodePng } from '../src/platform/node/png';
 import { createSession } from '../src/platform/node/Session';
-import { resolveWadPath } from './wad-info';
+import { resolveWadPath } from '../src/platform/node/wadFile';
 
 const GRAY = 96;
 const GREEN = 112;

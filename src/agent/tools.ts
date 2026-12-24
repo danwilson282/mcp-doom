@@ -1,0 +1,153 @@
+// What an agent can do, as a list of tools: a name, a description, the
+// inputs, and a function that answers in text. This is the whole of an
+// agent's reach. It knows nothing of MCP: whatever connects an agent (the
+// MCP server; a web page, Lesson 71) lists these and passes calls through.
+//
+// What's not here is on purpose: no tool picks a map, starts another
+// attempt, cheats, or saves and goes back. Those are the user's, or nobody's.
+import type { Skill } from '../core/game';
+import { attemptPage, catchUp } from './history';
+import type { Journal } from './journal';
+import type { Run } from './run';
+import type { TurnResult } from './turn';
+
+/** A game set out for an agent to play. */
+export interface Table {
+  readonly run: Run;
+  /** The run's: turns are played through it. */
+  readonly journal: Journal;
+  /** What the player sees now, as text (`viewText`). */
+  readonly look: () => string;
+  readonly map: string;
+  readonly skill: Skill;
+  /** Called after each turn, to keep the journal safe. */
+  readonly save: () => Promise<void>;
+}
+
+interface Input {
+  readonly type: 'string' | 'integer';
+  /** For the agent, as the tool's own is. */
+  readonly description: string;
+  readonly required?: boolean;
+}
+
+export interface Tool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputs: Readonly<Record<string, Input>>;
+  /** Given inputs that have been checked. A mistake throws, with a message that says what to do instead. */
+  readonly run: (inputs: Readonly<Record<string, string | number | undefined>>) => string | Promise<string>;
+}
+
+/** An answer, or what was wrong with the question. */
+export interface Answer {
+  readonly text: string;
+  readonly isError: boolean;
+}
+
+/** The last thing that hurt the player: "hurt 12 by brown spiky creature". */
+function lastHurt({ events }: Journal): string {
+  const hurt = events.findLast((event) => event.kind === 'hurt');
+  return hurt?.kind === 'hurt' ? `hurt ${hurt.amount} by ${hurt.by}` : 'hurt';
+}
+
+/** What to tell an agent whose attempt is over, or null while it isn't. */
+function overText({ run, journal }: Table): string | null {
+  const { tics, state } = run.attempts.at(-1)!;
+  if (state === 'died') return `You died after ${tics} tics: ${lastHurt(journal)}.\nOnly the user can start another attempt. Tell them how it went, and wait.`;
+  if (state === 'completed') return `You finished the level in ${tics} tics, with ${run.game.player!.health} health. Well played! There's nothing more to do: tell the user how it went.`;
+  return null;
+}
+
+/** How long a turn ran, and why it stopped. */
+function turnText({ tics, asked, stopped }: TurnResult, journal: Journal): string {
+  if (stopped === 'done') return `ran all ${asked} tics`;
+  const why = { hurt: lastHurt(journal), monster: 'a creature came into view', limit: 'a turn can’t be longer with a creature in view', died: 'you died', completed: 'you finished the level' }[stopped];
+  return `ran ${tics} of ${asked} tics, then stopped: ${why}`;
+}
+
+/** The tools, for one game. */
+export function createTools(table: Table): readonly Tool[] {
+  const { run, journal, look, map, skill, save } = table;
+  const checkPlaying = (): void => {
+    const over = overText(table);
+    if (over) throw new Error(over);
+  };
+  return [
+    {
+      name: 'status',
+      description: 'Which level you are on, how hard it is, and how each attempt has gone. Costs no game time.',
+      inputs: {},
+      run: () => [`${map}, difficulty ${skill + 1} of 5`, ...run.attempts.map(({ number, tics, state }) => `attempt ${number}: ${state}, ${tics} tics${state === 'playing' ? ' in' : ''}`)].join('\n'),
+    },
+    {
+      name: 'play',
+      description: 'Take a turn: carry out a command slip, then see where that leaves you. The game stands still between turns, so take as long as you like. A turn stops early if you are hurt or a creature comes into view.',
+      inputs: { slip: { type: 'string', description: 'What to do, such as "forward 20, left 90 + fire 10, use". A comma means "then", a plus means "at the same time".', required: true } },
+      run: async ({ slip }) => {
+        checkPlaying();
+        const result = journal.play(String(slip));
+        await save();
+        return overText(table) ?? `${turnText(result, journal)}\n\n${look()}`;
+      },
+    },
+    {
+      name: 'look',
+      description: 'See the view again without moving. Each turn already ends with it, so you only need this to start, or after clearing your context. Costs no game time.',
+      inputs: {},
+      run: () => {
+        checkPlaying();
+        return look();
+      },
+    },
+    {
+      name: 'history',
+      description: 'With no inputs: a short summary of everything so far, enough to carry on from after clearing your context. With an attempt: that attempt in detail, a page at a time. Costs no game time.',
+      inputs: {
+        attempt: { type: 'integer', description: 'Which attempt to go through in detail; 1 is the first.' },
+        page: { type: 'integer', description: 'Which page of it; 1 if you leave it out.' },
+      },
+      run: ({ attempt, page }) => {
+        if (attempt !== undefined) return attemptPage(journal.events, Number(attempt), page === undefined ? 1 : Number(page));
+        if (page !== undefined) throw new Error('"page" needs an "attempt" to go with it');
+        return catchUp(journal.events);
+      },
+    },
+  ];
+}
+
+/** A tool's inputs as JSON Schema, which is how MCP and web pages describe them. */
+export function inputSchema({ inputs }: Tool): { type: 'object'; properties: Record<string, { type: string; description: string }>; required: string[]; additionalProperties: false } {
+  return {
+    type: 'object',
+    properties: Object.fromEntries(Object.entries(inputs).map(([name, { type, description }]) => [name, { type, description }])),
+    required: Object.keys(inputs).filter((name) => inputs[name]!.required),
+    additionalProperties: false,
+  };
+}
+
+/** `value` as the tool's inputs. Throws, saying what's wrong with them, if they aren't. An agent's could be anything. */
+function checkInputs({ name: tool, inputs }: Tool, value: unknown): Record<string, string | number> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('the inputs must be an object');
+  const checked: Record<string, string | number> = {};
+  for (const [name, given] of Object.entries(value)) {
+    if (!Object.hasOwn(inputs, name)) throw new Error(`${tool} has no input called "${name}"; it takes ${Object.keys(inputs).join(', ') || 'none'}`);
+    const { type } = inputs[name]!;
+    if (type === 'string' ? typeof given !== 'string' : !Number.isInteger(given)) throw new Error(`"${name}" must be ${type === 'string' ? 'text' : 'a whole number'}, not ${JSON.stringify(given)}`);
+    checked[name] = given as string | number; // checked just above
+  }
+  const missing = Object.keys(inputs).find((name) => inputs[name]!.required && !Object.hasOwn(checked, name));
+  if (missing) throw new Error(`${tool} needs "${missing}": ${inputs[missing]!.description}`);
+  return checked;
+}
+
+/** Calls a tool by name. Never throws: a mistake is an answer too, one the agent can learn from. */
+export async function callTool(tools: readonly Tool[], name: string, input: unknown): Promise<Answer> {
+  try {
+    const tool = tools.find((t) => t.name === name);
+    if (!tool) throw new Error(`there's no tool called "${name}"; use ${tools.map((t) => t.name).join(', ')}`);
+    return { text: await tool.run(checkInputs(tool, input)), isError: false };
+  } catch (err) {
+    return { text: err instanceof Error ? err.message : String(err), isError: true };
+  }
+}
