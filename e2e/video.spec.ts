@@ -1,0 +1,152 @@
+import { expect, type Page, test } from '@playwright/test';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Host } from '../src/agent/host';
+import { MemoryRunStore } from '../src/agent/runStore';
+import { sk_medium } from '../src/core/game';
+import type {} from '../src/platform/browser/control/main'; // types window.__control
+import { type ControlRoom, openControlRoom } from '../src/platform/mcp/controlRoom';
+import { openHost } from '../src/platform/mcp/server';
+
+const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
+const REMARK = 'Found the way out! Did you SEE that?';
+
+/** Freedoom, but on MAP01 every plain two-sided line is an exit: a level that takes seconds. */
+function shortWad(): ArrayBuffer {
+  const wad = new Uint8Array(readFileSync(FREEDOOM2)).buffer;
+  const view = new DataView(wad);
+  const directory = view.getInt32(8, true);
+  const nameOf = (lump: number): string => String.fromCharCode(...new Uint8Array(wad, directory + lump * 16 + 8, 8)).replace(/\0.*/, '');
+  let map = 0;
+  while (nameOf(map) !== 'MAP01') map++;
+  const linedefs = directory + (map + 2) * 16;
+  const start = view.getInt32(linedefs, true);
+  for (let line = start; line < start + view.getInt32(linedefs + 4, true); line += 14) {
+    if (view.getUint16(line + 4, true) & 4 && view.getUint16(line + 6, true) === 0) view.setUint16(line + 6, 52, true); // W1 Exit
+  }
+  return wad;
+}
+
+/** Plays the video on the page, muted, and measures it. */
+const measure = (page: Page) =>
+  page.evaluate(async () => {
+    const blob = await (await fetch(document.querySelector<HTMLAnchorElement>('#download')!.href)).blob();
+    const video = document.createElement('video');
+    video.muted = true;
+    video.src = URL.createObjectURL(blob);
+    const event = (name: string) => new Promise((resolve, reject) => {
+      video.addEventListener(name, resolve, { once: true });
+      video.addEventListener('error', () => reject(new Error(video.error?.message)), { once: true });
+    });
+    await event('loadeddata');
+    video.currentTime = 0.001; // the first picture isn't painted until something asks for it
+    await event('seeked');
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 240;
+    const ctx = canvas.getContext('2d')!;
+    const picture = (): Uint8ClampedArray => {
+      ctx.drawImage(video, 0, 0, 320, 240);
+      return ctx.getImageData(0, 0, 320, 240).data;
+    };
+    const first = picture();
+    const colours = new Set<number>(); // roughly: 16 levels of each
+    for (let i = 0; i < first.length; i += 4) colours.add(((first[i]! >> 4) << 8) | ((first[i + 1]! >> 4) << 4) | (first[i + 2]! >> 4));
+    await video.play();
+    await event('ended');
+    /** How different the last picture is from the first, on average, out of 255. */
+    const change = picture().reduce((sum, value, i) => sum + Math.abs(value - first[i]!), 0) / first.length;
+    const samples = (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
+    let loudest = 0;
+    for (const sample of samples) loudest = Math.max(loudest, Math.abs(sample));
+    return { type: blob.type, width: video.videoWidth, height: video.videoHeight, seconds: video.currentTime, colours: colours.size, change, soundSeconds: samples.length / 48000, loudest };
+  });
+
+test.describe('the end of a level', () => {
+  test.skip(!existsSync(FREEDOOM2), 'wads/freedoom2.wad not present (see wads/README.md)');
+  test.slow(); // it all happens in real time
+  let room: ControlRoom;
+  let host: Host;
+  test.beforeEach(async () => {
+    const store = new MemoryRunStore();
+    const wad = shortWad();
+    host = openHost({ wad, store });
+    room = await openControlRoom({ host, store, wad, maps: ['MAP01'], port: 0 });
+  });
+  test.afterEach(() => room.close());
+  /** Just over three seconds: a wait, two shots, and out. */
+  async function finishLevel(): Promise<number> {
+    await host.play('wait 45');
+    await host.play('wait 40, fire 10');
+    await host.play('forward 35 + fire', { say: REMARK });
+    expect(host.state).toBe('completed');
+    return host.table!.run.attempts[0]!.tics;
+  }
+
+  test('shows the replay by itself, films it with its sound, and offers the video', async ({ page }) => {
+    await page.goto(room.url);
+    await page.getByRole('button', { name: 'Start' }).click();
+    await expect(page.getByTestId('now')).toHaveText('The agent is thinking');
+    const tics = await finishLevel();
+
+    await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
+    await expect(page.getByTestId('end')).toBeHidden(); // nothing in the way of the film
+    const end = page.getByTestId('end');
+    await expect(end).toContainText('Your video is ready', { timeout: 20_000 });
+    expect(await page.evaluate(() => window.__control!.problem())).toBeNull();
+    await page.screenshot({ path: 'docs/lessons/img/68-end-of-level.png' });
+
+    const video = await measure(page);
+    expect(video).toMatchObject({ width: 1600, height: 1200, type: expect.stringMatching(/^video\/(mp4|webm)/) });
+    // The attempt, and at least the two seconds it lingers.
+    const least = tics / 35 + 2;
+    for (const length of [video.seconds, video.soundSeconds]) {
+      expect(length).toBeGreaterThan(least - 0.7);
+      expect(length).toBeLessThan(least + 2.5);
+    }
+    expect(video.colours).toBeGreaterThan(30); // a picture, not black
+    expect(video.loudest).toBeGreaterThan(0.02);
+
+    const downloading = page.waitForEvent('download');
+    await end.getByRole('link', { name: 'Download the video' }).click();
+    const file = await downloading;
+    expect(file.suggestedFilename()).toMatch(/^mcp-doom-MAP01-difficulty-3-attempt-1-completed\.(mp4|webm)$/);
+    expect(statSync(await file.path()).size).toBeGreaterThan(50_000);
+
+    await end.getByRole('button', { name: 'Watch again' }).click();
+    await expect(end).toBeHidden();
+    await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
+    await page.getByRole('button', { name: 'Back to the game' }).click();
+    await expect(end).toContainText('The agent finished the level!');
+  });
+
+  test('a page opened afterwards asks first, and the film starts at the start', async ({ page }) => {
+    await host.start('MAP01', sk_medium);
+    const tics = await finishLevel();
+    // Playwright counts as someone who has clicked. Say it hasn't.
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: false, isActive: false } }));
+    await page.goto(room.url);
+    const end = page.getByTestId('end');
+    await expect(end).toContainText('The agent finished the level!');
+    await expect(page.getByTestId('replay')).toBeHidden(); // a browser wouldn't let it make a sound yet
+    const before = await page.evaluate(() => window.__control!.screenHash());
+    await end.getByRole('button', { name: 'Watch the replay' }).click();
+    // The user looks at another tab for three seconds. None of that is in the film.
+    const hide = (hidden: boolean) =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, 'hidden', { value, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, hidden);
+    await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
+    await hide(true);
+    const stood = await page.evaluate(() => window.__control!.shownTics());
+    await page.waitForTimeout(3000);
+    expect(await page.evaluate(() => window.__control!.shownTics())).toBe(stood);
+    await hide(false);
+    await expect(end).toContainText('Your video is ready', { timeout: 20_000 });
+    expect(await page.evaluate(() => window.__control!.screenHash())).toBe(before);
+    const { change, seconds, soundSeconds } = await measure(page);
+    expect(change).toBeGreaterThan(5); // not the picture that was up before it
+    for (const length of [seconds, soundSeconds]) expect(length).toBeLessThan(tics / 35 + 2 + 2.5);
+  });
+});

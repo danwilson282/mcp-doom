@@ -2,7 +2,7 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 68 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
+**Current lesson:** 69 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
 **Status:** not started
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
@@ -101,7 +101,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 65 | The control room | done | lesson/65-control-room | 2026-12-24 | skipped |
 | 66 | Pictures on request | done | lesson/66-pictures-on-request | 2026-12-24 | skipped |
 | 67 | Commentary & replay | done | lesson/67-commentary-and-replay | 2026-12-24 | skipped |
-| 68 | The video | todo | | | |
+| 68 | The video | done | lesson/68-the-video | 2026-12-24 | skipped |
 | 69 | The score | todo | | | |
 | 70 | The token budget | todo | | | |
 | 71 | WebMCP | todo | | | |
@@ -306,3 +306,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 66: quiz skipped; take it later with `/quiz 66`.
 - 2026-12-24 · Lesson 67: `src/agent/recording.ts` is the recording format: start with loadout, inputs with counts, comments by tic, the sim's hash and the WAD's. `RunStore` keeps one per attempt (`attempt-N.json`), rewritten after each turn. `play` takes `say` and `learned`, and `comment` does the same without moving. In the control room, `LiveView#replay` plays a recording through the same queue as the live view, and `Captions` draws the comments into the framebuffer, so Lesson 68 can capture the canvas. Still silent: Lesson 68 adds sound.
 - 2026-12-24 · Lesson 67: quiz skipped; take it later with `/quiz 67`.
+- 2026-12-24 · Lesson 68: every replay in the control room now has sound and is filmed as it plays. `control/replay.ts` (`Replay`) keeps the game, `control/sound.ts` (`ReplaySound`) and `control/video.ts` (`VideoRecorder`) in step, and lingers two seconds. When a level ends its replay starts by itself; the `#end` card has the download, and is where Lesson 69's score can go. `e2e/video.spec.ts` makes a level that takes seconds by turning MAP01's lines into exits. Tried in Chrome and Chromium only.
+- 2026-12-24 · Lesson 68: quiz skipped; take it later with `/quiz 68`.

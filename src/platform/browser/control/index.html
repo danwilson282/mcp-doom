@@ -7,10 +7,13 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 14px/1.5 monospace; }
       body { display: flex; }
-      #stage { flex: 1; min-width: 0; display: grid; place-items: center; overflow: hidden; }
+      #stage { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; overflow: hidden; }
       /* Each source pixel stays a sharp block. */
       #screen { display: block; image-rendering: pixelated; }
       #screen.empty { visibility: hidden; }
+      #end { position: absolute; bottom: 16px; left: 50%; translate: -50%; box-sizing: border-box; width: min(420px, calc(100% - 32px)); padding: 16px; background: #111e; border: 1px solid #555; text-align: center; }
+      #end h2 { margin: 0 0 4px; font-size: 16px; color: #8f8; }
+      #download { display: block; margin-top: 8px; padding: 6px 8px; background: #8f8; color: #000; font-weight: bold; text-decoration: none; }
       #panel { box-sizing: border-box; width: 300px; padding: 16px; background: #111; border-left: 1px solid #333; overflow-y: auto; }
       h1 { margin: 0 0 16px; font-size: 14px; color: #888; }
       h2 { margin: 20px 0 4px; font-size: 14px; color: #888; }
@@ -23,12 +26,19 @@
       #recording { width: 100%; }
       button { width: 100%; margin-top: 8px; cursor: pointer; }
       button:hover { background: #333; }
-      button:focus-visible, select:focus-visible { outline: 2px solid #8f8; }
+      button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid #8f8; }
       [hidden] { display: none; }
     </style>
   </head>
   <body>
-    <main id="stage"><canvas id="screen" class="empty" aria-label="The agent's game"></canvas></main>
+    <main id="stage"><canvas id="screen" class="empty" aria-label="The agent's game"></canvas>
+      <section id="end" data-testid="end" hidden>
+        <h2 id="endTitle"></h2>
+        <p id="endText"></p>
+        <a id="download" hidden>Download the video</a>
+        <button id="again"></button>
+      </section>
+    </main>
     <aside id="panel">
       <h1>MCP-Doom control room</h1>
       <p id="now" data-testid="now" role="status">Connecting</p>
