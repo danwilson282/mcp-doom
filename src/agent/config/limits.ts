@@ -20,3 +20,16 @@ export const SMALLEST = 4;
 export const THINGS_CHARS = 600;
 /** How many of the things that look alike get a place each. The rest are only counted. */
 export const PLACES = { missile: 4, monster: 6, item: 2, other: 2, corpse: 1 } as const;
+/** How many rays are cast across the view, one of them straight ahead, and how many degrees apart: 44 either side. */
+export const RAYS = 31;
+export const RAY_GAP = 88 / (RAYS - 1);
+/** How far a ray goes, in map units: as far as a bullet. */
+export const RAY_RANGE = 2048;
+/** Two rays side by side are one wall if neither is more than this many times as far as the other. */
+export const SAME_WALL = 1.5;
+/** The most characters the room may take: about 250 tokens. */
+export const ROOM_CHARS = 1000;
+/** The most characters of the message on screen. The game's own are shorter. */
+export const MESSAGE_CHARS = 100;
+/** The most the whole view may take, about 500 tokens: status, message, things and room, each within its own limit. */
+export const VIEW_CHARS = 2000;

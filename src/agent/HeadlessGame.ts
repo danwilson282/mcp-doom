@@ -30,6 +30,7 @@ import { listMaps, Wad } from '../core/wad';
 import { applyLoadout, type Loadout } from './loadout';
 import type { Looks } from './config/looks';
 import { looksFor } from './view/format';
+import { type Room, roomInView } from './view/room';
 import { thingsInView, type VisibleThing } from './view/things';
 
 export interface HeadlessOptions {
@@ -57,6 +58,8 @@ export interface Observation {
   readonly kills: { readonly found: number; readonly total: number };
   /** Nearest first. */
   readonly things: readonly VisibleThing[];
+  /** The space in view, or null between levels. */
+  readonly room: Room | null;
   /** The message on screen, or null. */
   readonly message: string | null;
   /** 320 × 200 palette numbers, and which of the 14 palettes they're in. */
@@ -174,6 +177,7 @@ export class HeadlessGame {
       stats: playerStats(player),
       kills: { found: player.killcount, total: world!.totalkills },
       things: gamestate === 'level' ? thingsInView(game) : [],
+      room: gamestate === 'level' ? roomInView(game) : null,
       message: gamestate === 'level' ? game.hud.message : null,
       framebuffer: this.fb.pixels.slice(),
       palette: this.palette(),

@@ -15,8 +15,8 @@ export class SlipError extends Error {
   override readonly name = 'SlipError';
 }
 
-/** The weapon keys, 1 to 8, by name. There's none for the super shotgun: the shotgun's swaps between the two (`changeWeapon`). */
-const WEAPONS = ['fist', 'pistol', 'shotgun', 'chaingun', 'rocket-launcher', 'plasma-gun', 'bfg', 'chainsaw'];
+/** The weapon keys, 1 to 8, by name. There's none for the super shotgun: the shotgun's swaps between the two (`changeWeapon`). In the order of `wp_*`. */
+export const WEAPONS = ['fist', 'pistol', 'shotgun', 'chaingun', 'rocket-launcher', 'plasma-gun', 'bfg', 'chainsaw'];
 
 type Pace = 0 | 1;
 
