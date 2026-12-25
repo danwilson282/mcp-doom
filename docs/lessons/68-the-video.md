@@ -32,7 +32,7 @@ flowchart LR
   game --> mix["WebAudio<br/>sounds and music, mixed"]
   canvas --> screen["your screen"]
   mix --> speakers["your speakers"]
-  canvas --> big["bigger canvas, 1600×1200"]
+  canvas --> big["bigger canvas, 960×720"]
   big -- captureStream --> mr["MediaRecorder"]
   mix -- MediaStreamDestination --> mr
   mr --> file["MP4 or WebM"]
@@ -63,11 +63,11 @@ stateDiagram-v2
 The camera. It copies the game's canvas onto a bigger one, and hands that and the sound to the browser's recorder.
 
 ```ts
-export const VIDEO_WIDTH = SCREENWIDTH * 5;   // 1600
-export const VIDEO_HEIGHT = SCREENHEIGHT * 6; // 1200
+export const VIDEO_WIDTH = SCREENWIDTH * 3;         // 960
+export const VIDEO_HEIGHT = (VIDEO_WIDTH * 3) / 4;  // 720
 ```
 
-Five across and six down gives back the tall pixels, and every one comes out the same size. It also keeps captions sharp once the video is compressed.
+Three across and 3.6 down gives back the tall pixels, though some rows are 3 high and some 4. It's big enough to keep captions sharp once the video is compressed, and small enough not to waste bytes.
 
 `pickFormat` asks the browser what it can make, best first: an MP4 that opens nearly anywhere, or else a WebM. If it can't make either, the replay still plays, with no download.
 
@@ -95,9 +95,9 @@ The browser test makes a tiny level by turning Freedoom's MAP01 lines into exits
 - **Film a picture once.** The screen may refresh 60 times a second, but the game only makes 35 pictures. We film when a tic has run.
 - **A page may not make a sound until you've used it.** If you haven't clicked anything since the page loaded, the end screen asks you to press a button first.
 - **Finish the film before switching off the sound.** The recorder needs both streams until it stops.
-- **Videos are big.** Up to 40 MB a minute: hard-edged pixels compress badly.
+- **Videos were big, and bigger was no sharper.** We first filmed at 1600×1200 and 5 megabits a second: 32 MB a minute in Chrome, and 63 in Safari, which takes nearly twice what it's asked to. The game only has 320×200 pixels to show, so at 960×720 the same bits go much further. Now it's 1.5 megabits: about 13 MB a minute in Chrome and 22 in Safari, and hard to tell apart.
 - **WebM files from a recorder often don't say how long they are.** Some players then can't skip around in them. An MP4 is better, so it's asked for first.
-- **Only tried in Chrome and Chromium.** Safari and Firefox haven't been tested.
+- **Tried in Chrome and Safari.** Firefox hasn't been tested.
 - **A video shows the WAD's artwork.** Freedoom's licence lets you share it. A commercial WAD's may not.
 
 ## Original engine cross-reference
@@ -122,8 +122,8 @@ Or, with your agent connected, open http://localhost:1993. You don't have to wai
 
 1. The game can replay five minutes of play in about a second. Why does the video of it take five minutes?
    <details><summary>Answer</summary>The browser's recorder films a live stream, and stamps each frame with the time it arrived. Play faster and you'd get a sped-up film. The sound, too, only comes out of WebAudio at normal speed.</details>
-2. Why draw the video at 1600×1200, when the game only makes 320×200 pixels?
-   <details><summary>Answer</summary>The original's pixels were a fifth taller than wide, and a video's are square, so the picture has to be stretched to 4:3. Five by six does that with every pixel the same size. And video compression blurs fine detail, so thin letters one pixel wide would suffer.</details>
+2. Why draw the video at 960×720, when the game only makes 320×200 pixels?
+   <details><summary>Answer</summary>The original's pixels were a fifth taller than wide, and a video's are square, so the picture has to be stretched to 4:3. Three by 3.6 does that. And video compression blurs fine detail, so thin letters one pixel wide would suffer.</details>
 3. What would the film look like if you switched tabs half way, and we did nothing about it?
    <details><summary>Answer</summary>The browser stops giving a hidden tab frames, so the game stands still. The recorder and the audio clock don't stop. You'd get a frozen picture, with music, for as long as you were away.</details>
 4. The sounds go into a mix before they reach the speakers. Why not have the recorder listen to the speakers?

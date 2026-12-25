@@ -44,14 +44,14 @@ const measure = (page: Page) =>
     const last = picture();
     const brightness = (data: Uint8ClampedArray): number => data.reduce((sum, value) => sum + value, 0) / data.length;
     const change = last.reduce((sum, value, i) => sum + Math.abs(value - first[i]!), 0) / first.length;
-    canvas.width = video.videoWidth / 2;
-    canvas.height = video.videoHeight / 2;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const lastPicture = canvas.toDataURL('image/png').split(',')[1]!;
     const samples = (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
     let loudest = 0;
     for (const sample of samples) loudest = Math.max(loudest, Math.abs(sample));
-    return { type: blob.type, width: video.videoWidth, height: video.videoHeight, seconds: video.currentTime, colours: colours.size, change, dimmer: brightness(last) / brightness(first), lastPicture, soundSeconds: samples.length / 48000, loudest };
+    return { type: blob.type, size: blob.size, width: video.videoWidth, height: video.videoHeight, seconds: video.currentTime, colours: colours.size, change, dimmer: brightness(last) / brightness(first), lastPicture, soundSeconds: samples.length / 48000, loudest };
   });
 
 test.describe('the end of a level', () => {
@@ -97,7 +97,7 @@ test.describe('the end of a level', () => {
     await page.screenshot({ path: 'docs/lessons/img/68-end-of-level.png' });
 
     const video = await measure(page);
-    expect(video).toMatchObject({ width: 1600, height: 1200, type: expect.stringMatching(/^video\/(mp4|webm)/) });
+    expect(video).toMatchObject({ width: 960, height: 720, type: expect.stringMatching(/^video\/(mp4|webm)/) });
     // The attempt, at least the two seconds it lingers, and the results.
     const least = tics / 35 + 2 + RESULTS_TICS / 35;
     for (const length of [video.seconds, video.soundSeconds]) {
@@ -106,6 +106,7 @@ test.describe('the end of a level', () => {
     }
     writeFileSync('docs/lessons/img/69-video-results.png', Buffer.from(video.lastPicture, 'base64'));
     expect(video.dimmer).toBeLessThan(0.9); // the results, on a darkened picture
+    expect((video.size * 60) / video.seconds).toBeLessThan(25e6); // a minute of it
     expect(video.colours).toBeGreaterThan(30); // a picture, not black
     expect(video.loudest).toBeGreaterThan(0.02);
 
