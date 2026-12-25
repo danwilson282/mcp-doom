@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { recordingOf } from '../../../../test/helpers/runStoreContract';
-import { pickFormat, VIDEO_HEIGHT, VIDEO_WIDTH, videoName } from './video';
+import { pickFormat, VIDEO_BITS, VIDEO_HEIGHT, VIDEO_WIDTH, videoName } from './video';
 
 describe('pickFormat', () => {
   it('an MP4 if the browser can make one that opens anywhere', () => {
@@ -23,7 +23,11 @@ it('the file’s name says which attempt it was, in characters any disk allows',
   expect(videoName(odd, 'webm')).toBe('mcp-doom-AB-difficulty-3-attempt-1-unfinished.webm');
 });
 
-it('the picture is 4:3, and every pixel of the game’s is the same size in it', () => {
-  expect(VIDEO_WIDTH / VIDEO_HEIGHT).toBe(4 / 3);
-  expect([VIDEO_WIDTH % 320, VIDEO_HEIGHT % 200]).toEqual([0, 0]);
+it('the picture is 4:3, and three times the game’s: each of its columns is the same width', () => {
+  expect([VIDEO_WIDTH, VIDEO_HEIGHT]).toEqual([960, 720]);
+  expect(VIDEO_WIDTH % 320).toBe(0);
+});
+
+it('a minute is about 11 MB, if the browser does as it’s asked', () => {
+  expect((VIDEO_BITS * 60) / 8 / 1e6).toBeCloseTo(11.25);
 });

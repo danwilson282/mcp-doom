@@ -3,17 +3,18 @@
 // takes three minutes. The original could only do the opposite: `-timedemo`
 // (d_main.c) plays a demo as fast as the machine can go.
 import type { Recording } from '../../../agent/recording';
-import { SCREENHEIGHT, SCREENWIDTH } from '../../../core/render/Framebuffer';
+import { SCREENWIDTH } from '../../../core/render/Framebuffer';
 
 /**
  * The game's pixels were a fifth taller than wide: 320 by 200 filled a 4:3
- * screen. A video's are square, so each of the game's becomes 5 across and 6
- * down. Big enough, too, for captions to stay sharp once it's compressed.
+ * screen. A video's are square, so each of the game's becomes 3 across and
+ * 3.6 down: some rows are 3 and some are 4. Bigger is no sharper. It only
+ * spreads the same bits over more of the same blocks.
  */
-export const VIDEO_WIDTH = SCREENWIDTH * 5;
-export const VIDEO_HEIGHT = SCREENHEIGHT * 6;
-/** Bits a second: at most about 40 MB a minute. */
-const VIDEO_BITS = 5_000_000;
+export const VIDEO_WIDTH = SCREENWIDTH * 3;
+export const VIDEO_HEIGHT = (VIDEO_WIDTH * 3) / 4;
+/** Bits a second to ask for: 11 MB a minute. Chrome does about that. Safari takes nearly twice as much. */
+export const VIDEO_BITS = 1_500_000;
 const AUDIO_BITS = 128_000;
 
 export interface VideoFormat {

@@ -315,3 +315,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-24 · Lesson 70: quiz skipped; take it later with /quiz 70.
 - 2026-12-24 · After Lesson 70, at the user's request: the replay and video of a finished level end on its results for five seconds (`resultsCard.ts`, `RESULTS_TICS`). Runs from before Lesson 69 have no saved results, so theirs end as before.
 - 2026-12-24 · After Lesson 70, at the user's request: captions have two boxes, so comments close together are each on time. One that would be over a second late (`CAPTION_LATEST`) is left out.
+- 2026-12-24 · After Lesson 70, at the user's request: videos are 960×720 at 1.5 megabits a second, not 1600×1200 at 5: about a third of the size (`video.ts`).
