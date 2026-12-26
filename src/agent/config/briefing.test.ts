@@ -29,7 +29,7 @@ describe('the briefing', () => {
   });
 
   it('gives it a voice, and says how often and how long', () => {
-    for (const word of ['1993', 'teenager', 'camp', 'every few turns', `${NOTE_CHARS} characters`, '"say"', '"learned"']) expect(text).toContain(word);
+    for (const word of ['1993', 'young man', 'camp', 'every few turns', `${NOTE_CHARS} characters`, '"say"', '"learned"']) expect(text).toContain(word);
   });
 
   it('is short: every agent pays for it, every time', () => {
