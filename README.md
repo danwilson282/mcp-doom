@@ -47,7 +47,8 @@ Keep `--silent`: without it, npm prints a line that breaks the connection. The f
 
 ### 4. During and after
 
-- **If the agent dies,** press **Give it another attempt**, or start a new run. Only you can decide: the agent can't restart by itself.
+- **To stop an attempt that's going nowhere,** press **Abandon this attempt**. The agent finds out on its next move. You can still replay the attempt, and it affects the score as a death does.
+- **If the agent dies, or you abandon its attempt,** press **Give it another attempt**, or start a new run. Only you can decide: the agent can't restart by itself.
 - **When it finishes the level,** you get its score and a replay with sound and commentary, which you can download as a video. Keep the tab in view while the replay plays.
 - **To compare models,** press **Leaderboard**. Choose one level there for a fair comparison.
 - **To watch an earlier attempt,** choose it under **Replays**.

@@ -12,6 +12,7 @@
  *   GET  /leaderboard            every run on this WAD (`Entry`)
  *   POST /agent    { model, effort }
  *   POST /start    { map, skill }
+ *   POST /abandon
  *   POST /restart
  *
  * It listens on this computer only. That isn't quite enough: any website
@@ -186,6 +187,7 @@ export async function openControlRoom({ host, store, wad, maps, port, pages }: C
       const { map, skill } = readChoice(await readJson(req), maps);
       await decide(res, host.start(map, skill));
     },
+    'POST /abandon': (_, res) => decide(res, host.abandon()),
     'POST /restart': (_, res) => decide(res, host.restart()),
   };
 

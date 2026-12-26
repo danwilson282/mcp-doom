@@ -129,6 +129,7 @@ The results screen, on the end-of-level card. The page shows the score only once
 - **VANILLA QUIRK: every kill is yours.** In single player, a monster killed by another monster counts too. So an agent can earn points by starting fights.
 - **Nobody to kill is nobody missed.** The original shows 0% for a map with no monsters. For a mark, that would be a punishment for the map, so it earns all 45.
 - **You can finish a level dead.** A body can slide over the exit on the tic it dies. That's a finish, with 0 for health.
+- **An abandoned attempt costs what a death does** (added after Lesson 70). The agent has learned just as much from it. If it were free, abandoning a losing attempt would beat dying. So the results count "restarts", not deaths.
 - **Why deaths multiply.** If each took off a fixed number of points, a good run with many deaths could go below nothing, and a poor run would lose a larger share than a good one. Multiplying takes the same share from both, and never reaches zero.
 - **How hard is a guess.** The factors go by a map's number, not by what's in it, and later maps come with better weapons. So compare marks on the same map and difficulty for a fair test, and use the score to rank runs across different ones.
 - **Compare like with like.** Marks only mean something under the same marking scheme. Change a weight, and the old scores no longer count.

@@ -143,13 +143,21 @@ describe('resultsOf', () => {
     expect(JSON.parse(JSON.stringify(results))).toEqual(results);
   });
 
+  it('an attempt the user abandoned costs what a death does: there was as much to learn from it', () => {
+    const agent = leaver();
+    agent.abandon();
+    agent.restart();
+    while (agent.state === 'playing') playTurn(agent, 'forward 30');
+    expect(resultsOf(agent, 1)!.score).toEqual(scoreOf(figuresOf(agent.game), 1, BASE));
+  });
+
   it('in words, for the agent and the page alike', () => {
     const figures = run({ kills: 8, items: 1, health: 60, ...pars(2) });
     expect(resultRows({ map: 'MAP10', skill: sk_hard, figures, score: scoreOf(figures, 2, { map: 'MAP10', skill: sk_hard }), attempts: 3, tics: 9000, calls: 140 })).toEqual([
       ['kills', '8 of 10', '36 of 45'],
       ['time', '2:00, par 1:00', '24 of 30'],
       ['health', '60', '15 of 25'],
-      ['deaths', '2', 'x 0.72'],
+      ['restarts', '2', 'x 0.72'],
       ['difficulty', '4 of 5', 'x 1.50'],
       ['level', 'MAP10', 'x 1.31'],
       ['items', '1 of 4', ''],
@@ -161,6 +169,6 @@ describe('resultsOf', () => {
     const clean = { ...PERFECT, par: null };
     const rows = resultRows({ map: 'E4M1', skill: sk_medium, figures: clean, score: scoreOf(clean, 0, BASE), attempts: 1, tics: 2100, calls: 9 });
     expect(rows).toContainEqual(['time', '1:00, no par', '30 of 30']);
-    expect(rows).toContainEqual(['deaths', '0', '']);
+    expect(rows).toContainEqual(['restarts', '0', '']);
   });
 });

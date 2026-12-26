@@ -58,6 +58,31 @@ describe('whose move it is', () => {
     expect(host.table).toMatchObject({ map: 'MAP02', skill: sk_medium });
   });
 
+  it('the user can abandon an attempt, and then decides as after a death', async () => {
+    const saves: string[] = [];
+    const host = new Host({ open: async (map, skill) => {
+      const table = await open(map, skill);
+      return { ...table, save: async () => void saves.push(table.run.state) };
+    } });
+    await expect(host.abandon()).rejects.toThrow(/no attempt/);
+    await host.start('MAP02', sk_easy);
+    await host.play('wait 5');
+    const heard = watched(host);
+    await host.abandon();
+    expect(host.state).toBe('abandoned');
+    const attempts = [{ number: 1, tics: 5, state: 'abandoned' }];
+    expect(heard.at(-1)).toEqual({ type: 'end', attempts, hash: stateHash(host.table!.run.game) });
+    expect(host.table!.journal.events.at(-1)).toMatchObject({ kind: 'end', state: 'abandoned', by: null, tic: 5 });
+    expect(saves.at(-1)).toBe('abandoned');
+    await expect(host.play('wait 5')).rejects.toThrow(/over/);
+    await expect(host.abandon()).rejects.toThrow(/no attempt/);
+    await host.restart();
+    expect(host.table!.run.attempts).toMatchObject([...attempts, { number: 2, state: 'playing' }]);
+    await host.abandon();
+    await host.start('MAP01', sk_easy); // or another level
+    expect(host.state).toBe('playing');
+  });
+
   it('two clicks at once start one game, and a bad map leaves things as they were', async () => {
     const host = new Host({ open });
     const [first, second] = await Promise.allSettled([host.start('MAP01', sk_easy), host.start('MAP02', sk_easy)]);

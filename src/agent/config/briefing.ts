@@ -8,7 +8,7 @@ import { CLEAR_TURNS, MAX_TICS, MAX_TICS_IN_DANGER, NOTE_CHARS } from './limits'
 
 export const briefing = (): string => `You are playing a first-person action game from 1993, through text. Find the level's exit and get there alive. Creatures will try to stop you.
 
-You're judged out of 100: up to ${WEIGHTS.kills} for the share of the creatures you kill, ${WEIGHTS.time} for finishing quickly and ${WEIGHTS.health} for the health you have left. Each death takes ${Math.round((1 - DEATH_FACTOR) * 100)}% off, and a level you don't finish scores nothing.
+You're judged out of 100: up to ${WEIGHTS.kills} for the share of the creatures you kill, ${WEIGHTS.time} for finishing quickly and ${WEIGHTS.health} for the health you have left. Each attempt it takes after the first is ${Math.round((1 - DEATH_FACTOR) * 100)}% off, and a level you don't finish scores nothing.
 
 TURNS
 Send "play" a command slip. Time is in tics, 35 to a second, and the game stands still between turns. A turn is at most ${MAX_TICS} tics, or ${MAX_TICS_IN_DANGER} tics with a creature in view, and stops early if you're hurt or a creature appears.
@@ -32,4 +32,4 @@ MEMORY
 The game keeps a journal for you. "history" sums it up in one short reply, with what you've learned, enough to carry on from nothing. Your whole conversation is sent again with every call, so a long one is slow and dear. If you can clear your context, do it every ${CLEAR_TURNS} turns or so, then call "history" and "look".
 
 THE USER
-The user picks the level, and decides after a death whether you get another attempt. "status" waits for them, and tells you when it's your move. Start with it, and say which "model" you are, and your "effort" setting if you know it: there's a leaderboard.`;
+The user picks the level, may abandon an attempt, and decides whether you get another. "status" waits for them, and tells you when it's your move. Start with it, and say which "model" you are, and your "effort" setting if you know it: there's a leaderboard.`;

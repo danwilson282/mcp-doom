@@ -230,6 +230,25 @@ describe('while it’s the user’s move', () => {
   });
 });
 
+describe('when the user abandons the attempt', () => {
+  it('the agent hears at its next call, and waits for them as after a death', async () => {
+    let gaveUp = false;
+    const { host, tools } = await seat({}, { hold: (decided) => (gaveUp ? Promise.resolve() : decided) });
+    await ask(tools, 'play', { slip: 'wait 5' });
+    await host.abandon();
+    const reply = await callTool(tools, 'play', { slip: 'wait 5' });
+    expect(reply.isError).toBe(true);
+    expect(reply.text).toMatch(/^The user abandoned this attempt after 5 tics\.\nWhether you get another.*at the desk/);
+    expect(await ask(tools, 'history')).toMatch(/^attempt 1, abandoned by the user; only they can restart/);
+    const answer = ask(tools, 'status', { model: 'x' });
+    await host.restart();
+    expect(await answer).toBe('MAP01, difficulty 3 of 5\nattempt 1: abandoned, 5 tics\nattempt 2: playing, 0 tics in');
+    await host.abandon();
+    gaveUp = true;
+    expect(await ask(tools, 'status')).toMatch(/The user hasn't decided yet/);
+  });
+});
+
 describe('mistakes come back as advice, and cost nothing', () => {
   it.each([
     ['play', { slip: 'jump 5' }, /^step 1: there's no action called "jump"; use forward, back/],

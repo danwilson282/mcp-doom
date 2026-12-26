@@ -17,8 +17,6 @@ export type CopyGame = Pick<HeadlessGame, 'tick' | 'hash'>;
 type Turn = Extract<HostMessage, { type: 'turn' }>;
 /** What happens in the game. Who's playing isn't: the page deals with that. */
 type GameMessage = Exclude<HostMessage, { type: 'agent' }>;
-/** The end of a recording: how things should stand. */
-type End = { readonly type: 'end'; readonly attempts: readonly Attempt[]; readonly hash: number; readonly results?: undefined };
 
 /** Three seconds behind is fine: that's the agent's last turn, and it's thinking. */
 const COMFORTABLE = 105;
@@ -43,7 +41,7 @@ export class LiveView<G extends CopyGame> {
   /** What the agent is saying. Whoever has the clock ticks it. */
   readonly captions = new Captions();
   /** Inputs, a tic each, and what happens between them. */
-  private queue: (TicCmd | GameMessage | End)[] = [];
+  private queue: (TicCmd | GameMessage)[] = [];
 
   /** `begin` returns a game at the end of `start`'s inputs. */
   constructor(private readonly begin: (start: Snapshot) => G) {}
@@ -106,10 +104,10 @@ export class LiveView<G extends CopyGame> {
     }
   }
 
-  private apply(message: GameMessage | End): void {
+  private apply(message: GameMessage): void {
     if (message.type === 'comment') return this.captions.add(message.text);
     this.attempts = message.attempts;
-    this.results = message.results ?? null;
+    this.results = message.type === 'end' ? null : (message.results ?? null);
     if (message.type !== 'attempt') {
       if (message.type === 'turn') this.turn = message;
       if (this.game && this.game.hash() !== message.hash) this.problem = 'this page’s game came out different from the agent’s: reload the page';

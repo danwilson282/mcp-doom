@@ -90,7 +90,7 @@ function section(events: readonly JournalEvent[], attempt: number): string[] {
 function standing(events: readonly JournalEvent[], attempt: number): string {
   const mine = ofAttempt(events, attempt);
   const end = ofKind(mine, 'end')[0];
-  if (end) return `attempt ${attempt}, ${end.state === 'died' ? 'died; only the user can restart' : 'level completed'}`;
+  if (end) return `attempt ${attempt}, ${{ died: 'died; only the user can restart', abandoned: 'abandoned by the user; only they can restart', completed: 'level completed' }[end.state]}`;
   const last = ofKind(mine, 'place').at(-1);
   const where = last && placeText(last);
   const facing = last ? `, facing ${COMPASS[Math.round(last.facing / 45) % 8]}` : '';

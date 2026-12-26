@@ -71,6 +71,8 @@ const problem = find('problem', HTMLElement);
 const turn = find('turn', HTMLElement);
 const attempts = find('attempts', HTMLElement);
 const history = find('history', HTMLElement);
+const abandon = find('abandon', HTMLButtonElement);
+const sure = find('sure', HTMLDialogElement);
 const restart = find('restart', HTMLButtonElement);
 const start = find('start', HTMLFormElement);
 const map = find('map', HTMLSelectElement);
@@ -195,7 +197,7 @@ function nowText(): string {
   if (!connected) return 'Agent disconnected';
   if (live.state === 'choosing') return 'The agent is waiting for you';
   if (live.backlog > 0) return 'The agent is moving';
-  return { playing: 'The agent is thinking', died: 'The agent died', completed: 'The agent finished the level' }[live.state];
+  return { playing: 'The agent is thinking', died: 'The agent died', abandoned: 'You abandoned the attempt', completed: 'The agent finished the level' }[live.state];
 }
 
 /** The panel. Setting text to what it already is does nothing, so this can run every frame. */
@@ -211,7 +213,9 @@ function drawPanel(): void {
   set(turn, live.turn ? `${live.turn.slip}\n${STOPPED[live.turn.result.stopped]}, ${live.turn.result.tics} of ${live.turn.result.asked} tics` : 'none yet');
   set(attempts, [...live.attempts.map(attemptLine), ...(live.results ? [scoreText(live.results.score)] : [])].join('\n'));
   history.hidden = state === 'choosing';
-  restart.hidden = !connected || !over || state !== 'died';
+  abandon.hidden = !connected || state !== 'playing';
+  if (abandon.hidden && sure.open) sure.close('no'); // it ended while they were thinking
+  restart.hidden = !connected || !over || (state !== 'died' && state !== 'abandoned');
   start.hidden = !connected || !over;
   watch.hidden = recording.options.length === 0;
   watching.hidden = !replay && !opening;
@@ -558,6 +562,13 @@ async function decide(path: string, body: unknown): Promise<void> {
 start.addEventListener('submit', (event) => {
   event.preventDefault();
   void decide('/start', { map: map.value, skill: Number(skill.value) - 1 });
+});
+abandon.addEventListener('click', () => {
+  sure.returnValue = 'no'; // it keeps the last answer, and Escape doesn't change it
+  sure.showModal();
+});
+sure.addEventListener('close', () => {
+  if (sure.returnValue === 'yes') void decide('/abandon', {});
 });
 restart.addEventListener('click', () => void decide('/restart', {}));
 

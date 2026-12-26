@@ -53,7 +53,9 @@ const WAIT = 'Then call "status" to wait for them: it answers as soon as they de
 /** What to tell an agent whose attempt is over, or null while it isn't. */
 function overText({ run, journal }: Table, results: Results | null, where: string): string | null {
   const { tics, state } = run.attempts.at(-1)!;
-  if (state === 'died') return `You died after ${tics} tics: ${lastHurt(journal)}.\nWhether you get another attempt is up to the user, ${where}. If you learned something, note it with "comment". ${WAIT}`;
+  const next = `Whether you get another attempt is up to the user, ${where}. If you learned something, note it with "comment". ${WAIT}`;
+  if (state === 'died') return `You died after ${tics} tics: ${lastHurt(journal)}.\n${next}`;
+  if (state === 'abandoned') return `The user abandoned this attempt after ${tics} tics.\n${next}`;
   if (results) return [`You finished the level! Your score is ${results.score.total}: ${markText(results.score)}.`, ...resultRows(results).map(([what, how, points]) => `${what}: ${how}${points && ` (${points})`}`), 'There\'s nothing more to do: tell the user how it went.'].join('\n');
   return null;
 }
@@ -121,7 +123,7 @@ export function createTools(host: Host): readonly Tool[] {
         const lines = [`${map}, difficulty ${skill + 1} of 5`, ...(earlier > 0 ? [`and ${earlier} earlier`] : []), ...run.attempts.slice(-STATUS_ATTEMPTS).map(({ number, tics, state }) => `attempt ${number}: ${state}, ${tics} tics${state === 'playing' ? ' in' : ''}`)];
         if (host.results) lines.push(`score: ${host.results.score.total}`);
         if (host.agent.model === null) lines.push('Nobody has said which model you are, for the leaderboard: call "status" again with your "model".');
-        if (host.state === 'died') lines.push(`The user hasn't decided yet whether you get another attempt, ${host.where()}. Call "status" again to keep waiting.`);
+        if (host.lost) lines.push(`The user hasn't decided yet whether you get another attempt, ${host.where()}. Call "status" again to keep waiting.`);
         return lines.join('\n');
       },
     },

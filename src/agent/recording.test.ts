@@ -82,3 +82,8 @@ describeIfWad('freedoom2.wad', 'a recording of a real fight', (path) => {
     expect(replay({ ...recording.start, loadout: null })).not.toBe(recording.hash);
   });
 });
+
+it('a recording of an abandoned attempt reads back', () => {
+  const recording = { ...RECORDING, state: 'abandoned' as const };
+  expect(parseRecording(JSON.parse(JSON.stringify(recording)))).toEqual(recording);
+});

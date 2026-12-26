@@ -62,6 +62,7 @@
       <p id="now" data-testid="now" role="status">Connecting</p>
       <p id="level"></p>
       <p id="problem" role="alert"></p>
+      <button id="abandon" hidden>Abandon this attempt</button>
       <button id="restart" hidden>Give it another attempt</button>
       <section id="history" hidden>
         <h2>Last turn</h2>
@@ -103,6 +104,12 @@
         <button>Start</button>
       </form>
     </aside>
+    <dialog id="sure" aria-labelledby="sureTitle">
+      <h2 id="sureTitle">Abandon this attempt?</h2>
+      <p>It ends here, and can't be picked up again. You can still watch it under Replays, and give the agent another attempt or start a new run.</p>
+      <p class="note">Another attempt at the level costs the agent the same as a death does.</p>
+      <form method="dialog" class="choices"><button value="no">Keep playing</button> <button value="yes">Abandon it</button></form>
+    </dialog>
     <dialog id="board" aria-labelledby="boardTitle">
       <h2 id="boardTitle">Leaderboard</h2>
       <label>Level <select id="boardLevel"></select></label>

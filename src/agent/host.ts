@@ -1,7 +1,7 @@
 // The host: seats the agent at a game, and knows whose move it is. The user
-// picks the level and decides on another attempt; the agent plays the turns
+// picks the level, can abandon an attempt, and decides on another; the agent plays the turns
 // in between. Neither can do the other's part: the agent's tools (tools.ts)
-// never call `start` or `restart`, and the user's page never calls `play`.
+// never call `start`, `restart` or `abandon`, and the user's page never calls `play`.
 //
 // Anyone may watch. They're sent inputs, not pictures: enough to play the
 // same game themselves. The original's network games worked the same way
@@ -44,6 +44,8 @@ export type HostMessage =
   | { readonly type: 'attempt'; readonly start: Snapshot; readonly attempts: readonly Attempt[]; readonly results?: Results }
   /** A turn: the inputs that ran, and the sim's hash after them. `attempts` is how things stood then. `results` is only there if it finished the level. */
   | { readonly type: 'turn'; readonly slip: string; readonly result: TurnResult; readonly cmds: readonly TicCmd[]; readonly hash: number; readonly attempts: readonly Attempt[]; readonly results?: Results }
+  /** The user abandoned the attempt. `hash` is the sim's, as in a turn. */
+  | { readonly type: 'end'; readonly attempts: readonly Attempt[]; readonly hash: number }
   /** Something the agent said, and when: tics into the attempt. One that goes with a turn comes before it. */
   | { readonly type: 'comment'; readonly tic: number; readonly text: string };
 
@@ -75,6 +77,11 @@ export class Host {
 
   get state(): 'choosing' | RunState {
     return this.table?.run.state ?? 'choosing';
+  }
+
+  /** Whether the attempt is over with the level unfinished, so that the user has to decide what's next. */
+  get lost(): boolean {
+    return this.state === 'died' || this.state === 'abandoned';
   }
 
   /** Who's playing. The user knows best. */
@@ -113,10 +120,20 @@ export class Host {
     if (this.known) await this.table.save(null, this.agent);
   }
 
-  /** The user's: another attempt, after a death. */
+  /** The user's: ends the attempt being played. The agent finds out at its next call. */
+  async abandon(): Promise<void> {
+    const { table } = this;
+    if (!table || this.state !== 'playing') throw new Error('no attempt is being played');
+    const { run, journal } = table;
+    journal.abandon();
+    this.tell({ type: 'end', attempts: run.attempts, hash: stateHash(run.game) });
+    await table.save(this.results, this.agent);
+  }
+
+  /** The user's: another attempt, after a death or an abandoned one. */
   async restart(): Promise<void> {
     const { table } = this;
-    if (!table || this.state !== 'died' || this.busy) throw new Error('only a death can be restarted');
+    if (!table || !this.lost || this.busy) throw new Error('only a death or an abandoned attempt can be restarted');
     table.journal.restart();
     this.tell(this.attempt(table));
     await table.save(this.results, this.agent);
@@ -158,7 +175,7 @@ export class Host {
   /** Resolves once it's the agent's move, or `hold` gives up. */
   async wait(): Promise<void> {
     const { hold } = this.options;
-    if (!hold || (this.state !== 'choosing' && this.state !== 'died')) return;
+    if (!hold || (this.state !== 'choosing' && !this.lost)) return;
     let stop = (): void => {};
     const decided = new Promise<void>((resolve) => {
       stop = this.listen(() => resolve());

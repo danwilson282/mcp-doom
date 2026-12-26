@@ -72,6 +72,14 @@ describe('the control room', () => {
     expect(host.table!.run.attempts).toHaveLength(2);
   });
 
+  it('abandon', async () => {
+    const { room, host } = await open();
+    expect((await post(room, '/abandon')).status).toBe(409);
+    await host.start('MAP02', 3);
+    expect((await post(room, '/abandon')).status).toBe(204);
+    expect(host.state).toBe('abandoned');
+  });
+
   it('the user can say who’s playing', async () => {
     const { room, host } = await open();
     const page = await listen(room);
@@ -135,7 +143,7 @@ describe('the control room', () => {
       const response = await post(room, path, body);
       return [response.status, await response.text()];
     };
-    expect(await refused('/restart')).toEqual([409, 'only a death can be restarted']);
+    expect(await refused('/restart')).toEqual([409, 'only a death or an abandoned attempt can be restarted']);
     expect(await refused('/start', { map: 'MAP07', skill: 2 })).toEqual([400, 'no such map or difficulty']);
     expect(await refused('/start', { map: 'MAP01', skill: 9 })).toEqual([400, 'no such map or difficulty']);
     expect(await refused('/start', null)).toEqual([400, 'no such map or difficulty']);

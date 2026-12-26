@@ -9,8 +9,10 @@
 import type { Game, TicCmd } from '../core/game';
 import { PST_LIVE } from '../core/sim';
 
-/** Whether the attempt is still going, and if not, how it ended. */
-export type RunState = 'playing' | 'died' | 'completed';
+/** How the game itself says the attempt stands. */
+type GameState = 'playing' | 'died' | 'completed';
+/** Whether the attempt is still going, and if not, how it ended. The game knows nothing of one that's `abandoned`: the user stopped it. */
+export type RunState = GameState | 'abandoned';
 
 export interface Attempt {
   /** 1 for the first. */
@@ -33,7 +35,7 @@ export interface Playable {
  * How the attempt stands. Leaving comes first: a player can die on the very
  * tic their body crosses the exit, and the game still ends the level.
  */
-function stateOf({ world, player }: Game): RunState {
+function stateOf({ world, player }: Game): GameState {
   if (world?.exit) return 'completed';
   return player?.playerstate === PST_LIVE ? 'playing' : 'died';
 }
@@ -41,6 +43,7 @@ function stateOf({ world, player }: Game): RunState {
 export class Run {
   private readonly ended: Attempt[] = [];
   private tics = 0;
+  private abandoned = false;
 
   /** `playable` must be at its start. */
   constructor(private readonly playable: Playable) {}
@@ -51,7 +54,7 @@ export class Run {
   }
 
   get state(): RunState {
-    return stateOf(this.game);
+    return this.abandoned ? 'abandoned' : stateOf(this.game);
   }
 
   /** Every attempt, the current one last. */
@@ -60,18 +63,25 @@ export class Run {
   }
 
   /** Runs one tic, and returns how the attempt stands. Throws if it's over. */
-  tick(cmd: TicCmd): RunState {
+  tick(cmd: TicCmd): GameState {
     if (this.state !== 'playing') throw new Error(`the attempt is over: ${this.state}`);
     this.playable.tick(cmd);
     this.tics++;
-    return this.state;
+    return stateOf(this.game);
   }
 
-  /** The next attempt, after a death. Throws at any other time. Whether to is the user's choice, so no tool of the agent's calls this. */
+  /** Ends the attempt where it stands. The user's choice too. Throws if it's over already. */
+  abandon(): void {
+    if (this.state !== 'playing') throw new Error(`the attempt is over: ${this.state}`);
+    this.abandoned = true;
+  }
+
+  /** The next attempt, after a death or an abandoned one. Throws at any other time. Whether to is the user's choice, so no tool of the agent's calls this. */
   restart(): void {
-    if (this.state !== 'died') throw new Error(`only a death can be restarted, and the run is ${this.state}`);
+    if (this.state !== 'died' && this.state !== 'abandoned') throw new Error(`only a death or an abandoned attempt can be restarted, and the run is ${this.state}`);
     this.ended.push(this.attempts.at(-1)!);
     this.playable.restart();
+    this.abandoned = false;
     this.tics = 0;
   }
 }

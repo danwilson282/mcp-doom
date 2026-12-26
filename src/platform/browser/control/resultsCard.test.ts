@@ -19,7 +19,7 @@ describe('the results, in the picture', () => {
     expect(title).toBe(`${RESULTS.map} finished by Opus 5.6, high effort`);
     expect(score).toBe(`Score: ${RESULTS.score.total}`);
     expect(mark).toMatch(/^\d+ out of 100, x \d\.\d\d for how hard it was$/);
-    expect(rows.map(([what]) => what)).toEqual(['kills', 'time', 'health', 'deaths', 'difficulty', 'level', 'items', 'secrets', 'attempts', 'played', 'tool calls']);
+    expect(rows.map(([what]) => what)).toEqual(['kills', 'time', 'health', 'restarts', 'difficulty', 'level', 'items', 'secrets', 'attempts', 'played', 'tool calls']);
   });
 
   it('no name if nobody said', () => {

@@ -45,6 +45,17 @@ function view(): { live: LiveView<ReturnType<typeof counter>>; run: (n: number) 
 }
 
 describe('LiveView', () => {
+  it('an attempt that’s abandoned ends once the page has caught up', () => {
+    const { live, run } = view();
+    live.receive(attempt(1));
+    live.receive(turn(5, 5));
+    live.receive({ type: 'end', attempts: [{ number: 1, tics: 5, state: 'abandoned' }], hash: 5 });
+    run(4);
+    expect(live.state).toBe('playing');
+    run(1);
+    expect(live).toMatchObject({ state: 'abandoned', backlog: 0, problem: null, turn: { slip: 'wait 5' } });
+  });
+
   it('plays a turn a tic at a time, and only then says how it ended', () => {
     const { live, run } = view();
     expect(live.state).toBe('choosing');

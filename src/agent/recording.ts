@@ -97,7 +97,7 @@ export function parseRecording(value: unknown): Recording {
     if (n < 1 || length > MAX_LENGTH) throw bad('inputs');
   }
   if (!Array.isArray(comments) || !comments.every((c: unknown) => isObject(c) && isCount(c['tic']) && typeof c['text'] === 'string')) throw bad('comments');
-  if (state !== 'playing' && state !== 'died' && state !== 'completed') throw bad('state');
+  if (state !== 'playing' && state !== 'died' && state !== 'completed' && state !== 'abandoned') throw bad('state');
   for (const name of ['wad', 'hash', 'attempt']) if (!isCount(value[name])) throw bad(name);
   return value as unknown as Recording; // checked above, field by field; the game checks the loadout when it's put on
 }

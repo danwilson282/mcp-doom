@@ -109,6 +109,43 @@ test.describe('the control room', () => {
     expect(await page.evaluate(() => window.__control!.problem())).toBeNull();
   });
 
+  test('abandon an attempt, and start again', async ({ page }) => {
+    await page.goto(agent.url);
+    const abandon = page.getByRole('button', { name: 'Abandon this attempt' });
+    await expect(page.getByTestId('now')).toHaveText('The agent is waiting for you');
+    await expect(abandon).toBeHidden(); // there isn't one
+    await pick(page, 'MAP01', 3);
+    await expect(abandon).toBeVisible();
+    await agent.ask('play', { slip: 'forward 30' });
+    await caughtUp(page, 30);
+
+    // It asks first.
+    const sure = page.getByRole('dialog', { name: 'Abandon this attempt?' });
+    await abandon.click();
+    await sure.getByRole('button', { name: 'Keep playing' }).click();
+    await expect(sure).toBeHidden();
+    expect(await agent.ask('look')).toMatch(/^health/);
+    await abandon.click();
+    await page.screenshot({ path: 'docs/lessons/img/65-abandon.png' });
+    await sure.getByRole('button', { name: 'Abandon it' }).click();
+
+    await expect(page.getByTestId('now')).toHaveText('You abandoned the attempt');
+    await expect(page.getByTestId('attempts')).toHaveText('1: abandoned, 0.9 s');
+    await expect(abandon).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Attempt' })).toContainText('MAP01 #1: abandoned');
+    expect(await agent.ask('look')).toContain('The user abandoned this attempt');
+
+    await page.getByRole('button', { name: 'another attempt' }).click();
+    await expect(page.getByTestId('now')).toHaveText('The agent is thinking');
+    await expect(abandon).toBeVisible();
+    // Asked, but the attempt ends before they answer: there's nothing left to ask about.
+    await abandon.click();
+    const response = await page.request.post(`${agent.url}/abandon`, { data: {} });
+    expect(response.status()).toBe(204);
+    await expect(sure).toBeHidden();
+  });
+
   test('says when the agent’s program has gone', async ({ page }) => {
     const other = await connect();
     await page.goto(other.url);

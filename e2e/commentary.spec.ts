@@ -60,7 +60,7 @@ test.describe('commentary and replays', () => {
     await page.reload(); // the list is read when the page opens
     await page.waitForFunction(() => window.__control !== undefined);
     await pause(page);
-    await page.getByLabel('Attempt').selectOption({ index: 0 });
+    await page.getByRole('combobox', { name: 'Attempt' }).selectOption({ index: 0 });
     await page.getByRole('button', { name: 'Watch' }).click();
     await expect(page.getByTestId('replay')).toContainText('MAP01');
     await expect.poll(() => shownTics(page)).toBe(0);
@@ -98,7 +98,7 @@ test.describe('commentary and replays', () => {
     await page.goto(room.url);
     await page.waitForFunction(() => window.__control !== undefined);
     await pause(page);
-    await page.getByLabel('Attempt').selectOption({ index: 0 });
+    await page.getByRole('combobox', { name: 'Attempt' }).selectOption({ index: 0 });
     await page.getByRole('button', { name: 'Watch' }).click();
     await expect(page.getByTestId('replay')).toContainText('MAP01');
     await runTics(page, OPENING + tics);
