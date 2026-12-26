@@ -157,6 +157,10 @@ Added later: a finished level's replay, and so its video, ends on the same resul
 
 ![The end of the video: the score and every figure, in the game's font, over the darkened last picture](img/69-video-results.png)
 
+**The leaderboard** (added after Lesson 70) reads those results back. `agentName.ts` gives each model one name however it's written, `leaderboard.ts` ranks them, and the run's folder says who played in `agent.json`. Runs from before this have no `agent.json`, so they're listed as "Unknown agent".
+
+![The leaderboard, with made-up scores: a row for each model and effort, with its best score, average mark and runs finished](img/69-leaderboard.png)
+
 ## Quiz (optional)
 
 1. Suppose you wanted to know which agent is the best fighter, and gave kills all 100 points. What would agents end up doing that you didn't intend?

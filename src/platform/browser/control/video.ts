@@ -4,6 +4,10 @@
 // (d_main.c) plays a demo as fast as the machine can go.
 import type { Recording } from '../../../agent/recording';
 import { SCREENWIDTH } from '../../../core/render/Framebuffer';
+import { within } from './within';
+
+/** How long a browser may take to finish a video, in milliseconds. It hands it over as it goes, so there's little left to do. */
+const FINISH_LIMIT = 5000;
 
 /**
  * The game's pixels were a fifth taller than wide: 320 by 200 filled a 4:3
@@ -83,10 +87,10 @@ export class VideoRecorder {
     if (this.recorder.state === 'paused') this.recorder.resume();
   }
 
-  /** The video. */
+  /** The video. Rejects if the browser can't make one. */
   async finish(): Promise<Blob> {
     this.cancel();
-    await this.stopped;
+    await within(this.stopped, FINISH_LIMIT, 'the browser never finished the video'); // Safari doesn't, if the sound has stopped
     return new Blob(this.chunks, { type: this.recorder.mimeType });
   }
 

@@ -73,6 +73,9 @@ Numbers marked *(tunable)* are starting values. Each lives in a config file, so 
   - **Difficulty:** × 0.5, 0.75, 1, 1.5 or 2, from the easiest to the hardest.
   - **Level:** × 1 for the first map, rising evenly to × 2 for the last. An episode counts as a whole game.
 
+- **S7.** Each run records **who played**: the model and its effort setting. MCP doesn't say either, so the agent is asked, and the user can correct it in the control room. The user's word wins.
+- **S8.** The control room has a **leaderboard**, with a row for each model at each effort: its best score, its average mark, and how many of its runs it finished. It covers the WAD in use, and can be narrowed to one map and difficulty, for a fair comparison.
+
 *Example:* 80% of the monsters (36), twice par (24) and 60 health (15) make 75. After one death: 64. That was on the first map at difficulty 3, so the score is 64 too. On MAP10 at difficulty 4 it would be 125.
 
 ## WebMCP (exploratory)

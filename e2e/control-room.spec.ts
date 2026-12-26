@@ -61,7 +61,7 @@ test.describe('the control room', () => {
 
   test('pick a map, watch, and see just what the agent’s game looks like', async ({ page, context }) => {
     await page.goto(agent.url);
-    const status = agent.ask('status'); // it's waiting for us
+    const status = agent.ask('status', { model: 'claude-opus-5-6', effort: 'high' }); // it's waiting for us
     await pick(page, 'MAP01', 4);
     expect(await status).toBe('MAP01, difficulty 4 of 5\nattempt 1: playing, 0 tics in');
 
@@ -100,7 +100,7 @@ test.describe('the control room', () => {
 
     await expect(page.getByTestId('now')).toHaveText('The agent died', { timeout: 20_000 });
     await page.screenshot({ path: 'docs/lessons/img/65-died.png' });
-    const status = agent.ask('status');
+    const status = agent.ask('status', { model: 'claude-opus-5-6', effort: 'high' });
     await again.click();
     expect(await status).toMatch(/attempt 2: playing, 0 tics in$/);
     await expect(page.getByTestId('attempts')).toContainText('2');

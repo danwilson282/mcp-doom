@@ -32,4 +32,4 @@ MEMORY
 The game keeps a journal for you. "history" sums it up in one short reply, with what you've learned, enough to carry on from nothing. Your whole conversation is sent again with every call, so a long one is slow and dear. If you can clear your context, do it every ${CLEAR_TURNS} turns or so, then call "history" and "look".
 
 THE USER
-The user picks the level, and decides after a death whether you get another attempt. "status" waits for them, and tells you when it's your move. Start with it.`;
+The user picks the level, and decides after a death whether you get another attempt. "status" waits for them, and tells you when it's your move. Start with it, and say which "model" you are, and your "effort" setting if you know it: there's a leaderboard.`;

@@ -2,9 +2,12 @@
 // video ends on them. The original's end-of-level screen (`WI_Drawer`,
 // wi_stuff.c) has the WAD's own pictures for its few words; ours has more to
 // say, so it's all in the small font.
-import { type Results, resultRows, type Score } from '../../../agent/score';
+import { agentText } from '../../../agent/agentName';
+import { resultRows, type Score } from '../../../agent/score';
 import { Framebuffer } from '../../../core/render/Framebuffer';
 import { drawText, type Font, textWidth } from '../../../core/ui/font';
+import { plain, wrap } from './captions';
+import type { Ending } from './replay';
 
 /** "Score: 83". */
 export const scoreText = ({ total }: Score): string => `Score: ${total}`;
@@ -12,8 +15,8 @@ export const scoreText = ({ total }: Score): string => `Score: ${total}`;
 export const markText = ({ mark, difficulty, level }: Score): string => `${mark} out of 100, x ${(difficulty * level).toFixed(2)} for how hard it was`;
 
 /** What the card says. */
-export const cardLines = (results: Results) => ({
-  title: `${results.map} finished`,
+export const cardLines = ({ results, agent }: Ending) => ({
+  title: `${results.map} finished${agent.model ? ` by ${agentText(agent)}` : ''}`,
   score: scoreText(results.score),
   mark: markText(results.score),
   rows: resultRows(results),
@@ -44,14 +47,14 @@ function drawBig(fb: Framebuffer, font: Font, y: number, text: string): void {
   });
 }
 
-/** Darkens the picture and draws `results` over it. `shades` is the WAD's COLORMAP. */
-export function drawResultsCard(fb: Framebuffer, font: Font, shades: Uint8Array, results: Results): void {
-  const { title, score, mark, rows } = cardLines(results);
+/** Darkens the picture and draws `ending`'s results over it. `shades` is the WAD's COLORMAP. */
+export function drawResultsCard(fb: Framebuffer, font: Font, shades: Uint8Array, ending: Ending): void {
+  const { title, score, mark, rows } = cardLines(ending);
   fb.pixels.forEach((color, i) => {
     fb.pixels[i] = shades[SHADE * 256 + color]!;
   });
   const centre = (y: number, text: string): void => void drawText(fb, font, Math.floor((fb.width - textWidth(font, text)) / 2), y, text);
-  centre(TITLE_Y, title);
+  centre(TITLE_Y, wrap(font, plain(title), fb.width - 40)[0]!); // a name can be anything: it gets one line
   drawBig(fb, font, SCORE_Y, score);
   centre(MARK_Y, mark);
   rows.forEach(([what, how, points], i) => {

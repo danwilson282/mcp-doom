@@ -76,6 +76,7 @@ test.describe('the end of a level', () => {
   }
 
   test('shows the replay by itself, films it with its sound, and offers the video', async ({ page }) => {
+    await host.identify('agent', { model: 'claude-opus-5-6', effort: 'high' });
     await page.goto(room.url);
     await page.getByRole('button', { name: 'Start' }).click();
     await expect(page.getByTestId('now')).toHaveText('The agent is thinking');
@@ -120,15 +121,13 @@ test.describe('the end of a level', () => {
     await expect(end).toBeHidden();
     await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
     await page.getByRole('button', { name: 'Back to the game' }).click();
-    await expect(end).toContainText('The agent finished the level!');
+    await expect(end).toContainText('Opus 5.6, high effort finished the level!');
     await expect(end.getByText('Download the video')).toBeHidden(); // there's nothing to download yet
   });
 
   test('a page opened afterwards asks first, and the film starts at the start', async ({ page }) => {
     await host.start('MAP01', sk_medium);
     const tics = await finishLevel();
-    // Playwright counts as someone who has clicked. Say it hasn't.
-    await page.addInitScript(() => Object.defineProperty(navigator, 'userActivation', { value: { hasBeenActive: false, isActive: false } }));
     await page.goto(room.url);
     const end = page.getByTestId('end');
     await expect(end).toContainText('The agent finished the level!');
@@ -152,6 +151,37 @@ test.describe('the end of a level', () => {
     const { change, seconds, soundSeconds } = await measure(page);
     expect(change).toBeGreaterThan(5); // not the picture that was up before it
     for (const length of [seconds, soundSeconds]) expect(length).toBeLessThan(tics / 35 + 2 + RESULTS_TICS / 35 + 2.5);
+  });
+
+  // Safari does both of these when it won't start the sound.
+  test('sound that never starts doesn’t hold up the replay for ever', async ({ page }) => {
+    await page.addInitScript(() => {
+      AudioContext.prototype.resume = () => new Promise(() => {});
+    });
+    await page.goto(room.url);
+    await page.getByRole('button', { name: 'Start' }).click();
+    await expect(page.getByTestId('now')).toHaveText('The agent is thinking');
+    await finishLevel();
+    const end = page.getByTestId('end');
+    // By itself it won't show a silent one: a click may be all it needs.
+    await expect(end).toContainText('The agent finished the level!', { timeout: 15_000 });
+    await end.getByRole('button', { name: 'Watch the replay' }).click();
+    await expect(end).toContainText('Your video is ready', { timeout: 25_000 });
+    await expect(end).toContainText('no sound');
+  });
+
+  test('nor does a film the browser never finishes', async ({ page }) => {
+    await page.addInitScript(() => {
+      MediaRecorder.prototype.stop = () => {};
+    });
+    await page.goto(room.url);
+    await page.getByRole('button', { name: 'Start' }).click();
+    await expect(page.getByTestId('now')).toHaveText('The agent is thinking');
+    await finishLevel();
+    const end = page.getByTestId('end');
+    await expect(end).toContainText('Finishing the video', { timeout: 20_000 });
+    await expect(end).toContainText('couldn’t make the video', { timeout: 10_000 });
+    await expect(end.getByRole('button', { name: 'Watch again' })).toBeVisible();
   });
 
   test('an earlier run’s replay ends on its results too; one that wasn’t finished has none', async ({ page }) => {

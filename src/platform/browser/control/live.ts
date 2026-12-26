@@ -15,6 +15,8 @@ import { Captions } from './captions';
 /** What we need of a game. */
 export type CopyGame = Pick<HeadlessGame, 'tick' | 'hash'>;
 type Turn = Extract<HostMessage, { type: 'turn' }>;
+/** What happens in the game. Who's playing isn't: the page deals with that. */
+type GameMessage = Exclude<HostMessage, { type: 'agent' }>;
 /** The end of a recording: how things should stand. */
 type End = { readonly type: 'end'; readonly attempts: readonly Attempt[]; readonly hash: number; readonly results?: undefined };
 
@@ -41,7 +43,7 @@ export class LiveView<G extends CopyGame> {
   /** What the agent is saying. Whoever has the clock ticks it. */
   readonly captions = new Captions();
   /** Inputs, a tic each, and what happens between them. */
-  private queue: (TicCmd | HostMessage | End)[] = [];
+  private queue: (TicCmd | GameMessage | End)[] = [];
 
   /** `begin` returns a game at the end of `start`'s inputs. */
   constructor(private readonly begin: (start: Snapshot) => G) {}
@@ -51,6 +53,7 @@ export class LiveView<G extends CopyGame> {
   }
 
   receive(message: HostMessage): void {
+    if (message.type === 'agent') return;
     if (message.type === 'turn') {
       this.queue.push(...message.cmds);
       this.backlog += message.cmds.length;
@@ -103,7 +106,7 @@ export class LiveView<G extends CopyGame> {
     }
   }
 
-  private apply(message: HostMessage | End): void {
+  private apply(message: GameMessage | End): void {
     if (message.type === 'comment') return this.captions.add(message.text);
     this.attempts = message.attempts;
     this.results = message.results ?? null;

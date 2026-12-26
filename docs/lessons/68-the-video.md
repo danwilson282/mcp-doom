@@ -93,6 +93,7 @@ The browser test makes a tiny level by turning Freedoom's MAP01 lines into exits
 - **A hidden tab gets no frames.** Left alone, the film would show a still while the music played on. So the film, the sound and the game all wait until you're back, and the gap isn't in the video.
 - **The first frame is the thumbnail.** The first version opened on whatever was on screen before the replay. Now the replay's first picture is drawn before the camera starts.
 - **Film a picture once.** The screen may refresh 60 times a second, but the game only makes 35 pictures. We film when a tic has run.
+- **A browser may never answer.** Safari, asked to start a sound long after the last click, says neither yes nor no, and a recorder whose sound never started never finishes. Waiting for either left the page stuck. So the sound is started at a click and kept ready for the replay (`ReadySound`), and every such wait has a time limit (`within.ts`).
 - **A page may not make a sound until you've used it.** If you haven't clicked anything since the page loaded, the end screen asks you to press a button first.
 - **Finish the film before switching off the sound.** The recorder needs both streams until it stops.
 - **Videos were big, and bigger was no sharper.** We first filmed at 1600×1200 and 5 megabits a second: 32 MB a minute in Chrome, and 63 in Safari, which takes nearly twice what it's asked to. The game only has 320×200 pixels to show, so at 960×720 the same bits go much further. Now it's 1.5 megabits: about 13 MB a minute in Chrome and 22 in Safari, and hard to tell apart.

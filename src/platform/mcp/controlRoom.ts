@@ -8,7 +8,9 @@
  *   GET  /events   what happens, as it happens (server-sent events)
  *   GET  /recordings             the attempts there are to watch (`RecordingInfo`)
  *   GET  /recording?run=&attempt= one of them
- *   GET  /results?run=           what a run came to (`Results`), or null if it never finished
+ *   GET  /results?run=           what a run came to, and who played it (`Ending`; no results if it never finished)
+ *   GET  /leaderboard            every run on this WAD (`Entry`)
+ *   POST /agent    { model, effort }
  *   POST /start    { map, skill }
  *   POST /restart
  *
@@ -22,6 +24,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { Host, HostMessage } from '../../agent/host';
 import { wadHash } from '../../agent/recording';
+import { listEntries } from '../../agent/leaderboard';
 import { listRecordings, type RunStore } from '../../agent/runStore';
 import { type Skill, SKILLS } from '../../core/game';
 
@@ -123,6 +126,13 @@ function readChoice(body: unknown, maps: readonly string[]): { map: string; skil
   return { map, skill };
 }
 
+/** Who the user says is playing. */
+function readName(body: unknown): { model: string; effort: string } {
+  const { model, effort } = { model: '', effort: '', ...(typeof body === 'object' ? body : {}) } as { model: unknown; effort: unknown };
+  if (typeof model !== 'string' || typeof effort !== 'string') throw new Refused(400, 'the model and the effort must be text');
+  return { model, effort };
+}
+
 const listen = (server: Server, port: number): Promise<void> =>
   new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -162,10 +172,15 @@ export async function openControlRoom({ host, store, wad, maps, port, pages }: C
     },
     'GET /results': async (req, res) => {
       const { searchParams } = new URL(req.url!, 'http://localhost');
-      const { results } = await store.load(searchParams.get('run') ?? '').catch((err: unknown) => {
+      const { results, agent } = await store.load(searchParams.get('run') ?? '').catch((err: unknown) => {
         throw new Refused(404, err instanceof Error ? err.message : String(err));
       });
-      sendJson(res, results);
+      sendJson(res, { results, agent });
+    },
+    'GET /leaderboard': async (_, res) => sendJson(res, await listEntries(store, hash)),
+    'POST /agent': async (req, res) => {
+      await host.identify('user', readName(await readJson(req)));
+      res.writeHead(204).end();
     },
     'POST /start': async (req, res) => {
       const { map, skill } = readChoice(await readJson(req), maps);

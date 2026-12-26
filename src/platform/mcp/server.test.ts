@@ -99,7 +99,7 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
     const { client } = await connect('MAP01');
     expect(await call(client, 'play', { slip: 'jump 5' })).toEqual({ isError: true, text: expect.stringMatching(/no action called "jump"/) });
     expect((await call(client, 'restart')).isError).toBe(true);
-    expect((await call(client, 'status')).text).toMatch(/0 tics in$/);
+    expect((await call(client, 'status')).text).toMatch(/0 tics in$/m);
   });
 
   it('a journal that can’t be saved doesn’t stop the game', async () => {
@@ -141,7 +141,7 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
       await client.connect(new StdioClientTransport({ command: tsx, args: [SERVER, wadPath], env: { ...process.env as Record<string, string>, MCP_DOOM_RUNS: runs, MCP_DOOM_PORT: '0' }, stderr: 'ignore' }));
       const { text } = await call(client, 'look');
       const url = /control room, at (http:\/\/localhost:\d+)/.exec(text)![1]!;
-      const status = call(client, 'status');
+      const status = call(client, 'status', { model: 'claude-opus-5-6' });
       expect((await fetch(`${url}/src/platform/browser/control/live.ts`)).headers.get('content-type')).toMatch(/javascript/); // Vite's part
       expect((await fetch(`${url}/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"map":"MAP02","skill":3}' })).status).toBe(204);
       expect((await status).text).toBe('MAP02, difficulty 4 of 5\nattempt 1: playing, 0 tics in');

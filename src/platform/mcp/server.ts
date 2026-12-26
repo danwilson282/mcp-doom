@@ -21,6 +21,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { briefing } from '../../agent/config/briefing';
+import { type AgentName, NOBODY } from '../../agent/agentName';
 import { HeadlessGame } from '../../agent/HeadlessGame';
 import { Host, type HostOptions, type Table } from '../../agent/host';
 import { Journal } from '../../agent/journal';
@@ -57,15 +58,16 @@ export function openHost({ wad, store, onTrouble = () => {}, ...options }: Openi
     const journal = new Journal(run, headless.looks);
     const id = await store.create({ map, skill, loadout });
     const saver = new JournalSaver(journal, store, id);
-    const saveAll = async (results: Results | null): Promise<void> => {
+    const saveAll = async (results: Results | null, agent: AgentName): Promise<void> => {
       await saver.save();
       await store.saveRecording(id, makeRecording({ wad: hash, snapshot: headless.snapshot(), attempt: run.attempts.at(-1)!, events: journal.events }));
+      await store.saveAgent(id, agent);
       if (results) await store.saveResults(id, results);
     };
     /** One save at a time: an agent can call two tools at once. */
     let last = Promise.resolve();
-    const save = (results: Results | null): Promise<void> => (last = last.then(() => saveAll(results)).catch((err: unknown) => onTrouble(`the run wasn't saved: ${String(err)}`)));
-    await save(null);
+    const save = (results: Results | null, agent: AgentName): Promise<void> => (last = last.then(() => saveAll(results, agent)).catch((err: unknown) => onTrouble(`the run wasn't saved: ${String(err)}`)));
+    await save(null, NOBODY); // `Host` says who, if it knows
     return {
       run,
       journal,

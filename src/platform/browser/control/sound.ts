@@ -8,13 +8,41 @@ import { MusicPlayer } from '../music';
 import { connectFmSynth } from '../opl/fmSynth';
 import { Sequencer, type Synth } from '../sequencer';
 import { SimpleSynth } from '../simpleSynth';
+import { within } from './within';
+
+/** How long the sound may take to start, in milliseconds. */
+const START_LIMIT = 3000;
+
+/**
+ * Sound that a click has started, ready for later. A browser only lets a page
+ * make a noise in answer to a click, and a replay may open by itself long
+ * after the last one. Once started, it can go on.
+ */
+export class ReadySound {
+  private ctx: AudioContext | null = null;
+
+  constructor(private readonly create: () => AudioContext = () => new AudioContext()) {}
+
+  /** Call for every click, there and then. */
+  click(): void {
+    this.ctx ??= this.create();
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {}); // `open` finds out if it didn't work
+  }
+
+  /** Hands it over, or null if there hasn't been a click since the last one. */
+  take(): AudioContext | null {
+    const { ctx } = this;
+    this.ctx = null;
+    return ctx;
+  }
+}
 
 /** The FM synth, if the WAD has instruments for it and the browser can run it, or else the simple one. */
 async function connectSynth(ctx: AudioContext, out: AudioNode, wad: Wad, workletUrl: string): Promise<Synth> {
   if (wad.findLumpIndex('GENMIDI') >= 0) {
     try {
       const bank: GenMidi = parseGenMidi(wad.getLump('GENMIDI'));
-      const synth = await connectFmSynth(ctx, out, workletUrl);
+      const synth = await within(connectFmSynth(ctx, out, workletUrl), START_LIMIT, 'the synth didn’t load');
       synth.load(bank);
       return synth;
     } catch (err) {
@@ -37,8 +65,8 @@ export class ReplaySound {
     this.stream = copy.stream;
   }
 
-  /** Everything ready to play, so that the first note isn't late. Only once the user has clicked something: until then a browser keeps a page silent, and this would wait for ever. `workletUrl` is the FM synth's script. */
-  static async open(wad: Wad, workletUrl: string, ctx = new AudioContext()): Promise<ReplaySound> {
+  /** Everything ready to play, so that the first note isn't late. `workletUrl` is the FM synth's script, and `ctx` comes from a `ReadySound`. Rejects if the browser won't start it. */
+  static async open(wad: Wad, workletUrl: string, ctx: AudioContext): Promise<ReplaySound> {
     try {
       const mix = ctx.createGain();
       const copy = ctx.createMediaStreamDestination();
@@ -46,7 +74,7 @@ export class ReplaySound {
       mix.connect(copy);
       const speakers = new SoundPlayer(() => ctx, () => mix);
       speakers.load((sfx) => loadSound(wad, sfx));
-      await speakers.unlock();
+      await within(speakers.unlock(), START_LIMIT, 'the browser didn’t start the sound');
       const synth = await connectSynth(ctx, mix, wad, workletUrl);
       const music = new MusicPlayer(() => new Sequencer(synth, () => ctx.currentTime));
       music.load((lump) => loadSong(wad, lump));

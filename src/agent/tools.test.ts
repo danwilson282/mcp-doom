@@ -124,16 +124,24 @@ describe('play', () => {
     expect(saved()).toEqual(host.results);
     // It's settled: asking again doesn't change it.
     expect(await mistake(tools, 'play', { slip: 'wait 5' })).toBe(over);
-    expect(await ask(tools, 'status')).toMatch(/score: 100$/);
+    expect(await ask(tools, 'status', { model: 'x' })).toMatch(/score: 100$/);
     expect(over.length).toBeLessThan(600);
   });
 });
 
 describe('the others', () => {
   it('status: which map, how hard, how it’s going', async () => {
-    const { tools } = await seat();
+    const { host, tools } = await seat();
     await ask(tools, 'play', { slip: 'wait 5' });
-    expect(await ask(tools, 'status')).toBe('MAP01, difficulty 3 of 5\nattempt 1: playing, 5 tics in');
+    expect(await ask(tools, 'status', { model: 'claude-opus-5-6', effort: 'high' })).toBe('MAP01, difficulty 3 of 5\nattempt 1: playing, 5 tics in');
+    expect(host.agent).toEqual({ model: 'Opus 5.6', effort: 'high' });
+  });
+
+  it('status asks who’s playing until it knows', async () => {
+    const { tools } = await seat();
+    expect(await ask(tools, 'status')).toMatch(/Nobody has said which model you are.*"model"/);
+    expect(await ask(tools, 'status', { model: 'Haiku 5.5' })).not.toMatch(/Nobody/);
+    expect(await ask(tools, 'status')).not.toMatch(/Nobody/);
   });
 
   it('look: the view again, and no time passes', async () => {
@@ -213,7 +221,7 @@ describe('while it’s the user’s move', () => {
       while (host.state === 'playing') await ask(tools, 'play', { slip: 'wait 70' });
     };
     await die();
-    const answer = ask(tools, 'status');
+    const answer = ask(tools, 'status', { model: 'x' });
     await host.restart();
     expect(await answer).toBe('MAP01, difficulty 3 of 5\nattempt 1: died, 129 tics\nattempt 2: playing, 0 tics in');
     await die();
@@ -312,7 +320,7 @@ describe('how long a reply can be', () => {
   });
 
   it('status leaves out the oldest attempts', async () => {
-    const lines = (await ask(await longest(), 'status')).split('\n');
+    const lines = (await ask(await longest(), 'status', { model: 'x' })).split('\n');
     expect(lines.slice(0, 3)).toEqual(['MAP01, difficulty 3 of 5', `and ${12 - STATUS_ATTEMPTS} earlier`, expect.stringMatching(new RegExp(`^attempt ${13 - STATUS_ATTEMPTS}: died`))]);
     expect(lines.at(-1)).toMatch(/^attempt 12: playing/);
   });

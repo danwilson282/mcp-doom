@@ -17,6 +17,15 @@
       #figures { width: 100%; margin: 8px 0; border-collapse: collapse; text-align: left; line-height: 1.35; }
       #figures th { font-weight: normal; color: #888; }
       #figures td:last-child { text-align: right; color: #8f8; }
+      dialog { width: min(860px, 90vw); max-height: 85vh; box-sizing: border-box; padding: 20px; background: #111; color: #ccc; border: 1px solid #555; }
+      dialog::backdrop { background: #000a; }
+      dialog h2 { margin: 0; font-size: 20px; color: #8f8; }
+      #standings { width: 100%; margin: 12px 0; border-collapse: collapse; text-align: left; }
+      #standings th, #standings td { padding: 6px 12px 6px 0; border-bottom: 1px solid #333; font-weight: normal; }
+      #standings td { white-space: nowrap; }
+      #standings thead { color: #888; }
+      #standings tbody th, #standings .score { color: #fff; font-weight: bold; }
+      .note { color: #888; }
       #download { display: block; margin-top: 8px; padding: 6px 8px; background: #8f8; color: #000; font-weight: bold; text-decoration: none; }
       #panel { box-sizing: border-box; width: 300px; padding: 16px; background: #111; border-left: 1px solid #333; overflow-y: auto; }
       h1 { margin: 0 0 16px; font-size: 14px; color: #888; }
@@ -26,11 +35,12 @@
       #problem { color: #f88; }
       #turn, #attempts, #replay { white-space: pre-line; overflow-wrap: anywhere; }
       label { display: grid; grid-template-columns: 90px minmax(0, 1fr); margin: 8px 0; }
-      select, button { font: inherit; padding: 4px 8px; background: #222; color: #eee; border: 1px solid #555; }
+      select, input, button { font: inherit; padding: 4px 8px; background: #222; color: #eee; border: 1px solid #555; }
+      input { min-width: 0; }
       #recording { width: 100%; }
       button { width: 100%; margin-top: 8px; cursor: pointer; }
       button:hover { background: #333; }
-      button:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid #8f8; }
+      button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #8f8; }
       progress { width: 100%; height: 10px; margin-top: 8px; accent-color: #8f8; }
       [hidden] { display: none !important; } /* whatever else says how to show it */
     </style>
@@ -59,6 +69,14 @@
         <h2>Attempts</h2>
         <p id="attempts" data-testid="attempts"></p>
       </section>
+      <form id="who">
+        <h2>Who's playing</h2>
+        <label>Model <input id="model" list="models" autocomplete="off" placeholder="not known" /></label>
+        <label>Effort <input id="effort" list="efforts" autocomplete="off" placeholder="not known" /></label>
+        <datalist id="models"><option>Opus 5.6</option><option>Sonnet 5.6</option><option>Haiku 5.5</option><option>Fable 5.2</option></datalist>
+        <datalist id="efforts"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></datalist>
+      </form>
+      <button id="openBoard">Leaderboard</button>
       <form id="watch" hidden>
         <h2>Replays</h2>
         <select id="recording" aria-label="Attempt"></select>
@@ -85,6 +103,17 @@
         <button>Start</button>
       </form>
     </aside>
+    <dialog id="board" aria-labelledby="boardTitle">
+      <h2 id="boardTitle">Leaderboard</h2>
+      <label>Level <select id="boardLevel"></select></label>
+      <p id="boardEmpty">No runs yet on this WAD.</p>
+      <table id="standings">
+        <thead><tr><th></th><th>Agent</th><th>Best score</th><th>On</th><th>Average mark</th><th>Finished</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="note">The score counts how hard the level was. The mark, out of 100, is only how well it was played. Pick one level for a fair comparison.</p>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
     <script type="module" src="/src/platform/browser/control/main.ts"></script>
   </body>
 </html>

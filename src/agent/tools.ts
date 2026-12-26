@@ -109,13 +109,18 @@ export function createTools(host: Host): readonly Tool[] {
     {
       name: 'status',
       description: 'Which level you are on, how hard it is, and how each attempt has gone. If the user has something to decide, it waits a while for them. Costs no game time.',
-      inputs: {},
-      run: async () => {
+      inputs: {
+        model: { type: 'string', description: 'Which model you are. Say it the first time you call this.' },
+        effort: { type: 'string', description: 'Your effort or reasoning setting, such as "high". Leave it out if you don\'t know: don\'t guess.' },
+      },
+      run: async ({ model, effort }) => {
+        await host.identify('agent', { ...(model !== undefined && { model: String(model) }), ...(effort !== undefined && { effort: String(effort) }) });
         await host.wait();
         const { map, skill, run } = seated();
         const earlier = run.attempts.length - STATUS_ATTEMPTS;
         const lines = [`${map}, difficulty ${skill + 1} of 5`, ...(earlier > 0 ? [`and ${earlier} earlier`] : []), ...run.attempts.slice(-STATUS_ATTEMPTS).map(({ number, tics, state }) => `attempt ${number}: ${state}, ${tics} tics${state === 'playing' ? ' in' : ''}`)];
         if (host.results) lines.push(`score: ${host.results.score.total}`);
+        if (host.agent.model === null) lines.push('Nobody has said which model you are, for the leaderboard: call "status" again with your "model".');
         if (host.state === 'died') lines.push(`The user hasn't decided yet whether you get another attempt, ${host.where()}. Call "status" again to keep waiting.`);
         return lines.join('\n');
       },

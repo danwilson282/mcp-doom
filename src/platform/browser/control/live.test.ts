@@ -6,7 +6,7 @@ import type { HostMessage } from '../../../agent/host';
 import { emptyTicCmd, sk_hard } from '../../../core/game';
 import { makeRecording, type Recording } from '../../../agent/recording';
 import { openHost } from '../../mcp/server';
-import { RESULTS } from '../../../../test/helpers/runStoreContract';
+import { RESULTS } from '../../../../test/helpers/runFixtures';
 import type { RunState } from '../../../agent/run';
 import { MemoryRunStore } from '../../../agent/runStore';
 import { type CopyGame, LiveView, tempo } from './live';
