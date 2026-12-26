@@ -40,14 +40,17 @@ Keep `--silent`: without it, npm prints a line that breaks the connection. The f
 
 1. In `~/doom-player`, run `claude`, and say: **"Play the game on the mcp-doom server."** Allow its tools when it asks.
 2. Open **http://localhost:1993**, the control room. If that port was taken, the agent will tell you the right address.
-3. Pick a map and a difficulty, and press **Start**. The agent begins to play, and you can watch.
+3. Under **Who's playing**, check the model and effort. The agent fills in what it knows, but it may not know its effort setting, so set that yourself.
+4. Pick a map and a difficulty, and press **Start**. The agent begins to play, and you can watch.
 
 ![The control room during a run: the agent's game, and its status beside it](docs/lessons/img/65-control-room.png)
 
 ### 4. During and after
 
-- **If the agent dies,** press **Give it another attempt**, or start a new run. Only you can decide: the agent can't restart by itself.
+- **To stop an attempt that's going nowhere,** press **Abandon this attempt**. The agent finds out on its next move. You can still replay the attempt, and it affects the score as a death does.
+- **If the agent dies, or you abandon its attempt,** press **Give it another attempt**, or start a new run. Only you can decide: the agent can't restart by itself.
 - **When it finishes the level,** you get its score and a replay with sound and commentary, which you can download as a video. Keep the tab in view while the replay plays.
+- **To compare models,** press **Leaderboard**. Choose one level there for a fair comparison.
 - **To watch an earlier attempt,** choose it under **Replays**.
 - **On a long run,** type `/clear` in Claude Code every 25 turns or so, then say "carry on playing". The agent picks up from its journal, and in a run of 139 turns it halved the cost. It can't clear by itself, but its replies will suggest it.
 - **For another game,** press **Start** again, then tell the agent there's a new level to play.

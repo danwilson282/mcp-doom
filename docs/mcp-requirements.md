@@ -26,7 +26,7 @@ Numbers marked *(tunable)* are starting values. Each lives in a config file, so 
 - **P2.** A turn lasts at most **17 tics** with a monster in view, and at most **70** without *(tunable)*.
 - **P3.** A turn stops early if the agent is hurt, a monster comes into view, it dies, or the level ends. The reply says why, and how many tics ran.
 - **P4.** Between turns the game is paused, for as long as the agent needs.
-- **P5.** On death the attempt ends. The **user** decides whether to restart; the agent can't.
+- **P5.** On death the attempt ends. The **user** decides whether to restart; the agent can't. The user can also **abandon** an attempt while it's being played, and then decides in the same way.
 - **P6.** After a death the agent can ask for what happened in earlier attempts: where it went, what hurt it, what it said and what it learned. It doesn't get the exact inputs back, because the game is deterministic and replaying them would be copying, not playing.
 - **P7.** Finishing the level is success, and ends the run.
 
@@ -56,8 +56,8 @@ Numbers marked *(tunable)* are starting values. Each lives in a config file, so 
 
 - **D1.** Every attempt is recorded the way a demo is: the start and the inputs, not pictures. Our file also holds the loadout and the comments, which the original demo format has no room for.
 - **D2.** The replay plays in the engine, with the comments overlaid.
-- **D3.** When a level ends, the user is shown the replay with its commentary and sound, and can **download it as a video**. A finished level's video ends on its results and score, for five seconds *(tunable)*.
-- **D4.** Earlier attempts, including the ones that ended in death, can be replayed and downloaded too.
+- **D3.** When a level ends, the user is shown the replay with its commentary and sound, and can **download it as a video**. It opens on the title picture (`MCP-Doom.png`) for two seconds, then the game. A finished level's results and score follow, for five seconds, and it closes on the project's name and address, for three *(all tunable)*. Each melts into the next, as the original's screens do.
+- **D4.** Earlier attempts, including the ones that ended in death or were abandoned, can be replayed and downloaded too.
 
 ## Score
 
@@ -67,11 +67,14 @@ Numbers marked *(tunable)* are starting values. Each lives in a config file, so 
   - **Kills, 45:** the share of the level's monsters killed.
   - **Time, 30:** all of it at par or faster, falling in a straight line to none at 6 × par. A map with no par counts as 180 seconds.
   - **Health, 25:** the health left at the exit, counting at most 100.
-- **S4.** Then × 0.85 for each death *(tunable)*, because the agent had its earlier attempts to learn from.
+- **S4.** Then × 0.85 for each earlier attempt, whether it ended in death or was abandoned *(tunable)*, because the agent had its earlier attempts to learn from.
 - **S5.** Only the winning attempt's figures count. Tool calls, tics and attempts are reported beside the score, not included in it.
 - **S6.** The mark out of 100 says how well it played. The final score multiplies that by how hard it was *(tunable)*, as in diving:
   - **Difficulty:** × 0.5, 0.75, 1, 1.5 or 2, from the easiest to the hardest.
   - **Level:** × 1 for the first map, rising evenly to × 2 for the last. An episode counts as a whole game.
+
+- **S7.** Each run records **who played**: the model and its effort setting. MCP doesn't say either, so the agent is asked, and the user can correct it in the control room. The user's word wins.
+- **S8.** The control room has a **leaderboard**, with a row for each model at each effort: its best score, its average mark, and how many of its runs it finished. It covers the WAD in use, and can be narrowed to one map and difficulty, for a fair comparison.
 
 *Example:* 80% of the monsters (36), twice par (24) and 60 health (15) make 75. After one death: 64. That was on the first map at difficulty 3, so the score is 64 too. On MAP10 at difficulty 4 it would be 125.
 

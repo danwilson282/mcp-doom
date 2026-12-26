@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { describeRunStore, EVENTS, INFO, recordingOf } from '../../test/helpers/runStoreContract';
+import { EVENTS, INFO, recordingOf } from '../../test/helpers/runFixtures';
+import { describeRunStore } from '../../test/helpers/runStoreContract';
 import type { JournalEvent } from './journal';
 import { JournalSaver, listRecordings, MemoryRunStore } from './runStore';
 

@@ -87,12 +87,24 @@ The end-of-level screen. When the agent finishes, the replay starts by itself. W
 
 The browser test makes a tiny level by turning Freedoom's MAP01 lines into exits, finishes it, then plays the video back and measures it.
 
+### The opening and the close (added after Lesson 70)
+
+A replay is a short list of scenes (`Scene`, in `replay.ts`): the title picture, the game, the results if it finished the level, then the project's name and address. The game stands still until the title has melted away.
+
+Each scene melts into the next, as the original's screens do. The game's own `Wipe` can't draw these melts, because it works on 320 by 200 pixels in the WAD's 256 colours, and the title picture has more of both. So how the strips fall is now a class of its own, `Melt`, and `melt.ts` uses it to move strips of full-size, full-colour pictures. `credits.ts` draws the last screen.
+
+![The title picture melting away to show the game](img/68-video-melt.png)
+
+![The last screen: MCP-Doom, and the address of its repo](img/68-video-credits.png)
+
 ## Gotchas & vanilla quirks
 
 - **It can't be hurried.** The recorder films in real time, so a three-minute attempt takes three minutes.
 - **A hidden tab gets no frames.** Left alone, the film would show a still while the music played on. So the film, the sound and the game all wait until you're back, and the gap isn't in the video.
 - **The first frame is the thumbnail.** The first version opened on whatever was on screen before the replay. Now the replay's first picture is drawn before the camera starts.
 - **Film a picture once.** The screen may refresh 60 times a second, but the game only makes 35 pictures. We film when a tic has run.
+- **A browser may never answer.** Safari, asked to start a sound long after the last click, says neither yes nor no, and a recorder whose sound never started never finishes. Waiting for either left the page stuck. So the sound is started at a click and kept ready for the replay (`ReadySound`), and every such wait has a time limit (`within.ts`).
+- **Drawing can happen later than you ask.** Safari copies one canvas to another some time after `drawImage` returns. At first both sides of a melt went through the same small canvas, so in Safari both came out as the old picture and nothing seemed to change. Chrome was fine. Now each side has its own.
 - **A page may not make a sound until you've used it.** If you haven't clicked anything since the page loaded, the end screen asks you to press a button first.
 - **Finish the film before switching off the sound.** The recorder needs both streams until it stops.
 - **Videos were big, and bigger was no sharper.** We first filmed at 1600×1200 and 5 megabits a second: 32 MB a minute in Chrome, and 63 in Safari, which takes nearly twice what it's asked to. The game only has 320×200 pixels to show, so at 960×720 the same bits go much further. Now it's 1.5 megabits: about 13 MB a minute in Chrome and 22 in Safari, and hard to tell apart.

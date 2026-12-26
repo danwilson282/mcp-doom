@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { request } from 'node:http';
-import { INFO, recordingOf, RESULTS } from '../../../test/helpers/runStoreContract';
+import { INFO, recordingOf, RESULTS } from '../../../test/helpers/runFixtures';
 import { specRun } from '../../../test/helpers/specRun';
 import { TWO_ROOM_MAP } from '../../../test/helpers/twoRoomMap';
 import { FREEDOOM_LOOKS } from '../../agent/config/looks';
@@ -72,6 +72,24 @@ describe('the control room', () => {
     expect(host.table!.run.attempts).toHaveLength(2);
   });
 
+  it('abandon', async () => {
+    const { room, host } = await open();
+    expect((await post(room, '/abandon')).status).toBe(409);
+    await host.start('MAP02', 3);
+    expect((await post(room, '/abandon')).status).toBe(204);
+    expect(host.state).toBe('abandoned');
+  });
+
+  it('the user can say who’s playing', async () => {
+    const { room, host } = await open();
+    const page = await listen(room);
+    await page.next();
+    expect((await post(room, '/agent', { model: 'claude-opus-5-6', effort: 'high' })).status).toBe(204);
+    expect(host.agent).toEqual({ model: 'Opus 5.6', effort: 'high' });
+    expect(await page.next()).toEqual({ type: 'agent', agent: host.agent });
+    expect((await post(room, '/agent', { model: 5 })).status).toBe(400);
+  });
+
   it('a page opened late gets the attempt so far', async () => {
     const { room, host } = await open();
     await host.start('MAP01', 2);
@@ -108,9 +126,14 @@ describe('the control room', () => {
     const { room, store } = await open();
     const run = await store.create(INFO);
     const results = async () => (await fetch(`${room.url}/results?run=${run}`)).json() as Promise<unknown>;
-    expect(await results()).toBeNull();
+    expect(await results()).toEqual({ results: null, agent: { model: null, effort: null } });
     await store.saveResults(run, RESULTS);
-    expect(await results()).toEqual(RESULTS);
+    await store.saveAgent(run, { model: 'Opus 5.6', effort: null });
+    expect(await results()).toEqual({ results: RESULTS, agent: { model: 'Opus 5.6', effort: null } });
+    // And the leaderboard has it, once there's a recording to say which WAD it was.
+    expect(await (await fetch(`${room.url}/leaderboard`)).json()).toEqual([]);
+    await store.saveRecording(run, { ...recordingOf(1, 5), wad: wadHash(WAD) });
+    expect(await (await fetch(`${room.url}/leaderboard`)).json()).toMatchObject([{ agent: { model: 'Opus 5.6' }, map: 'MAP01', result: { score: RESULTS.score.total } }]);
     expect((await fetch(`${room.url}/results?run=nope`)).status).toBe(404);
   });
 
@@ -120,7 +143,7 @@ describe('the control room', () => {
       const response = await post(room, path, body);
       return [response.status, await response.text()];
     };
-    expect(await refused('/restart')).toEqual([409, 'only a death can be restarted']);
+    expect(await refused('/restart')).toEqual([409, 'only a death or an abandoned attempt can be restarted']);
     expect(await refused('/start', { map: 'MAP07', skill: 2 })).toEqual([400, 'no such map or difficulty']);
     expect(await refused('/start', { map: 'MAP01', skill: 9 })).toEqual([400, 'no such map or difficulty']);
     expect(await refused('/start', null)).toEqual([400, 'no such map or difficulty']);

@@ -30,20 +30,18 @@ export function meltOffsets(rng: Random): number[] {
   return y.slice(0, SCREENWIDTH / STRIPWIDTH);
 }
 
-/** One melt, from a screen to another of the same size. */
-export class Wipe {
-  /** How far each strip has fallen, in rows; below 0, the tics it still waits. */
+/** How a melt moves, whatever it's drawn with. */
+export class Melt {
   private readonly y: number[];
-  private readonly from: Uint8Array;
-  private readonly to: Uint8Array;
-  private readonly height: number;
 
-  /** Copies both screens, so they can be drawn on afterwards. */
-  constructor(from: Framebuffer, to: Framebuffer, rng: Random) {
-    this.from = from.pixels.slice();
-    this.to = to.pixels.slice();
-    this.height = to.height;
+  /** For a screen of `height` rows. */
+  constructor(private readonly height: number, rng: Random) {
     this.y = meltOffsets(rng);
+  }
+
+  /** How far each strip has fallen, in rows; below 0, the tics it still waits. */
+  get fallen(): readonly number[] {
+    return this.y;
   }
 
   /** One tic: every strip waits, or falls a bit more. Returns whether there was nothing left to do. Our `wipe_doMelt`, without the copying. */
@@ -57,11 +55,32 @@ export class Wipe {
     });
     return done;
   }
+}
+
+/** One melt, from a screen to another of the same size. */
+export class Wipe {
+  private readonly melt: Melt;
+  private readonly from: Uint8Array;
+  private readonly to: Uint8Array;
+  private readonly height: number;
+
+  /** Copies both screens, so they can be drawn on afterwards. */
+  constructor(from: Framebuffer, to: Framebuffer, rng: Random) {
+    this.from = from.pixels.slice();
+    this.to = to.pixels.slice();
+    this.height = to.height;
+    this.melt = new Melt(to.height, rng);
+  }
+
+  /** One tic. Returns whether there was nothing left to do. */
+  ticker(): boolean {
+    return this.melt.ticker();
+  }
 
   /** Draws the screen as it is now: in each strip, the new one down to where the old one has slid. */
   drawer(fb: Framebuffer): void {
     const { width } = fb;
-    this.y.forEach((y, i) => {
+    this.melt.fallen.forEach((y, i) => {
       const top = Math.max(0, y);
       for (let x = i * STRIPWIDTH; x < (i + 1) * STRIPWIDTH; x++) {
         for (let row = 0; row < this.height; row++) {

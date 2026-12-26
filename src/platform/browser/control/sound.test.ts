@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { buildWad } from '../../../../test/helpers/wadBuilder';
 import { Game } from '../../../core/game';
 import { Wad } from '../../../core/wad';
-import { ReplaySound } from './sound';
+import { ReadySound, ReplaySound } from './sound';
 
 /** A pistol shot: a DMX header, then the samples, with 16 of padding at each end. */
 function pistol(): Uint8Array {
@@ -88,5 +88,32 @@ describe('ReplaySound', () => {
     const { ctx, log } = fakeContext({ broken: true });
     await expect(ReplaySound.open(WAD, '', ctx)).rejects.toThrow('no speakers');
     expect(log).toEqual(['close']);
+  });
+});
+
+describe('ReadySound: started by a click, for a replay that may come much later', () => {
+  it('there’s none until there’s been a click, and each can be taken once', () => {
+    const made: string[] = [];
+    const ready = new ReadySound(() => {
+      made.push('new');
+      return fakeContext().ctx;
+    });
+    expect(ready.take()).toBeNull();
+    ready.click();
+    ready.click(); // it has one already
+    expect(made).toHaveLength(1);
+    expect(ready.take()).not.toBeNull();
+    expect(ready.take()).toBeNull();
+    ready.click();
+    expect(ready.take()).not.toBeNull();
+  });
+
+  it('a click tries again with one that didn’t start', () => {
+    const { ctx, log } = fakeContext();
+    ctx.resume = async () => void log.push('try');
+    const ready = new ReadySound(() => ctx);
+    ready.click();
+    ready.click();
+    expect(log).toEqual(['try', 'try']);
   });
 });

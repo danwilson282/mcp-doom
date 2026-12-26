@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { recordingOf } from '../../../../test/helpers/runStoreContract';
+import { recordingOf } from '../../../../test/helpers/runFixtures';
 import { pickFormat, VIDEO_BITS, VIDEO_HEIGHT, VIDEO_WIDTH, videoName } from './video';
 
 describe('pickFormat', () => {

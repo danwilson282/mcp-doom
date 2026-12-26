@@ -3,10 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryRunStore } from '../src/agent/runStore';
+import { TITLE_TICS } from '../src/agent/config/limits';
 import { sk_hard } from '../src/core/game';
 import type {} from '../src/platform/browser/control/main'; // types window.__control
 import { type ControlRoom, openControlRoom } from '../src/platform/mcp/controlRoom';
 import { openHost } from '../src/platform/mcp/server';
+import { MELT_TICS } from '../src/platform/browser/control/replay';
 import { FileRunStore } from '../src/platform/node/runStore';
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
@@ -16,6 +18,8 @@ const captions = (page: Page) => page.evaluate(() => window.__control!.captions(
 /** Stops the page's clock, so that only `runTics` moves it. */
 const pause = (page: Page) => page.evaluate(() => window.__control!.pause());
 const runTics = (page: Page, n: number) => page.evaluate((tics) => window.__control!.runTics(tics), n);
+/** How long a replay takes to get to the game. */
+const OPENING = TITLE_TICS + MELT_TICS;
 const shownTics = (page: Page) => page.evaluate(() => window.__control!.shownTics());
 
 test.describe('commentary and replays', () => {
@@ -56,10 +60,12 @@ test.describe('commentary and replays', () => {
     await page.reload(); // the list is read when the page opens
     await page.waitForFunction(() => window.__control !== undefined);
     await pause(page);
-    await page.getByLabel('Attempt').selectOption({ index: 0 });
+    await page.getByRole('combobox', { name: 'Attempt' }).selectOption({ index: 0 });
     await page.getByRole('button', { name: 'Watch' }).click();
     await expect(page.getByTestId('replay')).toContainText('MAP01');
     await expect.poll(() => shownTics(page)).toBe(0);
+    await runTics(page, OPENING);
+    expect(await shownTics(page)).toBe(0);
     await runTics(page, tics - 1);
     expect(await captions(page)).toEqual([null, null]);
     await runTics(page, 1);
@@ -92,10 +98,10 @@ test.describe('commentary and replays', () => {
     await page.goto(room.url);
     await page.waitForFunction(() => window.__control !== undefined);
     await pause(page);
-    await page.getByLabel('Attempt').selectOption({ index: 0 });
+    await page.getByRole('combobox', { name: 'Attempt' }).selectOption({ index: 0 });
     await page.getByRole('button', { name: 'Watch' }).click();
-    await expect.poll(() => shownTics(page)).toBe(0);
-    await runTics(page, tics);
+    await expect(page.getByTestId('replay')).toContainText('MAP01');
+    await runTics(page, OPENING + tics);
     expect(await captions(page)).toEqual([REMARK, null]);
     await runTics(page, next - tics);
     expect(await captions(page)).toEqual([REMARK, REPLY]);

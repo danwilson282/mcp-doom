@@ -64,5 +64,9 @@ export const CAPTION_TICS = 105;
 export const CAPTION_SHORTEST = 70;
 /** The most a comment may come after its moment: one. If there's no box for it by then, it's left out. */
 export const CAPTION_LATEST = 35;
-/** How long a replay, and so a video, ends on the results: five seconds. */
+/** How long a replay, and so a video, opens on the title picture: two seconds. */
+export const TITLE_TICS = 70;
+/** How long it closes on the project's name and address: three. */
+export const CREDITS_TICS = 105;
+/** How long it shows the results of a finished level: five. */
 export const RESULTS_TICS = 175;

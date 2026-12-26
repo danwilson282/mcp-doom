@@ -129,6 +129,7 @@ The results screen, on the end-of-level card. The page shows the score only once
 - **VANILLA QUIRK: every kill is yours.** In single player, a monster killed by another monster counts too. So an agent can earn points by starting fights.
 - **Nobody to kill is nobody missed.** The original shows 0% for a map with no monsters. For a mark, that would be a punishment for the map, so it earns all 45.
 - **You can finish a level dead.** A body can slide over the exit on the tic it dies. That's a finish, with 0 for health.
+- **An abandoned attempt costs what a death does** (added after Lesson 70). The agent has learned just as much from it. If it were free, abandoning a losing attempt would beat dying. So the results count "restarts", not deaths.
 - **Why deaths multiply.** If each took off a fixed number of points, a good run with many deaths could go below nothing, and a poor run would lose a larger share than a good one. Multiplying takes the same share from both, and never reaches zero.
 - **How hard is a guess.** The factors go by a map's number, not by what's in it, and later maps come with better weapons. So compare marks on the same map and difficulty for a fair test, and use the score to rank runs across different ones.
 - **Compare like with like.** Marks only mean something under the same marking scheme. Change a weight, and the old scores no longer count.
@@ -153,9 +154,13 @@ npx playwright test score
 
 Or let your agent finish a level, with http://localhost:1993 open. To mark things differently, change the numbers in `src/agent/config/scoring.ts`.
 
-Added later: a finished level's replay, and so its video, ends on the same results for five seconds (`RESULTS_TICS`). `resultsCard.ts` draws them into the picture itself, as the captions are, because the film only sees the canvas and not the page around it. This is the last picture of a video file:
+Added later: a finished level's replay, and so its video, shows the same results for five seconds (`RESULTS_TICS`). `resultsCard.ts` draws them into the picture itself, as the captions are, because the film only sees the canvas and not the page around it. This is from a video file:
 
-![The end of the video: the score and every figure, in the game's font, over the darkened last picture](img/69-video-results.png)
+![The results in the video: the score and every figure, in the game's font, over the darkened last picture](img/69-video-results.png)
+
+**The leaderboard** (added after Lesson 70) reads those results back. `agentName.ts` gives each model one name however it's written, `leaderboard.ts` ranks them, and the run's folder says who played in `agent.json`. Runs from before this have no `agent.json`, so they're listed as "Unknown agent".
+
+![The leaderboard, with made-up scores: a row for each model and effort, with its best score, average mark and runs finished](img/69-leaderboard.png)
 
 ## Quiz (optional)
 

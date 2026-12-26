@@ -1,9 +1,10 @@
 // Runs on disk: a folder for each, named by when it started, holding
 // run.json (how it was set up), journal.jsonl (an event a line, only ever
-// added to), a recording of each attempt (attempt-1.json), and results.json
-// once the level's finished.
+// added to), a recording of each attempt (attempt-1.json), agent.json once
+// someone's said who's playing, and results.json once the level's finished.
 import { access, appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { type AgentName, NOBODY } from '../../agent/agentName';
 import { type JournalEvent, parseEvent } from '../../agent/journal';
 import { parseRecording, type Recording } from '../../agent/recording';
 import type { Results } from '../../agent/score';
@@ -12,6 +13,7 @@ import type { RunInfo, RunStore, StoredRun } from '../../agent/runStore';
 const INFO = 'run.json';
 const JOURNAL = 'journal.jsonl';
 const RESULTS = 'results.json';
+const AGENT = 'agent.json';
 const RECORDING = /^attempt-(\d+)\.json$/;
 /** Letters, digits and dashes: a name, never a path. */
 const ID = /^[A-Za-z0-9-]+$/;
@@ -83,7 +85,8 @@ export class FileRunStore implements RunStore {
       if (event) events.push(event);
       else throw new Error(`${join(folder, JOURNAL)}, line ${i + 1}: not a journal event`);
     }
-    return { id, info, events, results: await this.results(folder) };
+    const [results, agent] = await Promise.all([this.ours<Results>(folder, RESULTS), this.ours<AgentName>(folder, AGENT)]);
+    return { id, info, events, results, agent: agent ?? NOBODY };
   }
 
   async list(): Promise<readonly string[]> {
@@ -98,6 +101,10 @@ export class FileRunStore implements RunStore {
 
   async saveResults(id: string, results: Results): Promise<void> {
     await replace(join(await this.folder(id), RESULTS), `${JSON.stringify(results, null, 2)}\n`);
+  }
+
+  async saveAgent(id: string, agent: AgentName): Promise<void> {
+    await replace(join(await this.folder(id), AGENT), `${JSON.stringify(agent, null, 2)}\n`);
   }
 
   async saveRecording(id: string, recording: Recording): Promise<void> {
@@ -115,9 +122,10 @@ export class FileRunStore implements RunStore {
     return names.flatMap((name) => RECORDING.exec(name)?.slice(1).map(Number) ?? []).sort((a, b) => a - b);
   }
 
-  private async results(folder: string): Promise<Results | null> {
+  /** What's in a file that may not be there yet. */
+  private async ours<T>(folder: string, name: string): Promise<T | null> {
     try {
-      return JSON.parse(await readFile(join(folder, RESULTS), 'utf8')) as Results; // our own file, moved into place whole
+      return JSON.parse(await readFile(join(folder, name), 'utf8')) as T; // our own file, moved into place whole
     } catch (err) {
       if (codeOf(err) === 'ENOENT') return null;
       throw err;

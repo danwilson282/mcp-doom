@@ -124,16 +124,24 @@ describe('play', () => {
     expect(saved()).toEqual(host.results);
     // It's settled: asking again doesn't change it.
     expect(await mistake(tools, 'play', { slip: 'wait 5' })).toBe(over);
-    expect(await ask(tools, 'status')).toMatch(/score: 100$/);
+    expect(await ask(tools, 'status', { model: 'x' })).toMatch(/score: 100$/);
     expect(over.length).toBeLessThan(600);
   });
 });
 
 describe('the others', () => {
   it('status: which map, how hard, how it’s going', async () => {
-    const { tools } = await seat();
+    const { host, tools } = await seat();
     await ask(tools, 'play', { slip: 'wait 5' });
-    expect(await ask(tools, 'status')).toBe('MAP01, difficulty 3 of 5\nattempt 1: playing, 5 tics in');
+    expect(await ask(tools, 'status', { model: 'claude-opus-5-6', effort: 'high' })).toBe('MAP01, difficulty 3 of 5\nattempt 1: playing, 5 tics in');
+    expect(host.agent).toEqual({ model: 'Opus 5.6', effort: 'high' });
+  });
+
+  it('status asks who’s playing until it knows', async () => {
+    const { tools } = await seat();
+    expect(await ask(tools, 'status')).toMatch(/Nobody has said which model you are.*"model"/);
+    expect(await ask(tools, 'status', { model: 'Haiku 5.5' })).not.toMatch(/Nobody/);
+    expect(await ask(tools, 'status')).not.toMatch(/Nobody/);
   });
 
   it('look: the view again, and no time passes', async () => {
@@ -213,12 +221,31 @@ describe('while it’s the user’s move', () => {
       while (host.state === 'playing') await ask(tools, 'play', { slip: 'wait 70' });
     };
     await die();
-    const answer = ask(tools, 'status');
+    const answer = ask(tools, 'status', { model: 'x' });
     await host.restart();
     expect(await answer).toBe('MAP01, difficulty 3 of 5\nattempt 1: died, 129 tics\nattempt 2: playing, 0 tics in');
     await die();
     gaveUp = true; // they've gone for lunch
     expect(await ask(tools, 'status')).toMatch(/attempt 2: died, \d+ tics\nThe user hasn't decided yet.*at the desk\. Call "status" again/);
+  });
+});
+
+describe('when the user abandons the attempt', () => {
+  it('the agent hears at its next call, and waits for them as after a death', async () => {
+    let gaveUp = false;
+    const { host, tools } = await seat({}, { hold: (decided) => (gaveUp ? Promise.resolve() : decided) });
+    await ask(tools, 'play', { slip: 'wait 5' });
+    await host.abandon();
+    const reply = await callTool(tools, 'play', { slip: 'wait 5' });
+    expect(reply.isError).toBe(true);
+    expect(reply.text).toMatch(/^The user abandoned this attempt after 5 tics\.\nWhether you get another.*at the desk/);
+    expect(await ask(tools, 'history')).toMatch(/^attempt 1, abandoned by the user; only they can restart/);
+    const answer = ask(tools, 'status', { model: 'x' });
+    await host.restart();
+    expect(await answer).toBe('MAP01, difficulty 3 of 5\nattempt 1: abandoned, 5 tics\nattempt 2: playing, 0 tics in');
+    await host.abandon();
+    gaveUp = true;
+    expect(await ask(tools, 'status')).toMatch(/The user hasn't decided yet/);
   });
 });
 
@@ -312,7 +339,7 @@ describe('how long a reply can be', () => {
   });
 
   it('status leaves out the oldest attempts', async () => {
-    const lines = (await ask(await longest(), 'status')).split('\n');
+    const lines = (await ask(await longest(), 'status', { model: 'x' })).split('\n');
     expect(lines.slice(0, 3)).toEqual(['MAP01, difficulty 3 of 5', `and ${12 - STATUS_ATTEMPTS} earlier`, expect.stringMatching(new RegExp(`^attempt ${13 - STATUS_ATTEMPTS}: died`))]);
     expect(lines.at(-1)).toMatch(/^attempt 12: playing/);
   });

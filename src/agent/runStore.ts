@@ -3,6 +3,7 @@
 // only remembers while it's running; one that writes files is in
 // platform/node/runStore.ts, as this folder may not touch a disk.
 import type { Skill } from '../core/game';
+import { type AgentName, NOBODY } from './agentName';
 import type { Journal, JournalEvent } from './journal';
 import type { Loadout } from './loadout';
 import { type Recording, recordedTics } from './recording';
@@ -22,6 +23,7 @@ export interface StoredRun {
   readonly events: readonly JournalEvent[];
   /** Null if the level was never finished. */
   readonly results: Results | null;
+  readonly agent: AgentName;
 }
 
 /** Async, because a browser's storage is. Events are only ever added. */
@@ -31,6 +33,8 @@ export interface RunStore {
   append(id: string, events: readonly JournalEvent[]): Promise<void>;
   /** Keeps what a finished run came to. */
   saveResults(id: string, results: Results): Promise<void>;
+  /** Keeps who played, in place of whoever it said before. */
+  saveAgent(id: string, agent: AgentName): Promise<void>;
   /** Rejects if there's no such run. */
   load(id: string): Promise<StoredRun>;
   /** Every run's id, oldest first. */
@@ -79,6 +83,7 @@ interface Kept {
   readonly events: JournalEvent[];
   readonly recordings: Map<number, Recording>;
   results: Results | null;
+  agent: AgentName;
 }
 
 /** Keeps runs for as long as the program runs. */
@@ -87,7 +92,7 @@ export class MemoryRunStore implements RunStore {
 
   async create(info: RunInfo): Promise<string> {
     const id = `run-${this.runs.size + 1}`;
-    this.runs.set(id, { info, events: [], recordings: new Map(), results: null });
+    this.runs.set(id, { info, events: [], recordings: new Map(), results: null, agent: NOBODY });
     return id;
   }
 
@@ -96,8 +101,8 @@ export class MemoryRunStore implements RunStore {
   }
 
   async load(id: string): Promise<StoredRun> {
-    const { info, events, results } = this.get(id);
-    return { id, info, events: [...events], results };
+    const { info, events, results, agent } = this.get(id);
+    return { id, info, events: [...events], results, agent };
   }
 
   async list(): Promise<readonly string[]> {
@@ -106,6 +111,10 @@ export class MemoryRunStore implements RunStore {
 
   async saveResults(id: string, results: Results): Promise<void> {
     this.get(id).results = results;
+  }
+
+  async saveAgent(id: string, agent: AgentName): Promise<void> {
+    this.get(id).agent = agent;
   }
 
   async saveRecording(id: string, recording: Recording): Promise<void> {

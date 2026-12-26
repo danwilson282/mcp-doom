@@ -144,3 +144,9 @@ describe('parseEvent', () => {
     expect(parseEvent(value)).toBeNull();
   });
 });
+
+it('parseEvent: an attempt can end by being abandoned', () => {
+  const event = { attempt: 1, tic: 5, kind: 'end', state: 'abandoned', by: null, east: 0, north: 0 };
+  expect(parseEvent(event)).toEqual(event);
+  expect(parseEvent({ ...event, state: 'playing' })).toBeNull();
+});

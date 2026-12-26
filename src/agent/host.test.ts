@@ -3,6 +3,7 @@ import { specRun } from '../../test/helpers/specRun';
 import { TWO_ROOM_MAP } from '../../test/helpers/twoRoomMap';
 import { type Skill, sk_easy, sk_medium, stateHash } from '../core/game';
 import { FREEDOOM_LOOKS } from './config/looks';
+import type { AgentName } from './agentName';
 import { Host, type HostMessage, type Table } from './host';
 import { Journal } from './journal';
 import { loadoutFor } from './loadout';
@@ -55,6 +56,31 @@ describe('whose move it is', () => {
     await die(host);
     await host.start('MAP02', sk_medium); // or another map altogether
     expect(host.table).toMatchObject({ map: 'MAP02', skill: sk_medium });
+  });
+
+  it('the user can abandon an attempt, and then decides as after a death', async () => {
+    const saves: string[] = [];
+    const host = new Host({ open: async (map, skill) => {
+      const table = await open(map, skill);
+      return { ...table, save: async () => void saves.push(table.run.state) };
+    } });
+    await expect(host.abandon()).rejects.toThrow(/no attempt/);
+    await host.start('MAP02', sk_easy);
+    await host.play('wait 5');
+    const heard = watched(host);
+    await host.abandon();
+    expect(host.state).toBe('abandoned');
+    const attempts = [{ number: 1, tics: 5, state: 'abandoned' }];
+    expect(heard.at(-1)).toEqual({ type: 'end', attempts, hash: stateHash(host.table!.run.game) });
+    expect(host.table!.journal.events.at(-1)).toMatchObject({ kind: 'end', state: 'abandoned', by: null, tic: 5 });
+    expect(saves.at(-1)).toBe('abandoned');
+    await expect(host.play('wait 5')).rejects.toThrow(/over/);
+    await expect(host.abandon()).rejects.toThrow(/no attempt/);
+    await host.restart();
+    expect(host.table!.run.attempts).toMatchObject([...attempts, { number: 2, state: 'playing' }]);
+    await host.abandon();
+    await host.start('MAP01', sk_easy); // or another level
+    expect(host.state).toBe('playing');
   });
 
   it('two clicks at once start one game, and a bad map leaves things as they were', async () => {
@@ -184,5 +210,43 @@ describe('waiting for the user', () => {
     await patient.wait(); // it's the agent's move: no waiting
 
     await new Host({ open }).wait(); // no `hold`, no waiting
+  });
+});
+
+describe('who’s playing', () => {
+  it('the agent says, the user can put it right, and it’s kept with the run', async () => {
+    const saved: AgentName[] = [];
+    const host = new Host({ open: async (map, skill) => ({ ...(await open(map, skill)), save: async (_, agent) => void saved.push(agent) }) });
+    const heard = watched(host);
+    expect(host.agent).toEqual({ model: null, effort: null });
+    await host.identify('agent', { model: 'claude-opus-5-6' });
+    expect(heard).toEqual([{ type: 'agent', agent: { model: 'Opus 5.6', effort: null } }]);
+    await host.start('MAP02', sk_medium); // the next run is the same agent's
+    expect(saved).toEqual([{ model: 'Opus 5.6', effort: null }]);
+
+    await host.identify('user', { model: '', effort: 'high' }); // a blank isn't an answer
+    expect(host.agent).toEqual({ model: 'Opus 5.6', effort: 'high' });
+    expect(saved.at(-1)).toEqual(host.agent);
+    await host.identify('user', { model: 'Opus 5.5', effort: 'high' });
+    await host.identify('agent', { model: 'claude-opus-5-6', effort: 'low' });
+    expect(host.agent).toEqual({ model: 'Opus 5.5', effort: 'high' });
+    expect(watched(host)[0]).toEqual({ type: 'agent', agent: host.agent }); // for a page opened late
+  });
+
+  it('the user agreeing with the agent doesn’t pin it: the agent may change model', async () => {
+    const host = new Host({ open });
+    await host.identify('agent', { model: 'opus 5.6' });
+    await host.identify('user', { model: 'Opus 5.6', effort: 'high' }); // the page sends both boxes
+    await host.identify('agent', { model: 'haiku 5.5' });
+    expect(host.agent).toEqual({ model: 'Haiku 5.5', effort: 'high' });
+  });
+
+  it('saying the same again is no news', async () => {
+    const host = new Host({ open });
+    const heard = watched(host);
+    await host.identify('agent', { model: 'opus 5.6' });
+    await host.identify('agent', { model: 'claude-opus-5-6' });
+    await host.identify('agent', {});
+    expect(heard).toHaveLength(1);
   });
 });

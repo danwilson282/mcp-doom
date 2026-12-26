@@ -13,7 +13,7 @@ import type { Mobj } from '../core/sim';
 import { NOTE_CHARS } from './config/limits';
 import type { Looks } from './config/looks';
 import { floorLook } from './config/surfaces';
-import type { Run } from './run';
+import type { Run, RunState } from './run';
 import { slipToCmds } from './slip';
 import { playTurn, type TurnResult } from './turn';
 import { inView } from './view/things';
@@ -30,6 +30,10 @@ interface Where {
   readonly north: number;
 }
 
+/** The ways an attempt can be over. */
+type Ended = Exclude<RunState, 'playing'>;
+const ENDED: readonly unknown[] = ['died', 'completed', 'abandoned'] satisfies Ended[];
+
 type Happening =
   | { readonly kind: 'start' }
   /** Where a turn ended. `facing` is in degrees: 0 is north, 90 east, as on a compass. */
@@ -43,7 +47,7 @@ type Happening =
   | { readonly kind: 'said'; readonly text: string }
   | { readonly kind: 'learned'; readonly text: string }
   /** `by`: what hurt them last, if they died. */
-  | ({ readonly kind: 'end'; readonly state: 'died' | 'completed'; readonly by: string | null } & Where);
+  | ({ readonly kind: 'end'; readonly state: Ended; readonly by: string | null } & Where);
 
 export type JournalEvent = When & Happening;
 
@@ -74,7 +78,7 @@ export function parseEvent(value: unknown): JournalEvent | null {
   if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind)) return null;
   const fields = { attempt: 'number', tic: 'number', ...FIELDS[kind as JournalEvent['kind']] };
   const ok = Object.entries(fields).every(([name, type]) => typeof record[name] === type || (type === 'string or null' && (record[name] === null || typeof record[name] === 'string')));
-  if (!ok || (kind === 'end' && record['state'] !== 'died' && record['state'] !== 'completed')) return null;
+  if (!ok || (kind === 'end' && !ENDED.includes(record['state']))) return null;
   return value as JournalEvent; // checked above, field by field
 }
 
@@ -141,7 +145,13 @@ export class Journal {
     if (tidy(text)) this.add({ kind: 'learned', text: tidy(text) });
   }
 
-  /** The next attempt, after a death (`Run#restart`). */
+  /** Ends the attempt where it stands (`Run#abandon`). */
+  abandon(): void {
+    this.run.abandon();
+    this.add({ kind: 'end', state: 'abandoned', by: null, ...this.where() });
+  }
+
+  /** The next attempt (`Run#restart`). */
   restart(): void {
     this.run.restart();
     this.start();

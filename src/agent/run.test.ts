@@ -105,6 +105,19 @@ describe('Run', () => {
     ]);
   });
 
+  it('one that’s abandoned is over, there and then, and can be restarted', () => {
+    const run = play(EXIT_LINE);
+    run.tick(WAIT);
+    run.abandon();
+    expect(run.attempts).toEqual([{ number: 1, tics: 1, state: 'abandoned' }]);
+    expect(() => run.tick(WAIT)).toThrow(/abandoned/);
+    expect(() => run.abandon()).toThrow(/abandoned/);
+    run.restart();
+    expect(run.attempts).toEqual([{ number: 1, tics: 1, state: 'abandoned' }, { number: 2, tics: 0, state: 'playing' }]);
+    until(run, RIGHT);
+    expect(() => run.abandon()).toThrow(/completed/); // too late
+  });
+
   it('only a death can be restarted: not a life still going, not a finished run', () => {
     const run = play(EXIT_LINE);
     expect(() => run.restart()).toThrow(/playing/);

@@ -118,6 +118,12 @@ The page: the canvas, the panel and the buttons. The end-to-end test starts the 
 
 `openTable` became `openHost`. The map on the command line is now optional: leave it out, and you pick one on the page.
 
+### Abandoning an attempt (added after Lesson 70)
+
+A death isn't the only way an attempt can go wrong: an agent can walk in circles for an hour. **Abandon this attempt** ends it, after asking if you're sure. The game itself has no such idea, so it's the run that remembers (`Run#abandon`), and the agent is told at its next call. After that it's the same as a death: you decide what's next.
+
+![The control room asking whether to abandon the attempt](img/65-abandon.png)
+
 ## Gotchas & vanilla quirks
 
 - **Localhost isn't private by itself.** Any website open in your browser can send requests to your own computer. So the server refuses requests from another site's page, posts that aren't JSON, and requests that call it by any name but its own. That last one stops a trick called DNS rebinding, where a site points its own name at your computer.

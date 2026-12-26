@@ -23,6 +23,7 @@ export interface Score {
   readonly kills: number;
   readonly time: number;
   readonly health: number;
+  /** Attempts before this one: lives lost, or attempts the user abandoned. */
   readonly deaths: number;
   /** What the difficulty and the level multiply the mark by. */
   readonly difficulty: number;
@@ -64,7 +65,7 @@ export function figuresOf({ player, world, map }: Game): Figures {
 
 const clamp = (share: number): number => Math.min(Math.max(share, 0), 1);
 
-/** The score for a level finished with these figures, after this many deaths. */
+/** The score for a level finished with these figures, after this many attempts that didn't. */
 export function scoreOf({ kills, maxkills, time, par, health }: Figures, deaths: number, { map, skill }: { map: string; skill: Skill }): Score {
   const pars = time / TICRATE / (par ?? DEFAULT_PAR);
   const points = {
@@ -112,7 +113,7 @@ export function resultRows({ map, skill, figures, score, attempts, tics, calls }
     ['kills', `${figures.kills} of ${figures.maxkills}`, points('kills')],
     ['time', `${clock(figures.time / TICRATE)}, ${par === null ? 'no par' : `par ${clock(par)}`}`, points('time')],
     ['health', `${figures.health}`, points('health')],
-    ['deaths', `${score.deaths}`, score.deaths ? times(DEATH_FACTOR ** score.deaths) : ''],
+    ['restarts', `${score.deaths}`, score.deaths ? times(DEATH_FACTOR ** score.deaths) : ''],
     ['difficulty', `${skill + 1} of 5`, times(score.difficulty)],
     ['level', map, times(score.level)],
     ['items', `${figures.items} of ${figures.maxitems}`, ''],

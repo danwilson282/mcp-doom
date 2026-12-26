@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describeRunStore, EVENTS, INFO, recordingOf } from '../../../test/helpers/runStoreContract';
+import { EVENTS, INFO, recordingOf } from '../../../test/helpers/runFixtures';
+import { describeRunStore } from '../../../test/helpers/runStoreContract';
 import { FileRunStore } from './runStore';
 
 const folders: string[] = [];
@@ -36,7 +37,7 @@ describe('FileRunStore', () => {
     const root = folder();
     const id = await new FileRunStore(root, NOON).create(INFO);
     await new FileRunStore(root).append(id, EVENTS);
-    expect(await new FileRunStore(root).load(id)).toEqual({ id, info: INFO, events: EVENTS, results: null });
+    expect(await new FileRunStore(root).load(id)).toEqual({ id, info: INFO, events: EVENTS, results: null, agent: { model: null, effort: null } });
   });
 
   it('a last line cut short by a crash costs that line; anything else wrong is an error', async () => {
