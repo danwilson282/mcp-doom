@@ -4,18 +4,23 @@ import { join } from 'node:path';
 import { shortWad } from '../test/helpers/shortWad';
 import type { Host } from '../src/agent/host';
 import { MemoryRunStore } from '../src/agent/runStore';
-import { RESULTS_TICS } from '../src/agent/config/limits';
+import { CREDITS_TICS, RESULTS_TICS, TITLE_TICS } from '../src/agent/config/limits';
 import { sk_medium } from '../src/core/game';
 import type {} from '../src/platform/browser/control/main'; // types window.__control
+import { LINGER, MELT_TICS } from '../src/platform/browser/control/replay';
 import { type ControlRoom, openControlRoom } from '../src/platform/mcp/controlRoom';
 import { openHost } from '../src/platform/mcp/server';
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const REMARK = 'Found the way out! Did you SEE that?';
 
-/** Plays the video on the page, muted, and measures it. */
-const measure = (page: Page) =>
-  page.evaluate(async () => {
+/** Before the game, and after its last picture, in seconds. */
+const OPENING = (TITLE_TICS + MELT_TICS) / 35;
+const CLOSING = (MELT_TICS + RESULTS_TICS + MELT_TICS + CREDITS_TICS) / 35;
+
+/** Plays the video on the page, muted, and measures it. `moments` are when to take a picture of it, in seconds from the start, or if below 0, from the end. */
+const measure = (page: Page, moments: readonly number[] = []) =>
+  page.evaluate(async (when) => {
     const blob = await (await fetch(document.querySelector<HTMLAnchorElement>('#download')!.href)).blob();
     const video = document.createElement('video');
     video.muted = true;
@@ -42,17 +47,23 @@ const measure = (page: Page) =>
     await event('ended');
     /** How different the last picture is from the first, on average, out of 255. */
     const last = picture();
-    const brightness = (data: Uint8ClampedArray): number => data.reduce((sum, value) => sum + value, 0) / data.length;
+    const brightness = (data: Uint8ClampedArray): number => data.reduce((sum, value, i) => sum + (i % 4 === 3 ? 0 : value), 0) / data.length; // not the alpha
     const change = last.reduce((sum, value, i) => sum + Math.abs(value - first[i]!), 0) / first.length;
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const lastPicture = canvas.toDataURL('image/png').split(',')[1]!;
+    const seconds = video.currentTime;
+    const pictures: string[] = [];
+    for (const moment of when) {
+      video.currentTime = moment < 0 ? seconds + moment : moment;
+      await event('seeked');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      pictures.push(canvas.toDataURL('image/png').split(',')[1]!);
+    }
     const samples = (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
     let loudest = 0;
     for (const sample of samples) loudest = Math.max(loudest, Math.abs(sample));
-    return { type: blob.type, size: blob.size, width: video.videoWidth, height: video.videoHeight, seconds: video.currentTime, colours: colours.size, change, dimmer: brightness(last) / brightness(first), lastPicture, soundSeconds: samples.length / 48000, loudest };
-  });
+    return { type: blob.type, size: blob.size, width: video.videoWidth, height: video.videoHeight, seconds, colours: colours.size, change, dimmer: brightness(last) / brightness(first), pictures, soundSeconds: samples.length / 48000, loudest };
+  }, moments);
 
 test.describe('the end of a level', () => {
   test.skip(!existsSync(FREEDOOM2), 'wads/freedoom2.wad not present (see wads/README.md)');
@@ -92,21 +103,25 @@ test.describe('the end of a level', () => {
     await expect(page.getByTestId('replay')).toContainText(/Video: \d+%, ready in \d+:\d\d/);
     await expect.poll(done).toBeGreaterThan(early);
     const end = page.getByTestId('end');
-    await expect(end).toContainText('Your video is ready', { timeout: 20_000 });
+    await expect(end).toContainText('Your video is ready', { timeout: 40_000 });
     await expect(bar).toBeHidden();
     expect(await page.evaluate(() => window.__control!.problem())).toBeNull();
     await page.screenshot({ path: 'docs/lessons/img/68-end-of-level.png' });
 
-    const video = await measure(page);
+    const credits = CREDITS_TICS / 35;
+    const video = await measure(page, [1, TITLE_TICS / 35 + 0.6, OPENING + 1, -(credits + RESULTS_TICS / 35 + MELT_TICS / 35 + 0.5), -(credits + MELT_TICS / 35 + 1), -1]);
     expect(video).toMatchObject({ width: 960, height: 720, type: expect.stringMatching(/^video\/(mp4|webm)/) });
-    // The attempt, at least the two seconds it lingers, and the results.
-    const least = tics / 35 + 2 + RESULTS_TICS / 35;
+    // The title, the attempt, at least the two seconds it lingers, the results and the name.
+    const least = OPENING + tics / 35 + 2 + CLOSING;
     for (const length of [video.seconds, video.soundSeconds]) {
       expect(length).toBeGreaterThan(least - 0.7);
       expect(length).toBeLessThan(least + 2.5);
     }
-    writeFileSync('docs/lessons/img/69-video-results.png', Buffer.from(video.lastPicture, 'base64'));
-    expect(video.dimmer).toBeLessThan(0.9); // the results, on a darkened picture
+    [null, '68-video-melt', null, null, '69-video-results', '68-video-credits'].forEach((name, i) => {
+      if (name) writeFileSync(`docs/lessons/img/${name}.png`, Buffer.from(video.pictures[i]!, 'base64'));
+    });
+    expect(new Set(video.pictures).size).toBe(6);
+    expect(video.dimmer).toBeLessThan(0.5); // a name on black, after a bright title
     expect((video.size * 60) / video.seconds).toBeLessThan(25e6); // a minute of it
     expect(video.colours).toBeGreaterThan(30); // a picture, not black
     expect(video.loudest).toBeGreaterThan(0.02);
@@ -146,11 +161,11 @@ test.describe('the end of a level', () => {
     await page.waitForTimeout(3000);
     expect(await page.evaluate(() => window.__control!.shownTics())).toBe(stood);
     await hide(false);
-    await expect(end).toContainText('Your video is ready', { timeout: 20_000 });
+    await expect(end).toContainText('Your video is ready', { timeout: 40_000 });
     expect(await page.evaluate(() => window.__control!.screenHash())).toBe(before);
     const { change, seconds, soundSeconds } = await measure(page);
     expect(change).toBeGreaterThan(5); // not the picture that was up before it
-    for (const length of [seconds, soundSeconds]) expect(length).toBeLessThan(tics / 35 + 2 + RESULTS_TICS / 35 + 2.5);
+    for (const length of [seconds, soundSeconds]) expect(length).toBeLessThan(OPENING + tics / 35 + 2 + CLOSING + 2.5);
   });
 
   // Safari does both of these when it won't start the sound.
@@ -166,7 +181,7 @@ test.describe('the end of a level', () => {
     // By itself it won't show a silent one: a click may be all it needs.
     await expect(end).toContainText('The agent finished the level!', { timeout: 15_000 });
     await end.getByRole('button', { name: 'Watch the replay' }).click();
-    await expect(end).toContainText('Your video is ready', { timeout: 25_000 });
+    await expect(end).toContainText('Your video is ready', { timeout: 40_000 });
     await expect(end).toContainText('no sound');
   });
 
@@ -179,9 +194,47 @@ test.describe('the end of a level', () => {
     await expect(page.getByTestId('now')).toHaveText('The agent is thinking');
     await finishLevel();
     const end = page.getByTestId('end');
-    await expect(end).toContainText('Finishing the video', { timeout: 20_000 });
+    await expect(end).toContainText('Finishing the video', { timeout: 40_000 });
     await expect(end).toContainText('couldn’t make the video', { timeout: 10_000 });
     await expect(end.getByRole('button', { name: 'Watch again' })).toBeVisible();
+  });
+
+  // Safari may copy one canvas to another later than it's asked to. If the first has been drawn on again by then, it copies that.
+  test('each melt has both its pictures, even in a browser that puts off its drawing', async ({ page }) => {
+    await host.start('MAP01', sk_medium);
+    const tics = await finishLevel();
+    /** The screen, 20 tics into each of the last two melts. */
+    const melts = async (late: boolean): Promise<string[]> => {
+      await page.goto(room.url);
+      await page.waitForFunction(() => window.__control !== undefined);
+      await page.evaluate(() => window.__control!.pause());
+      await page.getByRole('button', { name: 'Watch', exact: true }).click();
+      await expect(page.getByTestId('replay')).toContainText('Filming');
+      return page.evaluate(([putOff, ...waits]) => {
+        const { drawImage } = CanvasRenderingContext2D.prototype;
+        return waits.map((wait) => {
+          const waiting: (() => void)[] = [];
+          if (putOff) {
+            CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+              waiting.push(() => Reflect.apply(drawImage, this, args));
+            };
+          }
+          window.__control!.runTics(wait);
+          CanvasRenderingContext2D.prototype.drawImage = drawImage;
+          for (const draw of waiting) draw();
+          const { width, height } = document.querySelector<HTMLCanvasElement>('#screen')!;
+          // Without the middle, where the address is: writing isn't put off here, so it would come out under the rest.
+          const copy = document.createElement('canvas');
+          copy.width = width;
+          copy.height = height * 0.55;
+          copy.getContext('2d')!.drawImage(document.querySelector<HTMLCanvasElement>('#screen')!, 0, 0);
+          return copy.toDataURL();
+        });
+      }, [late, TITLE_TICS + MELT_TICS + tics + LINGER + 20, MELT_TICS + RESULTS_TICS] as const);
+    };
+    const usual = await melts(false);
+    expect(new Set(usual).size).toBe(2);
+    expect((await melts(true)).map((picture, i) => picture === usual[i])).toEqual([true, true]);
   });
 
   test('an earlier run’s replay ends on its results too; one that wasn’t finished has none', async ({ page }) => {
@@ -198,7 +251,7 @@ test.describe('the end of a level', () => {
         window.__control!.pause();
         window.__control!.runTics(n);
         return window.__control!.results();
-      }, length);
+      }, TITLE_TICS + MELT_TICS + length);
     };
     // Past the last picture and the last words, by a second.
     expect(await watch(`MAP01 #1: completed, ${(tics / 35).toFixed(1)} s`, tics + 105 + 35)).toBe(true);

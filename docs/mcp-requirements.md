@@ -56,7 +56,7 @@ Numbers marked *(tunable)* are starting values. Each lives in a config file, so 
 
 - **D1.** Every attempt is recorded the way a demo is: the start and the inputs, not pictures. Our file also holds the loadout and the comments, which the original demo format has no room for.
 - **D2.** The replay plays in the engine, with the comments overlaid.
-- **D3.** When a level ends, the user is shown the replay with its commentary and sound, and can **download it as a video**. A finished level's video ends on its results and score, for five seconds *(tunable)*.
+- **D3.** When a level ends, the user is shown the replay with its commentary and sound, and can **download it as a video**. It opens on the title picture (`MCP-Doom.png`) for two seconds, then the game. A finished level's results and score follow, for five seconds, and it closes on the project's name and address, for three *(all tunable)*. Each melts into the next, as the original's screens do.
 - **D4.** Earlier attempts, including the ones that ended in death, can be replayed and downloaded too.
 
 ## Score

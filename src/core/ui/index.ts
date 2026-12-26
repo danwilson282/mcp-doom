@@ -56,4 +56,4 @@ export { defaultOptions, type Options } from './options';
 export { playerPalette } from './screenFlash';
 export { FACE_LUMPS, loadStatusBar, ST_HEIGHT, ST_Y, StatusBar, type StatusBarGraphics } from './statusbar';
 export { loadTitlePictures, Title, type TitlePictures } from './title';
-export { Wipe } from './wipe';
+export { Melt, Wipe } from './wipe';

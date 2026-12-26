@@ -16,6 +16,7 @@ import { type Results, resultRows } from '../../../agent/score';
 import type { Stopped } from '../../../agent/turn';
 import { TICRATE } from '../../../core/game';
 import { SCREENHEIGHT, SCREENWIDTH } from '../../../core/render/Framebuffer';
+import posterUrl from '../../../../MCP-Doom.png';
 import { type Font, loadFont } from '../../../core/ui/font';
 import { Wad } from '../../../core/wad';
 import type { RoomMessage } from '../../mcp/controlRoom';
@@ -24,11 +25,14 @@ import { blit, buildPaletteLut } from '../blit';
 import { TicClock } from '../loop';
 import { fitCanvas } from '../scale';
 import { drawCaptions } from './captions';
+import { drawAddress, drawCredits } from './credits';
 import { LiveView, tempo } from './live';
-import { type Ending, Replay } from './replay';
+import { contain, drawMelt } from './melt';
+import { type Ending, Replay, type Scene } from './replay';
 import { drawResultsCard, markText, scoreText } from './resultsCard';
 import { ReadySound, ReplaySound } from './sound';
-import { pickFormat, type VideoFormat, videoName, VideoRecorder } from './video';
+import { pickFormat, VIDEO_HEIGHT, VIDEO_WIDTH, type VideoFormat, videoName, VideoRecorder } from './video';
+import { within } from './within';
 
 /** For the end-to-end tests. */
 export interface ControlHook {
@@ -94,11 +98,32 @@ const boardLevel = find('boardLevel', HTMLSelectElement);
 const boardEmpty = find('boardEmpty', HTMLElement);
 const boardTable = find('standings', HTMLTableElement);
 
+/** A canvas to draw on, out of sight. */
+function newCanvas(width: number, height: number): CanvasRenderingContext2D {
+  const element = document.createElement('canvas');
+  element.width = width;
+  element.height = height;
+  return element.getContext('2d', { alpha: false })!;
+}
 canvas.width = SCREENWIDTH;
 canvas.height = SCREENHEIGHT;
-const ctx = canvas.getContext('2d')!;
-const image = ctx.createImageData(SCREENWIDTH, SCREENHEIGHT);
-const words = new Uint32Array(image.data.buffer);
+const stageCtx = canvas.getContext('2d')!;
+/** The game's picture, on its way to a canvas. */
+function newFrame(): { readonly image: ImageData; readonly words: Uint32Array } {
+  const image = stageCtx.createImageData(SCREENWIDTH, SCREENHEIGHT);
+  return { image, words: new Uint32Array(image.data.buffer) };
+}
+type Frame = ReturnType<typeof newFrame>;
+const stageFrame = newFrame();
+/**
+ * One side of a melt, as big as the video: the title picture has detail to
+ * lose. Each side has a small canvas and a frame of its own. Safari copies a
+ * canvas some time after it's asked to, so if both sides shared one, both
+ * would come out as whichever was drawn last.
+ */
+const newSheet = () => ({ large: newCanvas(VIDEO_WIDTH, VIDEO_HEIGHT), small: newCanvas(SCREENWIDTH, SCREENHEIGHT), frame: newFrame() });
+type Sheet = ReturnType<typeof newSheet>;
+const sheets = [newSheet(), newSheet()] as const;
 
 let connected = false;
 /** Who's playing, as far as anyone's said. */
@@ -250,16 +275,66 @@ function drawEnd(set: (element: HTMLElement, text: string) => void): void {
   }
 }
 
-function drawGame(view: LiveView<HeadlessGame>): void {
+/** What a replay opens on, or null if it won't load. */
+const poster = attemptTo(async () => {
+  const picture = new Image();
+  picture.src = posterUrl;
+  await within(picture.decode(), 5000, 'the title picture didn’t load');
+  return picture;
+});
+let posterPicture: HTMLImageElement | null = null;
+void poster.then((picture) => (posterPicture = picture));
+
+/** Draws the game, or a screen that goes over it, on `ctx`, by way of `frame`. */
+function drawFrame(ctx: CanvasRenderingContext2D, { image, words }: Frame, playing: HeadlessGame, view: LiveView<HeadlessGame>, scene: Scene): void {
+  const { framebuffer, palette } = playing.screen(); // the next look draws over whatever we add
+  const card = scene === 'results' ? replay?.ending : null;
+  const plain = font && (card || scene === 'credits');
+  if (font && card) drawResultsCard(framebuffer, font, shades, card);
+  else if (font && scene === 'credits') drawCredits(framebuffer, font);
+  else if (font) drawCaptions(framebuffer, font, view.captions.shown);
+  blit(framebuffer, buildPaletteLut(plain ? plainPalette : palette), words);
+  ctx.putImageData(image, 0, 0);
+}
+
+/** Draws a scene as big as the video. */
+function drawSheet({ large: sheet, small, frame }: Sheet, playing: HeadlessGame, view: LiveView<HeadlessGame>, scene: Scene): HTMLCanvasElement {
+  if (scene === 'title' && posterPicture) {
+    const { x, y, width, height } = contain(posterPicture.naturalWidth, posterPicture.naturalHeight, VIDEO_WIDTH, VIDEO_HEIGHT);
+    sheet.fillStyle = '#000';
+    sheet.fillRect(0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
+    sheet.imageSmoothingEnabled = true;
+    sheet.imageSmoothingQuality = 'high';
+    sheet.drawImage(posterPicture, x, y, width, height);
+  } else {
+    drawFrame(small, frame, playing, view, scene);
+    sheet.imageSmoothingEnabled = false; // sharp blocks, not a blur
+    sheet.drawImage(small.canvas, 0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
+    if (scene === 'credits') drawAddress(sheet);
+  }
+  return sheet.canvas;
+}
+
+/** Changing a canvas's size clears it, so only if it's different. */
+function resizeStage(width: number, height: number): void {
+  if (canvas.width === width && canvas.height === height) return;
+  canvas.width = width;
+  canvas.height = height;
+}
+
+/** The picture: `scene`, or `from` melting into it. */
+function drawStage(view: LiveView<HeadlessGame>, scene: Scene = 'game', from: Scene | null = null, fallen: readonly number[] = []): void {
   canvas.classList.toggle('empty', !view.game);
   if (!view.game) return;
-  const { framebuffer, palette } = view.game.screen();
-  const card = view === replay?.view ? replay.card : null;
-  // Either is drawn over by the next look.
-  if (font && card) drawResultsCard(framebuffer, font, shades, card);
-  else if (font) drawCaptions(framebuffer, font, view.captions.shown);
-  blit(framebuffer, buildPaletteLut(card ? plainPalette : palette), words);
-  ctx.putImageData(image, 0, 0);
+  if ((scene === 'game' || scene === 'results') && !from) {
+    resizeStage(SCREENWIDTH, SCREENHEIGHT);
+    drawFrame(stageCtx, stageFrame, view.game, view, scene);
+    return;
+  }
+  resizeStage(VIDEO_WIDTH, VIDEO_HEIGHT);
+  const to = drawSheet(sheets[0], view.game, view, scene);
+  if (from) drawMelt(stageCtx, drawSheet(sheets[1], view.game, view, from), to, fallen, SCREENHEIGHT);
+  else stageCtx.drawImage(to, 0, 0);
 }
 
 function fit(): void {
@@ -341,9 +416,10 @@ async function watchRecording(which: string, asked: boolean): Promise<void> {
     const finish = await attemptTo(() => endingFor(which, chosen));
     const sound = speakers && (await attemptTo(() => ReplaySound.open(lumps, workletUrl, speakers)));
     if (!asked && !sound) return;
-    drawGame(view); // or the film would open on the picture that was up before
+    const titled = (await poster) !== null;
+    drawStage(view, titled ? 'title' : 'game'); // or the film would open on the picture that was up before
     const camera = format && (await attemptTo(() => new VideoRecorder(canvas, sound?.stream ?? null, format)));
-    replay = new Replay(chosen, view, sound, camera, finish);
+    replay = new Replay(chosen, view, sound, camera, finish, titled);
     watched = which;
     if (document.hidden) replay.pause();
     clock.reset(); // it starts now, not when we began loading it
@@ -505,7 +581,7 @@ function runTic(): void {
   replay?.tick();
 }
 function draw(): void {
-  drawGame(showing());
+  drawStage(showing(), replay?.scene, replay?.from, replay?.fallen);
   drawPanel();
 }
 
@@ -530,7 +606,7 @@ window.__control = {
   problem: () => showing().problem,
   shownTics: () => showing().tic,
   captions: () => showing().captions.shown,
-  results: () => Boolean(replay?.card),
+  results: () => replay?.scene === 'results',
   pause: () => {
     paused = true;
   },

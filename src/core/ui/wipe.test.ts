@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { Random } from '../math/random';
 import { Framebuffer } from '../render/Framebuffer';
-import { meltOffsets, Wipe } from './wipe';
+import { Melt, meltOffsets, Wipe } from './wipe';
 
 describe('meltOffsets (wipe_initMelt)', () => {
   it('is the same every time from the same place in M_Random, and takes 320 rolls', () => {
@@ -18,6 +18,15 @@ describe('meltOffsets (wipe_initMelt)', () => {
     for (let i = 1; i < y.length; i++) expect(Math.abs(y[i]! - y[i - 1]!)).toBeLessThanOrEqual(1);
     expect(Math.min(...y)).toBeGreaterThanOrEqual(-15);
     expect(Math.max(...y)).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('Melt', () => {
+  it('is how far each strip has fallen, for a picture of any kind', () => {
+    const melt = new Melt(200, new Random());
+    expect(melt.fallen).toEqual(meltOffsets(new Random()));
+    while (!melt.ticker());
+    expect(new Set(melt.fallen)).toEqual(new Set([200]));
   });
 });
 
