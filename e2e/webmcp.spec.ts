@@ -72,6 +72,15 @@ test.describe('the WebMCP page, as static files', () => {
     const page = await plain.newPage();
     await page.goto(url);
     await expect(page.getByTestId('tools')).toContainText('This browser doesn’t have WebMCP');
+    // And how to get one that does, in view, even with a game open and the panel full.
+    const instructions = page.getByRole('link', { name: 'How to connect an agent' });
+    await expect(instructions).toBeInViewport({ ratio: 1 });
+    if (existsSync(FREEDOOM2)) {
+      await page.getByLabel('WAD file').setInputFiles(FREEDOOM2);
+      await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+      await expect(page.getByTestId('tools')).toBeInViewport({ ratio: 1 });
+      await expect(instructions).toBeInViewport({ ratio: 1 });
+    }
     await plain.close();
   });
 
