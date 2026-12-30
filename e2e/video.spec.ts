@@ -9,7 +9,7 @@ import { sk_medium } from '../src/core/game';
 import type {} from '../src/platform/browser/control/main'; // types window.__control
 import { LINGER, MELT_TICS } from '../src/platform/browser/control/replay';
 import { type ControlRoom, openControlRoom } from '../src/platform/mcp/controlRoom';
-import { openHost } from '../src/platform/mcp/server';
+import { openHost } from '../src/agent/openHost';
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 const REMARK = 'Found the way out! Did you SEE that?';

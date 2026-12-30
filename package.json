@@ -16,13 +16,15 @@
     "check": "npm run typecheck && npm test && npm run test:e2e",
     "wad-info": "tsx tools/wad-info.ts",
     "demo-trace": "tsx tools/demo-trace.ts",
-    "mcp": "tsx src/platform/mcp/server.ts"
+    "mcp": "tsx src/platform/mcp/server.ts",
+    "build:webmcp": "vite build --config vite.webmcp.config.ts"
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
     "@playwright/test": "^1.66.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
+    "fake-indexeddb": "^6.2.9",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "tsx": "^4.23.16",

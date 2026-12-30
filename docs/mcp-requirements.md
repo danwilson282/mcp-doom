@@ -90,4 +90,4 @@ Numbers marked *(tunable)* are starting values. Each lives in a config file, so 
 - **An agent with other tools could cheat.** One with file access could read the map from the WAD, or this source code. For a fair benchmark, run it outside this repo with only these tools allowed.
 - **The video takes as long as the attempt.** It's recorded from the replay as it plays, so three minutes of play take three minutes, with the tab left visible.
 - **Sharing videos.** A video shows the WAD's artwork. Freedoom's licence allows sharing it; a commercial WAD's may not.
-- **WebMCP is experimental.** Chrome [planned a trial](https://groups.google.com/a/chromium.org/g/blink-dev/c/gmYffo5WOE8) for versions 149 to 156. We haven't confirmed its current state, so Lesson 71 starts by checking.
+- **WebMCP is experimental.** Checked on 30 December 2026: Chrome has it behind a flag, or with an origin trial token from version 149 to 166, and plans to ship it in 162. The draft standard has since changed its shape. Lesson 71's notes have the details.

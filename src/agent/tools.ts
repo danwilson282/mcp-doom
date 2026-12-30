@@ -30,6 +30,8 @@ export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly inputs: Readonly<Record<string, Input>>;
+  /** Whether it answers with a picture, for adapters that can't pass one on. */
+  readonly picture?: true;
   /** Given inputs that have been checked. A mistake throws, with a message that says what to do instead. */
   readonly run: (inputs: Readonly<Record<string, string | number | undefined>>) => Said | Promise<Said>;
 }
@@ -158,12 +160,14 @@ export function createTools(host: Host): readonly Tool[] {
     },
     {
       name: 'screenshot',
+      picture: true,
       description: 'The view as a picture. Good for telling what something is, or making sense of an odd room. Costs no game time.',
       inputs: { size: { type: 'string', choices: SCREENSHOT_SIZES, description: '"original", 320 by 200, if you leave it out; "small" is half as big each way: fewer tokens, less detail.' } },
       run: ({ size }) => ({ text: 'what you see now', picture: seated().screenshot(size === 'small' ? 'small' : 'original') }),
     },
     {
       name: 'map',
+      picture: true,
       description: 'A picture of the level from above, showing only the walls you have seen so far in this attempt. Good when you are lost, or looking for a way you haven\'t tried. Costs no game time.',
       inputs: {},
       run: () => {

@@ -5,7 +5,7 @@ import { HeadlessGame, type Snapshot } from '../../../agent/HeadlessGame';
 import type { HostMessage } from '../../../agent/host';
 import { emptyTicCmd, sk_hard } from '../../../core/game';
 import { makeRecording, type Recording } from '../../../agent/recording';
-import { openHost } from '../../mcp/server';
+import { openHost } from '../../../agent/openHost';
 import { RESULTS } from '../../../../test/helpers/runFixtures';
 import type { RunState } from '../../../agent/run';
 import { MemoryRunStore } from '../../../agent/runStore';

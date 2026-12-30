@@ -9,7 +9,7 @@ import { MemoryRunStore } from '../src/agent/runStore';
 import { scoreOf } from '../src/agent/score';
 import { type Skill, sk_hard, sk_medium } from '../src/core/game';
 import { openControlRoom } from '../src/platform/mcp/controlRoom';
-import { openHost } from '../src/platform/mcp/server';
+import { openHost } from '../src/agent/openHost';
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');
 

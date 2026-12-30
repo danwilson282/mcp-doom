@@ -55,6 +55,7 @@ src/
     config/             # its tunable numbers, data only
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
+      webmcp/           # a page of static files with no server: offers `src/agent/tools.ts` to the browser's own agent (WebMCP); runs and the WAD in IndexedDB
       control/          # the control-room page: plays the agent's inputs on its own copy of the game, live or from a recording, with captions; a replay has sound and is filmed for download
     node/               # Session: the headless game plus PNG files; FileRunStore: runs kept on disk under `runs/` (gitignored); for the MCP server
     mcp/                # the MCP server: a thin adapter over `src/agent/tools.ts`, plus the control room's web server; stdout is the protocol's, so log to stderr
@@ -110,6 +111,7 @@ Write our own idiomatic TypeScript from the specs and our own understanding. Don
   - `npx tsx tools/agent-view.ts [wad] [map] [folder]`: one moment as an agent is told it (text), as a player sees it and as rays on the automap (PNGs in `headless/`; added in Lesson 62)
   - `npm run --silent mcp -- [wad] [map] [difficulty 1-5]`: the MCP server over stdio, for an agent's program to start; without `--silent`, npm's banner breaks the protocol (added in Lesson 64). It also serves the control room at http://localhost:1993 (`MCP_DOOM_PORT`; another port if it's taken), where the user picks the map if none is given (added in Lesson 65)
   - `npx tsx tools/agent-cost.ts runs/<folder> [--every 10,25]`: what a recorded run cost its agent in tokens, by tool, and with its context cleared at different intervals; run it before and after changing a reply (added in Lesson 70)
+  - `npm run build:webmcp`: builds the WebMCP page into `dist/webmcp` (gitignored), as static files with no WAD in them; `npx vite preview --config vite.webmcp.config.ts` serves it (added in Lesson 71)
   - `npm run check`: typecheck + test + test:e2e (used by `/finish-lesson`)
 
 ## Testing conventions

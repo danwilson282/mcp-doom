@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MCP-Doom in the browser</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 14px/1.5 monospace; }
+      body { display: flex; }
+      #stage { flex: 1; min-width: 0; display: grid; place-items: center; overflow: hidden; }
+      /* Each source pixel stays a sharp block. */
+      #screen { display: block; image-rendering: pixelated; }
+      #screen.empty { visibility: hidden; }
+      #panel { box-sizing: border-box; width: 300px; padding: 16px; background: #111; border-left: 1px solid #333; overflow-y: auto; }
+      h1 { margin: 0 0 16px; font-size: 14px; color: #888; }
+      h2 { margin: 20px 0 4px; font-size: 14px; color: #888; }
+      p { margin: 0; }
+      a { color: #8f8; }
+      #now { font-size: 16px; font-weight: bold; color: #8f8; }
+      #problem { color: #f88; }
+      #turn, #attempts, #runs { white-space: pre-line; overflow-wrap: anywhere; }
+      label { display: grid; grid-template-columns: 90px minmax(0, 1fr); margin: 8px 0; }
+      #pick label { display: block; }
+      select, input, button { font: inherit; box-sizing: border-box; padding: 4px 8px; background: #222; color: #eee; border: 1px solid #555; }
+      input { width: 100%; }
+      button { width: 100%; margin-top: 8px; cursor: pointer; }
+      button:hover { background: #333; }
+      button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #8f8; }
+      .note { margin-top: 20px; color: #888; }
+      [hidden] { display: none !important; } /* whatever else says how to show it */
+    </style>
+  </head>
+  <body>
+    <main id="stage"><canvas id="screen" class="empty" aria-label="The agent's game"></canvas></main>
+    <aside id="panel">
+      <h1>MCP-Doom in the browser</h1>
+      <p id="now" role="status">Loading</p>
+      <p id="level"></p>
+      <p id="problem" role="alert"></p>
+      <button id="abandon" hidden>Abandon this attempt</button>
+      <button id="restart" hidden>Give it another attempt</button>
+      <section id="history" hidden>
+        <h2>Last turn</h2>
+        <p id="turn" data-testid="turn"></p>
+        <h2>Attempts</h2>
+        <p id="attempts"></p>
+      </section>
+      <form id="start" hidden>
+        <h2>New run</h2>
+        <label>Map <select id="map"></select></label>
+        <label>Difficulty
+          <select id="skill">
+            <option value="1">1, easiest</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="5">5, hardest</option>
+          </select>
+        </label>
+        <button>Start</button>
+      </form>
+      <section id="pick" hidden>
+        <h2>Game file</h2>
+        <p id="wad" data-testid="wad"></p>
+        <label>WAD file <input id="file" type="file" accept=".wad,.WAD" /></label>
+        <p>Don't have one? <a href="https://freedoom.github.io/download.html">Freedoom</a> is free.</p>
+      </section>
+      <h2>Tools for your browser's agent</h2>
+      <p id="tools" data-testid="tools"></p>
+      <section id="earlier" hidden>
+        <h2>Earlier runs on this WAD</h2>
+        <p id="runs" data-testid="runs"></p>
+      </section>
+      <p class="note">The WAD and the runs stay in this browser. <a href="https://github.com/danwilson282/mcp-doom">Source code</a>, GPL-2.0-or-later.</p>
+    </aside>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
