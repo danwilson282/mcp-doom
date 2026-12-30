@@ -146,7 +146,7 @@ Upload it from your computer like this if you're offering a WAD. If Cloudflare b
 
 Then use the site's address in place of `http://localhost:4173` above. For agents in a visitor's own Chrome, the site also needs an [origin trial token](https://developer.chrome.com/origintrials/#/register_trial/4163014905550602241).
 
-A WAD that you pick, and the runs, stay in that browser. There's no replay, video or leaderboard on this page yet, and the agent gets no screenshots or map from the game's tools. More in [the lesson's notes](docs/lessons/71-webmcp.md).
+The page has the same live view, replays, videos and leaderboard as the control room above. Everything is kept in the visitor's own browser: the WAD they picked, every run, and a leaderboard of their runs alone. Clearing the site's data deletes it. The agent gets no screenshots or map from the game's tools here. More in [the lesson's notes](docs/lessons/71-webmcp.md).
 
 ## Why this exists
 

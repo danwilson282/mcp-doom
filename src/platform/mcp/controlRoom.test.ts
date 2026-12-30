@@ -10,7 +10,8 @@ import { wadHash } from '../../agent/recording';
 import { MemoryRunStore } from '../../agent/runStore';
 import { loadoutFor } from '../../agent/loadout';
 import { stateHash } from '../../core/game';
-import { type ControlRoom, openControlRoom, type RoomMessage } from './controlRoom';
+import type { RoomMessage } from '../browser/control/backend';
+import { type ControlRoom, openControlRoom } from './controlRoom';
 
 const WAD = new TextEncoder().encode('IWAD').buffer;
 const rooms: ControlRoom[] = [];

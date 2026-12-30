@@ -23,11 +23,12 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import type { Host, HostMessage } from '../../agent/host';
+import type { Host } from '../../agent/host';
 import { wadHash } from '../../agent/recording';
 import { listEntries } from '../../agent/leaderboard';
 import { listRecordings, type RunStore } from '../../agent/runStore';
 import { type Skill, SKILLS } from '../../core/game';
+import type { RoomMessage } from '../browser/control/backend';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const PAGE = join(ROOT, 'src', 'platform', 'browser', 'control', 'index.html');
@@ -36,9 +37,6 @@ const LOCAL = '127.0.0.1';
 const MAX_BODY = 1000;
 /** How many runs back the page offers to replay. */
 const RUNS_LISTED = 20;
-
-/** What the page is sent. `hello` comes first, each time it connects: forget what you knew. */
-export type RoomMessage = { readonly type: 'hello'; readonly maps: readonly string[]; /** `wadHash` of the WAD in use. */ readonly wad: number } | HostMessage;
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
 

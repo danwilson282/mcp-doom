@@ -107,13 +107,27 @@ If half a turn could be saved, the next save would add the same events again.
 
 ### `src/platform/browser/webmcp/index.html`, `main.ts` (`e2e/webmcp.spec.ts`)
 
-The page. The user's half is a small control room: pick a WAD and a level, watch, abandon, give another attempt. As there, the user watches a second copy of the game, which plays the inputs at normal speed. The agent's own copy finishes a turn in milliseconds.
+The page. It adds two things to the control room: picking a WAD, and offering the tools. As there, the user watches a second copy of the game, which plays the inputs at normal speed. The agent's own copy finishes a turn in milliseconds.
 
-`control/words.ts` (`words.test.ts`) has the few sentences both pages say.
+`control/words.ts` (`words.test.ts`) has a few of the sentences the panel says.
+
+### `control/room.ts`, `control/backend.ts`, `webmcp/local.ts` (added after the lesson; `local.test.ts`)
+
+Replays, videos and a leaderboard, with no server. The control room could already do all three, but it asked its server for everything. Now it asks a `Backend`, a short list of things it needs, and there are two:
+
+| | Control room (`control/server.ts`) | Static page (`webmcp/local.ts`) |
+|---|---|---|
+| What's happening | the server's event stream | the host, on the same page |
+| Recordings, results, leaderboard | `fetch` | IndexedDB |
+| Start, abandon, restart | `fetch` | the host |
+
+The videos aren't stored. A recording is only the inputs, so it's small, and the video is filmed again whenever someone watches it.
+
+![The leaderboard, from the runs in this browser](img/71-leaderboard.png)
 
 ### `vite.webmcp.config.ts`
 
-Turns the page into files in `dist/webmcp`: 430 KB, or 142 KB zipped, with no WAD.
+Turns the page into files in `dist/webmcp`: 2.5 MB with no WAD, of which 2 MB is the title picture that opens each video.
 
 ### `tools/hosted-wads.ts`, `src/platform/browser/webmcp/hostedWads.ts` (added after the lesson; `hosted-wads.test.ts`, `hostedWads.test.ts`)
 
@@ -182,7 +196,7 @@ Ask it to open the page, then pick the WAD and the level yourself in the Chrome 
 4. The page saves after each turn. What could go wrong if the journal's events were saved one by one, with no transaction?
    <details><summary>Answer</summary>If the browser failed halfway, some events would be there and some not. The saver thinks nothing was saved and sends them all again, so the first ones would be in the journal twice.</details>
 5. Why does the page make the user pick a WAD, when it could have come with one?
-   <details><summary>Answer</summary>A commercial WAD can't be given away. Freedoom could be, with its licence, but it's 28 MB against the page's 0.4, and everyone would download it. The user's own file also never leaves their computer.</details>
+   <details><summary>Answer</summary>A commercial WAD can't be given away. Freedoom could be, with its licence, but it's 28 MB against the page's 2.5, and everyone would download it. The user's own file also never leaves their computer.</details>
 
 ## Further reading
 - [WebMCP](https://developer.chrome.com/docs/ai/webmcp), Chrome's documentation, and its [list of changes](https://developer.chrome.com/docs/ai/webmcp/updates)
