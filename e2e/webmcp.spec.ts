@@ -1,5 +1,5 @@
 import { chromium, expect, type Page, test } from '@playwright/test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join } from 'node:path';
@@ -11,6 +11,7 @@ import { MemoryRunStore } from '../src/agent/runStore';
 import { sk_medium } from '../src/core/game';
 import type {} from '../src/platform/browser/webmcp/main'; // types window.__webmcp
 import { repliesOverMcp, SCRIPT } from '../test/helpers/bothAdapters';
+import { webmcpConfig } from '../vite.webmcp.config';
 
 const ROOT = join(import.meta.dirname, '..');
 const FREEDOOM2 = join(ROOT, 'wads', 'freedoom2.wad');
@@ -47,10 +48,10 @@ test.describe('the WebMCP page, as static files', () => {
 
   test.beforeAll(async ({}, info) => {
     files = info.outputPath('site');
-    await build({ configFile: join(ROOT, 'vite.webmcp.config.ts'), logLevel: 'error', build: { outDir: files } });
+    await build({ ...webmcpConfig(info.outputPath('none'), files), configFile: false, logLevel: 'error' });
     // It hands out files, and that's all it can do. In a folder, as on GitHub Pages.
     server = createServer((req, res) => {
-      const path = (req.url ?? '').replace(/^\/doom\//, '') || 'index.html';
+      const path = decodeURIComponent(req.url ?? '').replace(/^\/doom\//, '') || 'index.html';
       asked.push(`${req.method} ${path}`);
       const file = join(files, path);
       if (path.includes('..') || !existsSync(file)) return void res.writeHead(404).end();
@@ -61,7 +62,7 @@ test.describe('the WebMCP page, as static files', () => {
   });
   test.afterAll(() => void server.close());
 
-  test('has no WAD in it', () => {
+  test('has no WAD in it, unless it’s given one', () => {
     expect(readdirSync(files, { recursive: true, encoding: 'utf8' }).filter((name) => /wad$/i.test(name))).toEqual([]);
   });
 
@@ -79,6 +80,29 @@ test.describe('the WebMCP page, as static files', () => {
     await expect(page.getByRole('alert')).toContainText('cat.wad');
     await expect(page.getByRole('button', { name: 'Start' })).toBeHidden();
     expect(await toolNames(page)).toEqual([]);
+  });
+
+  test('a WAD the site offers can be picked, beside the user’s own', async ({ page }, info) => {
+    test.skip(!existsSync(FREEDOOM2), 'wads/freedoom2.wad not present (see wads/README.md)');
+    // Freedoom stands in for whatever a site may offer.
+    const plain = files;
+    const offered = info.outputPath('offered');
+    mkdirSync(offered, { recursive: true });
+    writeFileSync(join(offered, 'game #1.wad'), readFileSync(FREEDOOM2));
+    files = info.outputPath('site-with-wad');
+    try {
+      await build({ ...webmcpConfig(offered, files), configFile: false, logLevel: 'error' });
+      await page.goto(url);
+      await expect(page.getByLabel('Or your own WAD file')).toBeVisible();
+      await page.screenshot({ path: 'docs/lessons/img/71-hosted-wad.png' });
+      await page.getByRole('button', { name: 'Use game #1.wad (28.8 MB)' }).click();
+      await expect(page.getByTestId('tools')).toContainText('The tools are ready');
+      await expect(page.getByTestId('wad')).toContainText('game #1.wad');
+      await page.getByRole('button', { name: 'Start' }).click();
+      await expect.poll(() => ask(page, 'look')).toMatch(/^health 100/);
+    } finally {
+      files = plain;
+    }
   });
 
   test('an agent plays, with the same replies as over MCP, and the run is there after a reload', async ({ page }) => {
@@ -131,6 +155,6 @@ test.describe('the WebMCP page, as static files', () => {
 
     // And nothing but the page's own files was ever asked for.
     expect(elsewhere).toEqual([]);
-    expect(asked.filter((request) => !/^GET (index\.html|favicon\.ico|assets\/[\w.-]+)$/.test(request))).toEqual([]);
+    expect(asked.filter((request) => !/^GET (index\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
   });
 });

@@ -24,6 +24,7 @@ import { attemptLine, seconds, turnLines } from '../control/words';
 import { TicClock } from '../loop';
 import { fitCanvas } from '../scale';
 import { openDatabase } from './database';
+import { fetchHosted, listHosted } from './hostedWads';
 import { BrowserRunStore } from './runStore';
 import { loadWad, type SavedWad, saveWad } from './savedWad';
 import { offerTools } from './webmcp';
@@ -63,6 +64,8 @@ const map = find('map', HTMLSelectElement);
 const skill = find('skill', HTMLSelectElement);
 const pick = find('pick', HTMLElement);
 const wadName = find('wad', HTMLElement);
+const hosted = find('hosted', HTMLElement);
+const own = find('own', HTMLElement);
 const file = find('file', HTMLInputElement);
 const toolsText = find('tools', HTMLElement);
 const earlier = find('earlier', HTMLElement);
@@ -165,13 +168,32 @@ async function attemptTo(what: () => Promise<void>, failed = ''): Promise<void> 
 file.addEventListener('change', () => {
   const chosen = file.files?.[0];
   if (!chosen) return;
-  void attemptTo(async () => {
-    const wad = { name: chosen.name, bytes: await chosen.arrayBuffer() };
+  void pickWad(chosen.name, async () => ({ name: chosen.name, bytes: await chosen.arrayBuffer() }));
+});
+
+/** Opens a WAD the user has picked, and keeps it for next time. */
+function pickWad(name: string, read: () => Promise<SavedWad>): Promise<void> {
+  return attemptTo(async () => {
+    const wad = await read();
     await openWad(wad);
     // It's only a convenience: the browser may be short of room, or in a private window.
     // It takes a moment, and the user can start playing meanwhile.
     void database.then((open) => saveWad(open, wad)).catch((err: unknown) => (trouble = `The WAD wasn’t saved, so you’ll have to pick it again next time: ${reason(err)}`));
-  }, `Couldn’t open ${chosen.name}: `);
+  }, `Couldn’t open ${name}: `);
+}
+
+/** A button for each WAD the site offers. Most sites have none. */
+void listHosted().then((wads) => {
+  hosted.replaceChildren(
+    ...wads.map(({ name, size }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = `Use ${name} (${(size / 1e6).toFixed(1)} MB)`;
+      button.addEventListener('click', () => void pickWad(name, () => fetchHosted(name)));
+      return button;
+    }),
+  );
+  if (wads.length > 0) own.textContent = 'Or your own WAD file';
 });
 start.addEventListener('submit', (event) => {
   event.preventDefault();
