@@ -43,6 +43,7 @@ playwright/.cache/
 
 # Agents' runs: src/platform/node/runStore.ts
 /runs/
+/.wrangler/
 
 # WAD files (user-supplied game data — never commit)
 wads/*

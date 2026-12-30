@@ -139,7 +139,7 @@ For Cloudflare Pages:
 mkdir -p dist/wads
 cp wads/DOOM1.WAD dist/wads/        # the shareware episode, if you want to offer it
 npm run build:webmcp
-npx wrangler pages deploy dist/webmcp
+npx wrangler pages deploy dist/webmcp --project-name mcp-doom
 ```
 
 Upload it from your computer like this if you're offering a WAD. If Cloudflare builds from GitHub instead, there's no WAD, as git ignores `dist/`. A file can be 25 MiB at most, which rules out Freedoom's.
