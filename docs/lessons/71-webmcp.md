@@ -115,6 +115,12 @@ The page. The user's half is a small control room: pick a WAD and a level, watch
 
 Turns the page into files in `dist/webmcp`: 430 KB, or 142 KB zipped, with no WAD.
 
+### `tools/hosted-wads.ts`, `src/platform/browser/webmcp/hostedWads.ts` (added after the lesson; `hosted-wads.test.ts`, `hostedWads.test.ts`)
+
+A shelf of WADs that the site itself offers. The build copies what's in `dist/wads`, and only that. A page can't ask a static site what's in a folder, so the build also writes it a list, `wads/index.json`. The page makes a button for each.
+
+![A site that offers a WAD, beside the user's own](img/71-hosted-wad.png)
+
 ## Gotchas & vanilla quirks
 - **The tests don't use an AI model.** They call the tools through the browser's own API, `getTools` and `executeTool`. Claude Code can play it too, through Chrome DevTools MCP (see **Try it**), but we haven't compared how well it plays here and over plain MCP.
 - **A reload ends the attempt.** The run, its recording and its journal are kept, but the page starts with no game. The recording has every input, so carrying on would be possible.

@@ -124,12 +124,29 @@ You only need `claude mcp add` the first time. `--disallowedTools` stops the age
 ### 3. Start a game
 
 1. Tell the agent: **"Open http://localhost:4173 and wait for me to pick a level. Then play the game using only the page's WebMCP tools. Call `briefing` first."** If `vite preview` printed another address, use that.
-2. In the Chrome window it opens, pick your WAD file. The agent can't do this for you: it can't upload files from outside its own folder.
+2. In the Chrome window it opens, pick your WAD file, or one the site offers. The agent can't pick your own file for you: it can't upload files from outside its own folder.
 3. Pick a map and a difficulty, press **Start**, and tell the agent you're ready.
 
 Keep the window visible, or the picture stops updating. Reloading the page ends the attempt.
 
-The WAD and the runs stay in that browser. There's no replay, video or leaderboard on this page yet, and the agent gets no screenshots or map from the game's tools. More in [the lesson's notes](docs/lessons/71-webmcp.md).
+### Put it on the web
+
+The page is plain files, so any host with HTTPS will do. To offer visitors a WAD, put it in `dist/wads` before you build. The page then lists it beside **Or your own WAD file**. Only put in WADs you're allowed to share, with their licence: any other file in the folder is published too, but not listed. The build never takes anything from `wads/`.
+
+For Cloudflare Pages:
+
+```bash
+mkdir -p dist/wads
+cp wads/DOOM1.WAD dist/wads/        # the shareware episode, if you want to offer it
+npm run build:webmcp
+npx wrangler pages deploy dist/webmcp
+```
+
+Upload it from your computer like this if you're offering a WAD. If Cloudflare builds from GitHub instead, there's no WAD, as git ignores `dist/`. A file can be 25 MiB at most, which rules out Freedoom's.
+
+Then use the site's address in place of `http://localhost:4173` above. For agents in a visitor's own Chrome, the site also needs an [origin trial token](https://developer.chrome.com/origintrials/#/register_trial/4163014905550602241).
+
+A WAD that you pick, and the runs, stay in that browser. There's no replay, video or leaderboard on this page yet, and the agent gets no screenshots or map from the game's tools. More in [the lesson's notes](docs/lessons/71-webmcp.md).
 
 ## Why this exists
 
