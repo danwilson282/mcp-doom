@@ -109,6 +109,13 @@ describe('the control room', () => {
     expect((await fetch(`${room.url}/nothing`)).status).toBe(404);
   });
 
+  it('serves a page for the user to play on themselves', async () => {
+    const { room } = await open();
+    const page = await fetch(`${room.url}/play`);
+    expect(page.headers.get('content-type')).toMatch(/text\/html/);
+    expect(await page.text()).toContain('play/main.ts');
+  });
+
   it('lists the recordings, and gives you one', async () => {
     const { room, store } = await open();
     expect(await (await fetch(`${room.url}/recordings`)).json()).toEqual([]);

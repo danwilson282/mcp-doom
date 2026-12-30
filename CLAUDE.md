@@ -56,6 +56,7 @@ src/
   platform/
     browser/            # canvas blit, keyboard/mouse → ticcmd, WebAudio playback, WAD loading
       webmcp/           # a page of static files with no server: offers `src/agent/tools.ts` to the browser's own agent (WebMCP); runs and the WAD in IndexedDB. Shows the control room: `control/room.ts` with a `Backend` that needs no server (`local.ts`)
+      play/             # the page for the user to play on themselves, linked from the control room: `main.ts` (the engine's page) without its debug keys. A page says where its WAD comes from (`playing.ts`)
       control/          # the control-room page: plays the agent's inputs on its own copy of the game, live or from a recording, with captions; a replay has sound and is filmed for download
     node/               # Session: the headless game plus PNG files; FileRunStore: runs kept on disk under `runs/` (gitignored); for the MCP server
     mcp/                # the MCP server: a thin adapter over `src/agent/tools.ts`, plus the control room's web server; stdout is the protocol's, so log to stderr

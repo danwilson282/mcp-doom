@@ -62,6 +62,7 @@ import { installDebugHook, type View, VIEWS, type WadSummary } from './debugHook
 import { KeyboardInput, MouseInput, toKeyEvent } from './input';
 import { MainLoop } from './loop';
 import { MusicPlayer } from './music';
+import { PLAY_BINDINGS, playing } from './play/playing';
 import { fitCanvas } from './scale';
 import { Sequencer } from './sequencer';
 import { SimpleSynth } from './simpleSynth';
@@ -74,6 +75,8 @@ const DEFAULT_WAD = 'freedoom2.wad';
 const canvas = document.querySelector<HTMLCanvasElement>('#screen')!;
 const status = document.querySelector<HTMLElement>('#status')!;
 const mapSelect = document.querySelector<HTMLSelectElement>('#map')!;
+/** On the page for playing (play/playing.ts): how to play, shown when a game isn't going on. */
+const help = document.querySelector<HTMLElement>('#help');
 const ticsOverlay = document.querySelector<HTMLElement>('#tics')!;
 const ctx = canvas.getContext('2d')!;
 
@@ -99,7 +102,7 @@ function setPalette(n: number): void {
 }
 
 // --- What's on screen: the automap, or one of the debug views ---
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(playing.wad ? '' : location.search);
 
 // --- The game: time, the level, the player and the map's things (core's g_game) ---
 const game = new Game();
@@ -150,7 +153,7 @@ function playSounds(): void {
   for (const list of [asked, played]) if (list.length > 100) list.splice(0, list.length - 100);
 }
 
-let view: View = VIEWS.find((v) => v === params.get('view')) ?? 'automap';
+let view: View = VIEWS.find((v) => v === params.get('view')) ?? (playing.wad ? '3d' : 'automap');
 
 // --- The level being played, and what the automap is looking at ---
 let level: Level | null = null;
@@ -203,7 +206,7 @@ let frameStats: FrameStats | null = null;
 let planesOn = params.get('planes') === '1';
 
 // --- The automap's reveal (vanilla's IDDT `cheating`): on unless R turns it off (Lesson 40d) ---
-let revealMap = params.get('reveal') !== '0';
+let revealMap = !playing.wad && params.get('reveal') !== '0';
 
 /** Show every line (on), or only those seen and, with the computer map, the rest in grey (off), and redraw. */
 function setAutomapReveal(on: boolean): void {
@@ -373,6 +376,7 @@ function render(): void {
     game.wiped();
     if (start) wipe = new Wipe(start, fb, game.rng); // wipe_EndScreen
   }
+  if (help) help.hidden = game.gamestate === 'level' && !game.menu.active;
   wipe?.drawer(fb);
   if (menuGraphics) game.menu.drawer(fb, menuGraphics); // M_Drawer: "menus go directly to the screen"
   present();
@@ -503,6 +507,11 @@ function gamestateText(): string {
 /** The status line: the WAD, then the map, view and palette. */
 function showStatus(text = wadStatus): void {
   wadStatus = text;
+  if (playing.wad) {
+    status.hidden = wad !== null; // only what stops you playing
+    status.textContent = text;
+    return;
+  }
   const map = mapName ? ` · ${mapName}${thingsProblem}${gamestateText()}` : '';
   const colour = playpal ? `palette ${paletteNum}` : 'stand-in palette';
   status.textContent = `${engineBanner()} · ${text}${map} · skill ${game.skill + 1} · view ${view} · ${colour}`;
@@ -733,7 +742,7 @@ mapSelect.addEventListener('change', () => {
 });
 
 // --- Time and input: the game, fed one TicCmd per tic by the main loop ---
-const input = new KeyboardInput();
+const input = playing.wad ? new KeyboardInput(PLAY_BINDINGS) : new KeyboardInput();
 const mouse = new MouseInput();
 const cmdBuilder = new TicCmdBuilder();
 const meter = new RateMeter();
@@ -746,6 +755,8 @@ const meter = new RateMeter();
 const automapKeys = new Set<string>();
 const ZOOM_IN_KEYS = ['Equal', 'NumpadAdd'];
 const ZOOM_OUT_KEYS = ['Minus', 'NumpadSubtract'];
+/** The automap's keys that aren't for players. S walks. */
+const DEBUG_MAP_KEYS = ['KeyB', 'KeyO', 'KeyT', 'KeyS'];
 const PAN_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 
 /** What the held automap keys ask for this tic (vanilla's `ftom_zoommul`, `m_paninc`). */
@@ -865,13 +876,15 @@ function automapKeyDown(code: string): boolean {
     return true;
   }
   if (view !== 'automap' || !automap) return false;
-  if (code === 'KeyR') {
+  if (code === 'KeyR' && !playing.wad) {
     setAutomapReveal(!revealMap);
   } else if (code === 'Digit0') {
     zoomOutFull(automap);
     render();
   } else if (code === 'KeyF') {
     toggleFollow(automap);
+  } else if (playing.wad && DEBUG_MAP_KEYS.includes(code)) {
+    return false;
   } else if (code === 'KeyB') {
     toggleSubsectorHighlight(automap);
     render();
@@ -910,10 +923,25 @@ for (const type of ['keydown', 'mousedown'] as const) {
   );
 }
 
+/** Whether someone is in the middle of a game on the page for playing. */
+const midGame = (): boolean => playing.wad !== null && game.gamestate === 'level' && !game.demo;
+
+// Firing with Ctrl and walking with W is also Ctrl+W, which closes the tab on
+// some computers. A page can't stop that, only have the browser ask first.
+window.addEventListener('beforeunload', (e) => {
+  if (midGame()) e.preventDefault();
+});
+// On a Mac, a click with Ctrl held is a right click.
+canvas.addEventListener('contextmenu', (e) => {
+  if (midGame()) e.preventDefault();
+});
+
 window.addEventListener('keydown', (e) => {
   if (e.target === mapSelect) return; // the selector uses the arrow keys itself
   // A held key repeats; vanilla's keyboard driver sent one press. (Else one long Enter would go through every menu.)
-  const event = e.repeat || !menuGraphics ? null : toKeyEvent('keydown', e);
+  // Enter also shows the last message again, but on the page for playing it fires.
+  const fires = e.key === 'Enter' && midGame() && !game.menu.active;
+  const event = e.repeat || !menuGraphics || fires ? null : toKeyEvent('keydown', e);
   if (event && game.responder(event)) {
     e.preventDefault();
     if (game.menu.active) releaseMouse();
@@ -927,16 +955,17 @@ window.addEventListener('keydown', (e) => {
   }
   if (
     automapKeyDown(e.code) ||
-    occlusionKeyDown(e.code) ||
+    (!playing.wad && occlusionKeyDown(e.code)) ||
     textureKeyDown(e.code) ||
     spriteKeyDown(e.code) ||
     input.keyDown(e.code)
   ) {
     e.preventDefault(); // arrows would scroll, Space too, Alt opens menus
-  } else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
+  } else if (e.key === 'p' || e.key === 'P') togglePause();
+  else if (playing.wad) return; // the rest are for working on the engine
+  else if (e.key === 'v' || e.key === 'V') setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!);
   else if (e.key === ']') setPalette(paletteNum + 1);
   else if (e.key === '[') setPalette(paletteNum - 1);
-  else if (e.key === 'p' || e.key === 'P') togglePause();
   else if (e.key === 'g' || e.key === 'G') setGodMode(!godMode());
   else if (e.key === 'k' || e.key === 'K') setSkill(game.skill + 1);
 });
@@ -1001,7 +1030,12 @@ showStatus();
 render();
 loop.start();
 
-const ready = fetchWad(new URLSearchParams(location.search).get('wad') ?? DEFAULT_WAD);
+const ready = playing.wad
+  ? playing.wad().then(
+      ({ name, bytes }) => loadWad(name, bytes),
+      (err: unknown) => showStatus(err instanceof Error ? err.message : String(err)),
+    )
+  : fetchWad(params.get('wad') ?? DEFAULT_WAD);
 installDebugHook({
   whenReady: () => ready,
   framebufferHash: () => fb.hash(),

@@ -10,7 +10,7 @@ export const webmcpConfig = (wads: string, outDir: string): UserConfig => ({
   root: PAGES,
   base: './', // so that it works in a folder of a site too
   plugins: [hostWads(wads)],
-  build: { outDir, emptyOutDir: true, target: 'es2023', rolldownOptions: { input: [join(PAGES, 'index.html'), join(PAGES, 'instructions.html')] } },
+  build: { outDir, emptyOutDir: true, target: 'es2023', rolldownOptions: { input: ['index.html', 'instructions.html', 'play.html'].map((page) => join(PAGES, page)) } },
 });
 
 export default defineConfig(webmcpConfig(join(DIST, 'wads'), join(DIST, 'webmcp')));

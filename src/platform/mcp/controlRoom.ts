@@ -4,6 +4,7 @@
  * decides on restarts, and plays attempts back.
  *
  *   GET  /         the page
+ *   GET  /play     a page for the user to play on themselves (src/platform/browser/play/)
  *   GET  /wad      the WAD being played, so that the page can play it too
  *   GET  /events   what happens, as it happens (server-sent events)
  *   GET  /recordings             the attempts there are to watch (`RecordingInfo`)
@@ -31,7 +32,7 @@ import { type Skill, SKILLS } from '../../core/game';
 import type { RoomMessage } from '../browser/control/backend';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
-const PAGE = join(ROOT, 'src', 'platform', 'browser', 'control', 'index.html');
+const PAGES = join(ROOT, 'src', 'platform', 'browser');
 const LOCAL = '127.0.0.1';
 /** Our decisions are a few words. */
 const MAX_BODY = 1000;
@@ -103,6 +104,8 @@ function checkCaller({ headers, method }: IncomingMessage, port: number): void {
 
 const sendJson = (res: ServerResponse, value: unknown): void => void res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(value));
 
+const sendPage = (res: ServerResponse, page: 'control' | 'play'): void => void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(readFileSync(join(PAGES, page, 'index.html')));
+
 async function readJson(req: IncomingMessage): Promise<unknown> {
   let text = '';
   for await (const chunk of req) {
@@ -153,7 +156,8 @@ export async function openControlRoom({ host, store, wad, maps, port, pages }: C
     res.writeHead(204).end();
   };
   const routes: Readonly<Record<string, Handler>> = {
-    'GET /': (_, res) => void res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(readFileSync(PAGE)),
+    'GET /': (_, res) => sendPage(res, 'control'),
+    'GET /play': (_, res) => sendPage(res, 'play'),
     'GET /wad': (_, res) => void res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': wad.byteLength }).end(new Uint8Array(wad)),
     'GET /events': (req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
