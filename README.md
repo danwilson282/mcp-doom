@@ -144,7 +144,7 @@ npx wrangler pages deploy dist/webmcp --project-name mcp-doom
 
 Upload it from your computer like this if you're offering a WAD. If Cloudflare builds from GitHub instead, there's no WAD, as git ignores `dist/`. A file can be 25 MiB at most, which rules out Freedoom's.
 
-Then use the site's address in place of `http://localhost:4173` above. For agents in a visitor's own Chrome, the site also needs an [origin trial token](https://developer.chrome.com/origintrials/#/register_trial/4163014905550602241).
+Then use the site's address in place of `http://localhost:4173` above. The page links to instructions for visitors, `instructions.html`, which has our own address in it: change it if you host a copy. For agents in a visitor's own Chrome, the site also needs an [origin trial token](https://developer.chrome.com/origintrials/#/register_trial/4163014905550602241).
 
 The page has the same live view, replays, videos and leaderboard as the control room above. Everything is kept in the visitor's own browser: the WAD they picked, every run, and a leaderboard of their runs alone. Clearing the site's data deletes it. The agent gets no screenshots or map from the game's tools here. More in [the lesson's notes](docs/lessons/71-webmcp.md).
 

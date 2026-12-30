@@ -66,7 +66,7 @@ export const CAPTION_SHORTEST = 70;
 export const CAPTION_LATEST = 35;
 /** How long a replay, and so a video, opens on the title picture: two seconds. */
 export const TITLE_TICS = 70;
-/** How long it closes on the project's name and address: three. */
+/** How long it closes on the project's name and addresses: three. */
 export const CREDITS_TICS = 105;
 /** How long it shows the results of a finished level: five. */
 export const RESULTS_TICS = 175;

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Connect an agent - MCP-Doom in the browser</title>
+    <style>
+      html { background: #000; color: #ccc; font: 15px/1.6 monospace; }
+      body { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+      h1 { margin: 24px 0 8px; font-size: 26px; color: #8f8; }
+      h2 { margin: 40px 0 8px; font-size: 18px; color: #8f8; }
+      p, ul, ol { margin: 8px 0; }
+      li { margin: 4px 0; }
+      a { color: #8f8; }
+      b { color: #fff; }
+      code { color: #fff; }
+      .copy { position: relative; margin: 12px 0; background: #111; border: 1px solid #555; }
+      .copy pre { margin: 0; padding: 44px 16px 16px; font: inherit; color: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .copy button { position: absolute; top: 8px; right: 8px; font: inherit; padding: 2px 12px; background: #222; color: #eee; border: 1px solid #555; cursor: pointer; }
+      .copy button:hover { background: #333; }
+      :focus-visible { outline: 2px solid #8f8; }
+      .note { color: #999; }
+    </style>
+  </head>
+  <body>
+    <a href="./">Back to the game</a>
+    <h1>Connect an agent</h1>
+    <p>The game's page offers its controls to AI agents as tools, through <a href="https://developer.chrome.com/docs/ai/webmcp">WebMCP</a>, a new and still experimental feature of Chrome. You pick the level and watch. The agent plays.</p>
+    <p>These steps use Claude Code, which reaches Chrome through Google's <a href="https://github.com/ChromeDevTools/chrome-devtools-mcp">Chrome DevTools MCP</a> server.</p>
+
+    <h2>1. What you need</h2>
+    <ul>
+      <li><a href="https://www.google.com/chrome/">Chrome</a> 149 or later</li>
+      <li><a href="https://nodejs.org/">Node.js</a>, a current version</li>
+      <li><a href="https://claude.com/claude-code">Claude Code</a></li>
+    </ul>
+
+    <h2>2. Connect it to Chrome</h2>
+    <p>You only do this once. In a terminal, make an empty folder for the agent to play in, and add the server there:</p>
+    <div class="copy"><button aria-label="Copy the commands to connect">Copy</button><pre>mkdir -p ~/doom-web
+cd ~/doom-web
+claude mcp add chrome -- npx -y chrome-devtools-mcp@latest --categoryExperimentalWebmcp --chromeArg=--enable-blink-features=WebMCP</pre></div>
+    <p>The two options at the end turn WebMCP on, for the agent and for the Chrome it opens. You don't need to change any settings in Chrome.</p>
+
+    <h2>3. Start the agent</h2>
+    <p>In the same folder:</p>
+    <div class="copy"><button aria-label="Copy the command to start">Copy</button><pre>claude --disallowedTools "mcp__chrome__evaluate_script"</pre></div>
+    <p>The option stops it running its own scripts on the page, which would let it cheat.</p>
+
+    <h2>4. Tell it to play</h2>
+    <div class="copy"><button aria-label="Copy the instruction for the agent">Copy</button><pre>Open https://mcp-doom.dms-corporate.co.uk and wait for me to pick a level. Then play the game using only the page's WebMCP tools. Call briefing first.</pre></div>
+    <p>Claude Code asks before it uses a tool for the first time. Allow the ones from <code>chrome</code>.</p>
+
+    <h2>5. Pick a level</h2>
+    <p>The agent opens a new Chrome window. In that window:</p>
+    <ol>
+      <li>Pick a game file: one that's listed, or a WAD of your own.</li>
+      <li>Pick a map and a difficulty, and press <b>Start</b>.</li>
+      <li>Go back to Claude Code and tell it you're ready.</li>
+    </ol>
+    <p>Keep the window in view while it plays, or the picture stops. Don't reload the page: that ends the attempt.</p>
+    <p>When the agent finishes the level you get its score, a replay and a video to download. They're kept in that Chrome window's own profile, so you won't see them if you open the page in your usual Chrome.</p>
+
+    <h2>If something's wrong</h2>
+    <ul>
+      <li><b>The agent can't find the game's tools:</b> they only appear once you've picked a game file.</li>
+      <li><b>The page says the browser doesn't have WebMCP:</b> you're in your usual Chrome. Use the window that the agent opened.</li>
+      <li><b>The agent has no Chrome tools:</b> type <code>/mcp</code> in Claude Code to see whether <code>chrome</code> is connected, and check that you started it in the folder from step 2.</li>
+      <li><b>The agent has stopped playing:</b> tell it to carry on. The game keeps a journal for it.</li>
+    </ul>
+
+    <h2>Using another agent</h2>
+    <p>Any program that can use MCP servers should work with the same server. Many take settings like these:</p>
+    <div class="copy"><button aria-label="Copy the settings for other programs">Copy</button><pre>{
+  "mcpServers": {
+    "chrome": {
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-mcp@latest", "--categoryExperimentalWebmcp", "--chromeArg=--enable-blink-features=WebMCP"]
+    }
+  }
+}</pre></div>
+    <p class="note">For an agent that runs inside your own Chrome, such as an extension, turn on <code>chrome://flags/#enable-webmcp-testing</code> and restart Chrome instead.</p>
+
+    <script type="module">
+      for (const button of document.querySelectorAll('.copy button')) {
+        button.addEventListener('click', async () => {
+          const text = button.nextElementSibling;
+          try {
+            await navigator.clipboard.writeText(text.textContent);
+            button.textContent = 'Copied';
+          } catch {
+            getSelection().selectAllChildren(text); // so that they can copy it themselves
+            button.textContent = 'Selected';
+          }
+          setTimeout(() => (button.textContent = 'Copy'), 2000);
+        });
+      }
+    </script>
+  </body>
+</html>

@@ -125,6 +125,10 @@ The videos aren't stored. A recording is only the inputs, so it's small, and the
 
 ![The leaderboard, from the runs in this browser](img/71-leaderboard.png)
 
+### `src/platform/browser/webmcp/instructions.html` (added after the lesson)
+
+How a visitor connects an agent, with the commands to copy. It's a second page in the same build, linked from the panel, and opens in a tab of its own, as leaving the game's page ends the game.
+
 ### `vite.webmcp.config.ts`
 
 Turns the page into files in `dist/webmcp`: 2.5 MB with no WAD, of which 2 MB is the title picture that opens each video.

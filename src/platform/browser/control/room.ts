@@ -24,7 +24,7 @@ import { TicClock } from '../loop';
 import { fitCanvas } from '../scale';
 import type { Backend, Which } from './backend';
 import { drawCaptions } from './captions';
-import { drawAddress, drawCredits } from './credits';
+import { drawAddresses, drawCredits } from './credits';
 import { LiveView, tempo } from './live';
 import { contain, drawMelt } from './melt';
 import { type Ending, Replay, type Scene } from './replay';
@@ -303,7 +303,7 @@ export function openRoom(backend: Backend): void {
       drawFrame(small, frame, playing, view, scene);
       sheet.imageSmoothingEnabled = false; // sharp blocks, not a blur
       sheet.drawImage(small.canvas, 0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
-      if (scene === 'credits') drawAddress(sheet);
+      if (scene === 'credits') drawAddresses(sheet);
     }
     return sheet.canvas;
   }

@@ -324,3 +324,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-30 · Lesson 71: quiz skipped; take it later with `/quiz 71`.
 - 2026-12-30 · After Lesson 71, at the user's request: the WebMCP page lists the WADs its site offers, beside the user's own. The build takes them from `dist/wads` and never from `wads/` (`tools/hosted-wads.ts`).
 - 2026-12-30 · After Lesson 71, at the user's request: the WebMCP page has replays, videos and a leaderboard, all from the runs in the visitor's own browser, with no server. The control room's page is now `control/room.ts`, which works on a `Backend` (`backend.ts`): `server.ts` for the MCP server, `webmcp/local.ts` for the static page.
+- 2026-12-30 · After Lesson 71, at the user's request: the WebMCP page is live at https://mcp-doom.dms-corporate.co.uk, and links to `instructions.html`, how to connect an agent to it. The address is written in that file.
+- 2026-12-30 · After Lesson 71, at the user's request: a video's last screen has the live site's address above GitHub's (`credits.ts`).
