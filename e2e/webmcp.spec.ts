@@ -75,6 +75,21 @@ test.describe('the WebMCP page, as static files', () => {
     await plain.close();
   });
 
+  test('links to instructions for connecting an agent, in a tab of their own', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto(url);
+    const opening = context.waitForEvent('page'); // not this one: leaving it would end the game
+    await page.getByRole('link', { name: 'How to connect an agent' }).click();
+    const instructions = await opening;
+    await expect(instructions.getByRole('heading', { level: 1 })).toHaveText('Connect an agent');
+    await instructions.getByRole('button', { name: 'Copy the instruction for the agent' }).click();
+    await expect(instructions.getByRole('button', { name: 'Copy the instruction for the agent' })).toHaveText('Copied');
+    expect(await instructions.evaluate(() => navigator.clipboard.readText())).toBe("Open https://mcp-doom.dms-corporate.co.uk and wait for me to pick a level. Then play the game using only the page's WebMCP tools. Call briefing first.");
+    await instructions.screenshot({ path: 'docs/lessons/img/71-instructions.png', fullPage: true });
+    await instructions.getByRole('link', { name: 'Back to the game' }).click();
+    await expect(instructions.getByTestId('tools')).toBeVisible();
+  });
+
   test('a file that isn’t a WAD is turned down', async ({ page }) => {
     await page.goto(url);
     await page.getByLabel('WAD file').setInputFiles({ name: 'cat.wad', mimeType: 'application/octet-stream', buffer: Buffer.from('not a WAD, I’m afraid') });
@@ -151,13 +166,13 @@ test.describe('the WebMCP page, as static files', () => {
     await ask(page, 'play', { slip: 'forward 30' });
     await page.getByRole('button', { name: 'Abandon this attempt' }).click();
     await page.getByRole('button', { name: 'Abandon it' }).click();
-    expect(await ask(page, 'look')).toContain('The user abandoned this attempt');
+    await expect.poll(() => ask(page, 'look')).toContain('The user abandoned this attempt'); // a dialog says it's closed a moment after
     await page.getByRole('button', { name: 'another attempt' }).click();
     await expect.poll(() => ask(page, 'look')).toMatch(/^health/);
 
     // And nothing but the page's own files was ever asked for.
     expect(elsewhere).toEqual([]);
-    expect(asked.filter((request) => !/^GET (index\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
+    expect(asked.filter((request) => !/^GET ((?:index|instructions)\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
   });
 
   test('a finished level has a replay, a video and a place on the leaderboard, all kept in this browser', async ({ page }) => {
@@ -205,6 +220,6 @@ test.describe('the WebMCP page, as static files', () => {
     await expect(page.getByRole('combobox', { name: 'Attempt' })).toBeHidden();
 
     // No server: every request was for one of the site's own files.
-    expect(asked.filter((request) => !/^GET (index\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
+    expect(asked.filter((request) => !/^GET ((?:index|instructions)\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
   });
 });
