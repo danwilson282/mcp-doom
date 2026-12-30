@@ -10,6 +10,7 @@ import { Run } from '../src/agent/run';
 import { playTurn } from '../src/agent/turn';
 import { sk_hard } from '../src/core/game';
 import type {} from '../src/platform/browser/control/main'; // types window.__control
+import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
 
 const ROOT = join(import.meta.dirname, '..');
 const FREEDOOM2 = join(ROOT, 'wads', 'freedoom2.wad');
@@ -58,6 +59,64 @@ test.describe('the control room', () => {
     agent = await connect();
   });
   test.afterEach(() => agent.leave());
+
+  test('the user plays a game of their own, on a page of its own', async ({ page, context }) => {
+    await page.goto(agent.url);
+    const status = agent.ask('status');
+    await pick(page, 'MAP01', 3);
+    await status;
+    const opening = context.waitForEvent('page');
+    await page.getByRole('link', { name: 'Play it yourself' }).click();
+    const own = await opening;
+    const help = own.getByTestId('help');
+    await own.waitForFunction(() => window.__mcpDoom?.gamestate().gamestate === 'demoscreen');
+    await expect(help).toBeVisible();
+    await expect(own.locator('#status')).toBeHidden();
+    for (let i = 0; i < 3; i++) await own.keyboard.press('Enter'); // the menu, New Game, and the skill it offers
+    await own.waitForFunction(() => window.__mcpDoom!.gamestate().gamestate === 'level' && !window.__mcpDoom!.demo() && !window.__mcpDoom!.melting());
+    await expect(help).toBeHidden();
+    expect(await own.evaluate(() => window.__mcpDoom!.view().view)).toBe('3d');
+
+    // Both keys fire. Enter does even with a message to show again, which is what it's for in the original.
+    await own.evaluate(() => window.__mcpDoom!.setGodMode(true));
+    await own.waitForFunction(() => window.__mcpDoom!.message() !== null);
+    const firing = () => own.evaluate(() => (window.__mcpDoom!.ticcmd().buttons & 1) === 1);
+    for (const key of ['Enter', 'Control']) {
+      await own.keyboard.down(key);
+      await expect.poll(firing).toBe(true);
+      await own.keyboard.up(key);
+      await expect.poll(firing).toBe(false);
+    }
+
+    // The keys that are for working on the engine aren't there.
+    const skill = await own.evaluate(() => window.__mcpDoom!.world()!.skill);
+    for (const key of ['v', 'k', 'g', ']', 'c', 'l', 'n', '-']) await own.keyboard.press(key);
+    expect(await own.evaluate(() => [window.__mcpDoom!.view(), window.__mcpDoom!.world()!.skill])).toEqual([{ view: '3d', palette: 0 }, skill]);
+    // The player walks, and the map shows only what they've seen.
+    const at = () => own.evaluate(() => window.__mcpDoom!.player());
+    const before = await at();
+    await own.keyboard.down('ArrowUp');
+    await expect.poll(at).not.toEqual(before);
+    await own.keyboard.up('ArrowUp');
+    await own.keyboard.press('Tab');
+    expect(await own.evaluate(() => window.__mcpDoom!.view().view)).toBe('automap');
+    await own.evaluate(() => window.__mcpDoom!.pause());
+    const seen = await own.evaluate(() => window.__mcpDoom!.framebufferHash());
+    await own.keyboard.press('r');
+    expect(await own.evaluate(() => window.__mcpDoom!.framebufferHash())).toBe(seen);
+    await own.evaluate(() => window.__mcpDoom!.setAutomapReveal(true));
+    expect(await own.evaluate(() => window.__mcpDoom!.framebufferHash())).not.toBe(seen);
+
+    // Ctrl+W, while firing, closes the tab on some computers. It asks first.
+    const asking = own.waitForEvent('dialog');
+    await own.close({ runBeforeUnload: true });
+    const question = await asking;
+    expect(question.type()).toBe('beforeunload');
+    await question.dismiss();
+
+    // The agent's game is where it was.
+    expect(await agent.ask('status')).toContain('attempt 1: playing, 0 tics in');
+  });
 
   test('pick a map, watch, and see just what the agent’s game looks like', async ({ page, context }) => {
     await page.goto(agent.url);

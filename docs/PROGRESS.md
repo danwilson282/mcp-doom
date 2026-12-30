@@ -327,3 +327,4 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-30 · After Lesson 71, at the user's request: the WebMCP page is live at https://mcp-doom.dms-corporate.co.uk, and links to `instructions.html`, how to connect an agent to it. The address is written in that file.
 - 2026-12-30 · After Lesson 71, at the user's request: a video's last screen has the live site's address above GitHub's (`credits.ts`).
 - 2026-12-30 · After Lesson 71, at the user's request: the link to the WebMCP page's instructions is at the top of the panel, with the reason if the browser has no WebMCP. At the end, a full panel hid it.
+- 2026-12-30 · After Lesson 71, at the user's request: the control room and the WebMCP page link to a page where the user plays themselves (`play/`), on the same WAD. It's separate from the agent's game, and isn't scored or recorded.

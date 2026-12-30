@@ -181,7 +181,35 @@ test.describe('the WebMCP page, as static files', () => {
 
     // And nothing but the page's own files was ever asked for.
     expect(elsewhere).toEqual([]);
-    expect(asked.filter((request) => !/^GET ((?:index|instructions)\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
+    expect(asked.filter((request) => !/^GET ((?:index|instructions|play)\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
+  });
+
+  test('the user plays a game of their own, on the WAD they picked', async ({ page, context }) => {
+    test.skip(!existsSync(FREEDOOM2), 'wads/freedoom2.wad not present (see wads/README.md)');
+    asked.length = 0;
+    const early = await context.newPage();
+    await early.goto(`${url}play.html`);
+    await expect(early.locator('#status')).toHaveText('There’s no game file yet. Pick one on the game’s page first, then reload this one.');
+    await early.close();
+
+    await page.goto(url);
+    const link = page.getByRole('link', { name: 'Play it yourself' });
+    await expect(page.getByTestId('wad')).toHaveText('Pick a WAD file');
+    await expect(link).toBeHidden(); // nothing to play yet
+    await page.getByLabel('WAD file').setInputFiles(FREEDOOM2);
+    const opening = context.waitForEvent('page');
+    await link.click(); // it's there once the WAD has been kept
+    const own = await opening;
+    const help = own.getByTestId('help');
+    await expect(help).toBeVisible();
+    await expect(own.locator('#status')).toBeHidden();
+    await own.waitForTimeout(1500); // the title melts in
+    await own.screenshot({ path: 'docs/lessons/img/71-play-title.png' });
+    for (let i = 0; i < 3; i++) await own.keyboard.press('Enter');
+    await expect(help).toBeHidden();
+    await own.waitForTimeout(2000);
+    await own.screenshot({ path: 'docs/lessons/img/71-play.png' });
+    expect(asked.filter((request) => !/^GET ((?:index|instructions|play)\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
   });
 
   test('a finished level has a replay, a video and a place on the leaderboard, all kept in this browser', async ({ page }) => {
@@ -229,6 +257,6 @@ test.describe('the WebMCP page, as static files', () => {
     await expect(page.getByRole('combobox', { name: 'Attempt' })).toBeHidden();
 
     // No server: every request was for one of the site's own files.
-    expect(asked.filter((request) => !/^GET ((?:index|instructions)\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
+    expect(asked.filter((request) => !/^GET ((?:index|instructions|play)\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
   });
 });

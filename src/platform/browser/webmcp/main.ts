@@ -38,6 +38,9 @@ heading.textContent = document.title;
 heading.after(connect); // the panel can be longer than the window, and a new visitor needs this first
 panel.classList.add('lobby');
 panel.append(local);
+const playLink = find('play', HTMLAnchorElement);
+playLink.href = './play.html';
+playLink.hidden = true; // until the WAD has been kept, which is where that page gets it
 
 const reason = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -96,7 +99,7 @@ async function pickWad(name: string, read: () => Promise<SavedWad>): Promise<voi
     // Asks the browser not to clear the runs out when it's short of space. It may say no.
     void navigator.storage?.persist?.().catch(() => false);
     // Saving takes a moment, and the user can start playing meanwhile.
-    void database.then((open) => saveWad(open, wad)).catch((err: unknown) => (trouble.textContent = `The WAD wasn’t saved, so you’ll have to pick it again next time: ${reason(err)}`));
+    void database.then((open) => saveWad(open, wad)).then(() => (playLink.hidden = false)).catch((err: unknown) => (trouble.textContent = `The WAD wasn’t saved, so you’ll have to pick it again next time: ${reason(err)}`));
   } catch (err) {
     wadName.textContent = before;
     trouble.textContent = `Couldn’t open ${name}: ${reason(err)}`;
@@ -135,7 +138,9 @@ if (!document.modelContext) {
 /** The WAD from last time, if there was one. */
 const lastTime = (async () => {
   const saved = await loadWad(await database);
-  if (saved) await openWad(saved);
+  if (!saved) return;
+  await openWad(saved);
+  playLink.hidden = false;
 })();
 document.modelContext?.waitForToolsUntil?.(lastTime);
 try {

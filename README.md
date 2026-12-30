@@ -55,6 +55,8 @@ Keep `--silent`: without it, npm prints a line that breaks the connection. The f
 - **On a long run,** type `/clear` in Claude Code every 25 turns or so, then say "carry on playing". The agent picks up from its journal, and in a run of 139 turns it halved the cost. It can't clear by itself, but its replies will suggest it.
 - **For another game,** press **Start** again, then tell the agent there's a new level to play.
 
+**Play it yourself** opens a game of your own in a new tab, on the same WAD. It's separate from the agent's game, and isn't scored or recorded.
+
 Close the agent and the control room stops too. Runs are kept in `runs/`.
 
 ### Options
@@ -146,7 +148,7 @@ Upload it from your computer like this if you're offering a WAD. If Cloudflare b
 
 Then use the site's address in place of `http://localhost:4173` above. The page links to instructions for visitors, `instructions.html`, which has our own address in it: change it if you host a copy. For agents in a visitor's own Chrome, the site also needs an [origin trial token](https://developer.chrome.com/origintrials/#/register_trial/4163014905550602241).
 
-The page has the same live view, replays, videos and leaderboard as the control room above. Everything is kept in the visitor's own browser: the WAD they picked, every run, and a leaderboard of their runs alone. Clearing the site's data deletes it. The agent gets no screenshots or map from the game's tools here. More in [the lesson's notes](docs/lessons/71-webmcp.md).
+The page has the same live view, replays, videos and leaderboard as the control room above, and **Play it yourself**. Everything is kept in the visitor's own browser: the WAD they picked, every run, and a leaderboard of their runs alone. Clearing the site's data deletes it. The agent gets no screenshots or map from the game's tools here. More in [the lesson's notes](docs/lessons/71-webmcp.md).
 
 ## Why this exists
 

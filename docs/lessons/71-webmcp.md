@@ -129,6 +129,14 @@ The videos aren't stored. A recording is only the inputs, so it's small, and the
 
 How a visitor connects an agent, with the commands to copy. It's a second page in the same build, linked from the panel, and opens in a tab of its own, as leaving the game's page ends the game.
 
+### `src/platform/browser/play/`, `webmcp/play.html` (added after the lesson; `playing.test.ts`)
+
+**Play it yourself**, on the control room and the static page. It's the page we've used to build the engine, `src/platform/browser/main.ts`, without the debug keys and overlays. The two differ only in where the WAD comes from: the MCP server (`/wad`), or the browser's storage.
+
+The keys are the original's plus W A S D, and Enter to fire as well as Ctrl, because on a Mac Ctrl with an arrow changes desktop. Ctrl+W, which is firing while walking, closes the tab on Windows and Linux. A page can't stop that, but the browser asks first.
+
+![A game of the user's own](img/71-play.png)
+
 ### `vite.webmcp.config.ts`
 
 Turns the page into files in `dist/webmcp`: 2.5 MB with no WAD, of which 2 MB is the title picture that opens each video.

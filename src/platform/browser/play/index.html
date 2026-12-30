@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MCP-Doom: play it yourself</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 14px/1.5 monospace; overflow: hidden; }
+      body { display: grid; place-items: center; }
+      /* Each source pixel stays a sharp block. */
+      #screen { display: block; image-rendering: pixelated; }
+      #status, #help { position: fixed; left: 50%; translate: -50%; box-sizing: border-box; margin: 0; padding: 6px 12px; background: #000c; text-align: center; }
+      #status { top: 40%; max-width: calc(100% - 32px); }
+      #help { bottom: 0; width: max-content; max-width: 100%; }
+      b { color: #8f8; font-weight: normal; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <canvas id="screen" aria-label="The game"></canvas>
+    <p id="status" role="status">Loading</p>
+    <p id="help" data-testid="help"><b>Enter</b> start, choose · <b>W A S D</b> or <b>arrows</b> move · <b>click</b> to aim with the mouse, then to fire · <b>Enter</b> or <b>Ctrl</b> fire · <b>E</b> or <b>Space</b> open doors · <b>Shift</b> run · <b>1–7</b> weapons · <b>Tab</b> map · <b>P</b> pause · <b>Esc</b> menu, and these keys</p>
+    <!-- For ../main.ts, which has these on the page for working on the engine. -->
+    <pre id="tics" hidden></pre>
+    <select id="map" hidden></select>
+    <script type="module" src="/src/platform/browser/play/main.ts"></script>
+  </body>
+</html>

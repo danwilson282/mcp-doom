@@ -38,8 +38,9 @@
       select, input, button { font: inherit; padding: 4px 8px; background: #222; color: #eee; border: 1px solid #555; }
       input { min-width: 0; }
       #recording { width: 100%; }
-      button { width: 100%; margin-top: 8px; cursor: pointer; }
-      button:hover { background: #333; }
+      button, .button { box-sizing: border-box; width: 100%; margin-top: 8px; cursor: pointer; }
+      .button { display: block; padding: 4px 8px; background: #222; color: #eee; border: 1px solid #555; text-align: center; text-decoration: none; }
+      button:hover, .button:hover { background: #333; }
       button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #8f8; }
       progress { width: 100%; height: 10px; margin-top: 8px; accent-color: #8f8; }
       [hidden] { display: none !important; } /* whatever else says how to show it */
@@ -78,6 +79,8 @@
         <datalist id="efforts"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></datalist>
       </form>
       <button id="openBoard">Leaderboard</button>
+      <!-- In a tab of its own: the agent's game carries on here. -->
+      <a id="play" class="button" href="/play" target="_blank">Play it yourself</a>
       <form id="watch" hidden>
         <h2>Replays</h2>
         <select id="recording" aria-label="Attempt"></select>
