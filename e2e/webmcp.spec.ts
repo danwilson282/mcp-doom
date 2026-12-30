@@ -1,5 +1,5 @@
 import { chromium, expect, type Page, test } from '@playwright/test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join } from 'node:path';
@@ -9,8 +9,9 @@ import { loadoutFor } from '../src/agent/loadout';
 import { openHost } from '../src/agent/openHost';
 import { MemoryRunStore } from '../src/agent/runStore';
 import { sk_medium } from '../src/core/game';
-import type {} from '../src/platform/browser/webmcp/main'; // types window.__webmcp
+import type {} from '../src/platform/browser/control/room'; // types window.__control
 import { repliesOverMcp, SCRIPT } from '../test/helpers/bothAdapters';
+import { shortWad } from '../test/helpers/shortWad';
 import { webmcpConfig } from '../vite.webmcp.config';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -77,7 +78,7 @@ test.describe('the WebMCP page, as static files', () => {
   test('a file that isn’t a WAD is turned down', async ({ page }) => {
     await page.goto(url);
     await page.getByLabel('WAD file').setInputFiles({ name: 'cat.wad', mimeType: 'application/octet-stream', buffer: Buffer.from('not a WAD, I’m afraid') });
-    await expect(page.getByRole('alert')).toContainText('cat.wad');
+    await expect(page.getByTestId('trouble')).toContainText('cat.wad');
     await expect(page.getByRole('button', { name: 'Start' })).toBeHidden();
     expect(await toolNames(page)).toEqual([]);
   });
@@ -132,10 +133,10 @@ test.describe('the WebMCP page, as static files', () => {
     // The user sees the agent's game.
     const { snapshot, run } = host.table!;
     const { tics } = run.attempts[0]!;
-    await page.waitForFunction((n) => window.__webmcp?.tics() === n && window.__webmcp.backlog() === 0, tics);
+    await page.waitForFunction((n) => window.__control?.tics() === n && window.__control.backlog() === 0, tics);
     const ours = new HeadlessGame({ wad, map: 'MAP01', skill: sk_medium, loadout: loadoutFor('MAP01', sk_medium) });
     for (const cmd of snapshot().cmds) ours.tick(cmd);
-    expect(await page.evaluate(() => window.__webmcp!.screenHash())).toBe(ours.screenHash());
+    expect(await page.evaluate(() => window.__control!.screenHash())).toBe(ours.screenHash());
     await expect(page.getByTestId('turn')).toContainText('right 20 + fire 9');
     await page.screenshot({ path: 'docs/lessons/img/71-webmcp.png' });
 
@@ -143,18 +144,67 @@ test.describe('the WebMCP page, as static files', () => {
     await page.reload();
     await expect(page.getByTestId('tools')).toContainText('The tools are ready');
     await expect(page.getByTestId('wad')).toContainText('freedoom2.wad');
-    await expect(page.getByTestId('runs')).toHaveText(`MAP01, difficulty 3, attempt 1: playing, ${(tics / 35).toFixed(1)} s`);
+    await expect(page.getByRole('combobox', { name: 'Attempt' })).toContainText(`MAP01 #1: unfinished, ${(tics / 35).toFixed(1)} s`);
 
     // An attempt the user abandons, and another.
     await page.getByRole('button', { name: 'Start' }).click();
     await ask(page, 'play', { slip: 'forward 30' });
     await page.getByRole('button', { name: 'Abandon this attempt' }).click();
+    await page.getByRole('button', { name: 'Abandon it' }).click();
     expect(await ask(page, 'look')).toContain('The user abandoned this attempt');
     await page.getByRole('button', { name: 'another attempt' }).click();
     await expect.poll(() => ask(page, 'look')).toMatch(/^health/);
 
     // And nothing but the page's own files was ever asked for.
     expect(elsewhere).toEqual([]);
+    expect(asked.filter((request) => !/^GET (index\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
+  });
+
+  test('a finished level has a replay, a video and a place on the leaderboard, all kept in this browser', async ({ page }) => {
+    test.skip(!existsSync(FREEDOOM2), 'wads/freedoom2.wad not present (see wads/README.md)');
+    test.slow(); // the video is filmed as it plays
+    asked.length = 0;
+    const board = page.getByRole('dialog', { name: 'Leaderboard' });
+    const onTheBoard = async (): Promise<void> => {
+      await page.getByRole('button', { name: 'Leaderboard' }).click();
+      await expect(board.locator('tbody tr')).toHaveCount(1);
+      await expect(board.locator('tbody tr')).toContainText(/Opus 5.6, high effort.*MAP01, difficulty 3.*1 of 1/);
+    };
+    await page.goto(url);
+    await page.getByLabel('WAD file').setInputFiles({ name: 'short.wad', mimeType: 'application/octet-stream', buffer: Buffer.from(shortWad(FREEDOOM2)) });
+    await page.getByRole('button', { name: 'Start' }).click();
+    await ask(page, 'status', { model: 'claude-opus-5-6', effort: 'high' });
+    for (const slip of ['wait 45', 'wait 40, fire 10']) await ask(page, 'play', { slip });
+    expect(await ask(page, 'play', { slip: 'forward 35 + fire', say: 'Found the way out!' })).toMatch(/^You finished the level! Your score is \d+/);
+
+    const end = page.getByTestId('end');
+    await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
+    await expect(end).toContainText('Your video is ready', { timeout: 40_000 });
+    await expect(end).not.toContainText('no sound');
+    const downloading = page.waitForEvent('download');
+    await end.getByRole('link', { name: 'Download the video' }).click();
+    const video = await downloading;
+    expect(video.suggestedFilename()).toMatch(/^mcp-doom-MAP01-difficulty-3-attempt-1-completed\.(mp4|webm)$/);
+    expect(statSync(await video.path()).size).toBeGreaterThan(50_000);
+    await onTheBoard();
+    await page.screenshot({ path: 'docs/lessons/img/71-leaderboard.png' });
+
+    // Come back another day: both are still there.
+    await page.reload();
+    await onTheBoard();
+    await board.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Watch', exact: true }).click();
+    await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
+    expect(await page.evaluate(() => window.__control!.problem())).toBeNull();
+
+    // Another WAD has its own runs, and the first one's come back with it.
+    await page.getByRole('button', { name: 'Back to the game' }).click();
+    await page.getByLabel('WAD file').setInputFiles(FREEDOOM2);
+    await expect(page.getByTestId('wad')).toContainText('freedoom2.wad');
+    await expect(page.getByTestId('tools')).toContainText('The tools are ready');
+    await expect(page.getByRole('combobox', { name: 'Attempt' })).toBeHidden();
+
+    // No server: every request was for one of the site's own files.
     expect(asked.filter((request) => !/^GET (index\.html|favicon\.ico|wads\/index\.json|assets\/[\w.-]+)$/.test(request))).toEqual([]);
   });
 });
