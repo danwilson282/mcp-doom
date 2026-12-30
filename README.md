@@ -93,6 +93,44 @@ For other MCP programs, the same command as JSON:
 | "Agent disconnected" on the page | The agent's program has closed. Start it again, and the page reconnects by itself |
 | The agent has stopped playing | Tell it to carry on. It keeps a journal, so it can pick up where it was |
 
+## Play it in the browser (WebMCP, experimental)
+
+The same game as a web page with no server behind it. The page offers its tools to an agent through [WebMCP](https://developer.chrome.com/docs/ai/webmcp), a new browser feature that so far only Chrome has, as a trial. These steps use Claude Code, which drives Chrome through Google's [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp) server.
+
+You need Chrome 149 or later, and the install and the WAD from step 1 above.
+
+### 1. Serve the page
+
+In this repo, and leave it running:
+
+```bash
+npm run build:webmcp
+npx vite preview --config vite.webmcp.config.ts
+```
+
+### 2. Start the agent
+
+In another terminal, in an empty folder:
+
+```bash
+mkdir -p ~/doom-web
+cd ~/doom-web
+claude mcp add chrome -- npx -y chrome-devtools-mcp@latest --categoryExperimentalWebmcp --chromeArg=--enable-blink-features=WebMCP
+claude --disallowedTools "mcp__chrome__evaluate_script"
+```
+
+You only need `claude mcp add` the first time. `--disallowedTools` stops the agent running its own scripts on the page, which could read the level.
+
+### 3. Start a game
+
+1. Tell the agent: **"Open http://localhost:4173 and wait for me to pick a level. Then play the game using only the page's WebMCP tools. Call `briefing` first."** If `vite preview` printed another address, use that.
+2. In the Chrome window it opens, pick your WAD file. The agent can't do this for you: it can't upload files from outside its own folder.
+3. Pick a map and a difficulty, press **Start**, and tell the agent you're ready.
+
+Keep the window visible, or the picture stops updating. Reloading the page ends the attempt.
+
+The WAD and the runs stay in that browser. There's no replay, video or leaderboard on this page yet, and the agent gets no screenshots or map from the game's tools. More in [the lesson's notes](docs/lessons/71-webmcp.md).
+
 ## Why this exists
 
 The project has two goals:

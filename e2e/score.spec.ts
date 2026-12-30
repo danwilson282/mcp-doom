@@ -5,7 +5,7 @@ import { MemoryRunStore } from '../src/agent/runStore';
 import { callTool, createTools } from '../src/agent/tools';
 import { sk_hard, sk_medium } from '../src/core/game';
 import { openControlRoom } from '../src/platform/mcp/controlRoom';
-import { openHost } from '../src/platform/mcp/server';
+import { openHost } from '../src/agent/openHost';
 import { shortWad } from '../test/helpers/shortWad';
 
 const FREEDOOM2 = join(import.meta.dirname, '..', 'wads', 'freedoom2.wad');

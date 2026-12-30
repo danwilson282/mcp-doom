@@ -10,10 +10,8 @@ import { type AgentName, agentText, NOBODY } from '../../../agent/agentName';
 import { HeadlessGame, type Snapshot } from '../../../agent/HeadlessGame';
 import { type Entry, levelsOf, standings } from '../../../agent/leaderboard';
 import { checkWad, parseRecording, type Recording, wadHash } from '../../../agent/recording';
-import type { Attempt } from '../../../agent/run';
 import type { RecordingInfo } from '../../../agent/runStore';
 import { type Results, resultRows } from '../../../agent/score';
-import type { Stopped } from '../../../agent/turn';
 import { TICRATE } from '../../../core/game';
 import { SCREENHEIGHT, SCREENWIDTH } from '../../../core/render/Framebuffer';
 import posterUrl from '../../../../MCP-Doom.png';
@@ -33,6 +31,7 @@ import { drawResultsCard, markText, scoreText } from './resultsCard';
 import { ReadySound, ReplaySound } from './sound';
 import { pickFormat, VIDEO_HEIGHT, VIDEO_WIDTH, type VideoFormat, videoName, VideoRecorder } from './video';
 import { within } from './within';
+import { attemptLine, seconds, turnLines } from './words';
 
 /** For the end-to-end tests. */
 export interface ControlHook {
@@ -173,21 +172,11 @@ addEventListener('click', () => ready.click(), { capture: true }); // before any
 
 const showing = (): LiveView<HeadlessGame> => replay?.view ?? live;
 
-const STOPPED: Readonly<Record<Stopped, string>> = {
-  done: 'did all of it',
-  limit: 'stopped: long enough, with a monster in view',
-  hurt: 'stopped: it was hurt',
-  monster: 'stopped: a monster came into view',
-  died: 'it died',
-  completed: 'it reached the exit',
-};
 /** Minutes and seconds: 1:05. */
 const clockTime = (tics: number): string => {
   const whole = Math.ceil(tics / TICRATE);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
-const seconds = (tics: number): string => `${(tics / TICRATE).toFixed(1)} s`;
-const attemptLine = ({ number, tics, state }: Attempt): string => `${number}: ${state}, ${seconds(tics)}`;
 
 const title = (name: string, level: number, attempt: number): string => `${name}, difficulty ${level + 1}, attempt ${attempt}`;
 
@@ -208,7 +197,7 @@ function drawPanel(): void {
   set(now, nowText());
   set(level, playing && state !== 'choosing' ? `${playing.map}, difficulty ${playing.skill + 1} of 5` : '');
   set(problem, showing().problem ?? replay?.problem ?? refused ?? '');
-  set(turn, live.turn ? `${live.turn.slip}\n${STOPPED[live.turn.result.stopped]}, ${live.turn.result.tics} of ${live.turn.result.asked} tics` : 'none yet');
+  set(turn, turnLines(live.turn));
   set(attempts, [...live.attempts.map(attemptLine), ...(live.results ? [scoreText(live.results.score)] : [])].join('\n'));
   history.hidden = state === 'choosing';
   abandon.hidden = !connected || state !== 'playing';

@@ -9,9 +9,10 @@ import { join } from 'node:path';
 import { describeIfWad } from '../../../test/helpers/describeIfWad';
 import { briefing } from '../../agent/config/briefing';
 import { recordedTics, wadHash } from '../../agent/recording';
+import { openHost } from '../../agent/openHost';
 import { MemoryRunStore } from '../../agent/runStore';
 import { sk_hard, type Skill } from '../../core/game';
-import { createServer, openHost, parseArgs } from './server';
+import { createServer, parseArgs } from './server';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
 const SERVER = join(import.meta.dirname, 'server.ts');
@@ -100,20 +101,6 @@ describeIfWad('freedoom2.wad', 'the MCP server', (wadPath) => {
     expect(await call(client, 'play', { slip: 'jump 5' })).toEqual({ isError: true, text: expect.stringMatching(/no action called "jump"/) });
     expect((await call(client, 'restart')).isError).toBe(true);
     expect((await call(client, 'status')).text).toMatch(/0 tics in$/m);
-  });
-
-  it('a journal that can’t be saved doesn’t stop the game', async () => {
-    const store = new MemoryRunStore();
-    const troubles: string[] = [];
-    const host = openHost({ wad, store, onTrouble: (message) => troubles.push(message) });
-    await host.start('MAP01', sk_hard);
-    store.append = () => Promise.reject(new Error('disk full'));
-    expect((await host.play('wait 5')).tics).toBe(5);
-    expect(troubles).toEqual([expect.stringMatching(/disk full/)]);
-  });
-
-  it('no such map is an error that says which there are', async () => {
-    await expect(openHost({ wad, store: new MemoryRunStore() }).start('E1M1', sk_hard)).rejects.toThrow(/no E1M1; it has MAP01/);
   });
 
   describe('as a program of its own, over stdio', () => {

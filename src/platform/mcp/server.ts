@@ -21,18 +21,9 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { briefing } from '../../agent/config/briefing';
-import { type AgentName, NOBODY } from '../../agent/agentName';
-import { HeadlessGame } from '../../agent/HeadlessGame';
-import { Host, type HostOptions, type Table } from '../../agent/host';
-import { Journal } from '../../agent/journal';
-import { loadoutFor } from '../../agent/loadout';
-import { drawnEveryTic, mapPicture, screenshot } from '../../agent/pictures';
-import { makeRecording, wadHash } from '../../agent/recording';
-import { Run } from '../../agent/run';
-import { JournalSaver, type RunStore } from '../../agent/runStore';
-import type { Results } from '../../agent/score';
+import type { Host } from '../../agent/host';
+import { openHost } from '../../agent/openHost';
 import { callTool, createTools, inputSchema } from '../../agent/tools';
-import { viewText } from '../../agent/view/view';
 import { type Skill, SKILLS } from '../../core/game';
 import { listMaps, Wad } from '../../core/wad';
 import { WAIT_SECONDS } from '../../agent/config/limits';
@@ -40,48 +31,6 @@ import { encodePng } from '../node/png';
 import { FileRunStore } from '../node/runStore';
 import { readWadFile } from '../node/wadFile';
 import { openControlRoom } from './controlRoom';
-
-export interface Opening extends Pick<HostOptions, 'where' | 'hold'> {
-  readonly wad: ArrayBuffer;
-  readonly store: RunStore;
-  /** Told when the run can't be saved. The game goes on: the next save tries again. */
-  readonly onTrouble?: (message: string) => void;
-}
-
-/** A host for this WAD's games, each kept in `store`: its journal, and a recording of every attempt. */
-export function openHost({ wad, store, onTrouble = () => {}, ...options }: Opening): Host {
-  const hash = wadHash(wad);
-  const open = async (map: string, skill: Skill): Promise<Table> => {
-    const loadout = loadoutFor(map, skill);
-    const headless = new HeadlessGame({ wad, map, skill, loadout });
-    const run = new Run(drawnEveryTic(headless));
-    const journal = new Journal(run, headless.looks);
-    const id = await store.create({ map, skill, loadout });
-    const saver = new JournalSaver(journal, store, id);
-    const saveAll = async (results: Results | null, agent: AgentName): Promise<void> => {
-      await saver.save();
-      await store.saveRecording(id, makeRecording({ wad: hash, snapshot: headless.snapshot(), attempt: run.attempts.at(-1)!, events: journal.events }));
-      await store.saveAgent(id, agent);
-      if (results) await store.saveResults(id, results);
-    };
-    /** One save at a time: an agent can call two tools at once. */
-    let last = Promise.resolve();
-    const save = (results: Results | null, agent: AgentName): Promise<void> => (last = last.then(() => saveAll(results, agent)).catch((err: unknown) => onTrouble(`the run wasn't saved: ${String(err)}`)));
-    await save(null, NOBODY); // `Host` says who, if it knows
-    return {
-      run,
-      journal,
-      look: (detail) => viewText(headless.observe(), headless.looks, detail),
-      screenshot: (size) => screenshot(headless, size),
-      mapPicture: () => mapPicture(headless.game, headless.screen().palette),
-      snapshot: () => headless.snapshot(),
-      map,
-      skill,
-      save,
-    };
-  };
-  return new Host({ ...options, open });
-}
 
 /**
  * `host`'s tools, over MCP. This is the SDK's lower-level `Server`:

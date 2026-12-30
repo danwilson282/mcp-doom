@@ -2,8 +2,8 @@
 
 > Source of truth for where the course is. Updated by `/lesson`, `/quiz` and `/finish-lesson`.
 
-**Current lesson:** 71 (the MCP phase's requirements are in `docs/mcp-requirements.md`)
-**Status:** not started
+**Current lesson:** none: 71 was the last one in the curriculum
+**Status:** finished
 
 Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN-slug`.
 
@@ -104,7 +104,7 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 | 68 | The video | done | lesson/68-the-video | 2026-12-24 | skipped |
 | 69 | The score | done | lesson/69-the-score | 2026-12-24 | skipped |
 | 70 | The token budget | done | lesson/70-the-token-budget | 2026-12-24 | skipped |
-| 71 | WebMCP | todo | | | |
+| 71 | WebMCP | done | lesson/71-webmcp | 2026-12-30 | skipped |
 
 ## Quiz log
 
@@ -320,3 +320,5 @@ Status values: `todo` · `in-progress` · `done`. Branch names follow `lesson/NN
 - 2026-12-25 · After Lesson 70, at the user's request: runs record which model played, and at what effort (`agentName.ts`, `agent.json`), and the control room has a leaderboard (`leaderboard.ts`).
 - 2026-12-26 · After Lesson 70, at the user's request: a replay and its video open on `MCP-Doom.png` and close on the project's name and GitHub address, and each part melts into the next (`Scene` in `replay.ts`, `melt.ts`, `credits.ts`). `Wipe`'s movement is now a class of its own, `Melt`, so it can move pictures that aren't in the game's 256 colours.
 - 2026-12-26 · After Lesson 70, at the user's request: the user can abandon an attempt from the control room (`Run#abandon`, `POST /abandon`). It costs the score what a death does, or abandoning a losing attempt would beat dying, so the results say "restarts" where they said "deaths".
+- 2026-12-30 · Lesson 71: `src/platform/browser/webmcp/` is a static page that offers the agent's tools through WebMCP, with runs and the last WAD in IndexedDB. Not split: it fitted. `openHost` moved from the MCP server to `src/agent/openHost.ts`. The briefing is a tool there, and the two picture tools aren't offered. Works in Chrome 159 and Chromium 160 behind a flag. The draft has since renamed the API (`window.toolManager`), so `webmcp.ts` will need changing when Chrome follows. The user has played it with Claude Code through Chrome DevTools MCP; the steps are in the README.
+- 2026-12-30 · Lesson 71: quiz skipped; take it later with `/quiz 71`.

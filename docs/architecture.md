@@ -184,7 +184,7 @@ In MCP-Doom the platform supplies the WAD bytes as an `ArrayBuffer` (fetched in 
 
 ## 4. The agent layer: playing over MCP
 
-Built in Lessons 59–71 (so far: the headless game, loadouts and runs, Lesson 59; slips and turns, Lesson 60; the things in view, Lesson 61; the room and the whole view, Lesson 62; the journal, history and run stores, Lesson 63); the requirements are in [`mcp-requirements.md`](mcp-requirements.md). An agent is one more source of ticcmds. Nothing in `core` changes, or knows that it's there.
+Built in Lessons 59–71 (the headless game, loadouts and runs, Lesson 59; slips and turns, Lesson 60; the things in view, Lesson 61; the room and the whole view, Lesson 62; the journal, history and run stores, Lesson 63); the requirements are in [`mcp-requirements.md`](mcp-requirements.md). An agent is one more source of ticcmds. Nothing in `core` changes, or knows that it's there.
 
 ### Where it sits
 
@@ -193,7 +193,9 @@ flowchart TD
     agent["AI agent<br/>(any MCP client)"] <-->|"tools over stdio"| mcp
     user["User"] <--> page
     mcp["platform/mcp<br/>MCP server + control-room server"] <-->|"ticcmds and comments out,<br/>the user's choices in"| page["platform/browser/control<br/>live view, replay, video"]
-    webmcp["platform/browser/webmcp<br/>(Lesson 71)"]
+    agent2["Browser's own agent"] <-->|"tools over WebMCP"| webmcp
+    user <--> webmcp
+    webmcp["platform/browser/webmcp<br/>static page, no server"]
     mcp --> agentlayer
     page --> agentlayer
     webmcp --> agentlayer

@@ -7,7 +7,7 @@ import { TITLE_TICS } from '../src/agent/config/limits';
 import { sk_hard } from '../src/core/game';
 import type {} from '../src/platform/browser/control/main'; // types window.__control
 import { type ControlRoom, openControlRoom } from '../src/platform/mcp/controlRoom';
-import { openHost } from '../src/platform/mcp/server';
+import { openHost } from '../src/agent/openHost';
 import { MELT_TICS } from '../src/platform/browser/control/replay';
 import { FileRunStore } from '../src/platform/node/runStore';
 

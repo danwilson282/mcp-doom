@@ -8,7 +8,7 @@ import { emptyTicCmd, type GameKeys, sk_medium } from '../src/core/game';
 import { Framebuffer } from '../src/core/render/Framebuffer';
 import { createAutomapView, drawAutomap, followPlayer } from '../src/core/ui/automap';
 import type {} from '../src/platform/browser/debugHook'; // types window.__mcpDoom
-import { openHost } from '../src/platform/mcp/server';
+import { openHost } from '../src/agent/openHost';
 import { encodePng } from '../src/platform/node/png';
 import { MAP, SCRIPT, scriptCmds } from '../tools/headless-demo';
 
