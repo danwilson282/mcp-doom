@@ -241,6 +241,33 @@ describe('who’s playing', () => {
     expect(host.agent).toEqual({ model: 'Haiku 5.5', effort: 'high' });
   });
 
+  it('a run that’s over stays with whoever played it: a new name is for the next one', async () => {
+    const saved: { run: string; agent: AgentName }[] = [];
+    const host = new Host({ open: async (map, skill) => ({ ...(await open(map, skill)), save: async (_, agent) => void saved.push({ run: map, agent }) }) });
+    const last = (run: string) => saved.filter((save) => save.run === run).at(-1)?.agent.model;
+    await host.identify('agent', { model: 'opus 5.6' });
+    await host.start('MAP02', sk_medium);
+    await host.play('right 90');
+    for (let i = 0; host.state === 'playing' && i < 10; i++) await host.play('forward 20');
+    expect(host.state).toBe('completed');
+
+    await host.identify('agent', { model: 'haiku 5.5' });
+    await host.note({ say: 'was that me?' });
+    await host.identify('user', { model: 'Sonnet 5.6', effort: '' });
+    expect(last('MAP02')).toBe('Opus 5.6');
+    expect(watched(host)).toMatchObject([{ type: 'agent', agent: { model: 'Sonnet 5.6' } }, { type: 'attempt', player: { model: 'Opus 5.6' } }]);
+    await host.identify('user', { model: '', effort: '' });
+
+    await host.start('MAP01', sk_medium);
+    expect(last('MAP01')).toBe('Haiku 5.5');
+    await die(host);
+    await host.identify('agent', { model: 'opus 5.6' });
+    expect(last('MAP01')).toBe('Haiku 5.5');
+    await host.restart(); // now it's playing this one
+    expect(last('MAP01')).toBe('Opus 5.6');
+    expect(last('MAP02')).toBe('Opus 5.6');
+  });
+
   it('saying the same again is no news', async () => {
     const host = new Host({ open });
     const heard = watched(host);

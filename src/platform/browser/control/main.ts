@@ -128,8 +128,6 @@ type Sheet = ReturnType<typeof newSheet>;
 const sheets = [newSheet(), newSheet()] as const;
 
 let connected = false;
-/** Who's playing, as far as anyone's said. */
-let agent: AgentName = NOBODY;
 /** Why the server turned down the last decision, or null. */
 let refused: string | null = null;
 /** What the game was started with, for the panel. */
@@ -268,7 +266,7 @@ function drawEnd(set: (element: HTMLElement, text: string) => void): void {
     set(endTitle, 'The end');
     set(endText, film ? `Your video is ready: ${(film.size / 1e6).toFixed(1)} MB${replay.silent ? ', with no sound: the browser wouldn’t start it' : ''}` : !format ? 'This browser can’t make a video of it.' : replay.problem ? 'The browser couldn’t make the video. Watch it again to have another go.' : 'Finishing the video');
   } else {
-    set(endTitle, `${agent.model ? agentText(agent) : 'The agent'} finished the level!`);
+    set(endTitle, `${live.player.model ? agentText(live.player) : 'The agent'} finished the level!`);
     set(endText, 'Watch how it went, with its commentary, and keep the video.');
   }
   set(again, replay ? 'Watch again' : 'Watch the replay');
@@ -393,7 +391,7 @@ async function attemptTo<T>(make: () => T | Promise<T>): Promise<T | null> {
 /** What a recording's run came to, if this is the attempt that finished it: only that one ends on the results. */
 async function endingFor(which: string, { state }: Recording): Promise<Ending | null> {
   if (state !== 'completed') return null;
-  if (which === ending) return live.results && { results: live.results, agent }; // the server may still be writing them down
+  if (which === ending) return live.results && { results: live.results, agent: live.player }; // the server may still be writing them down
   const answer = await fetch(`/results?${which}`);
   if (!answer.ok) throw new Error(await answer.text());
   const { results, agent: player } = (await answer.json()) as { results: Results | null; agent: AgentName }; // from our own server
@@ -484,7 +482,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function showAgent(name: AgentName): void {
-  agent = name;
   for (const [input, text] of [[model, name.model], [effort, name.effort]] as const) if (input !== document.activeElement) input.value = text ?? '';
 }
 who.addEventListener('change', () => void decide('/agent', { model: model.value, effort: effort.value }));

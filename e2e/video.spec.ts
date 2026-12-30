@@ -136,6 +136,8 @@ test.describe('the end of a level', () => {
     await expect(end).toBeHidden();
     await expect(page.getByTestId('replay')).toContainText('Filming as it plays');
     await page.getByRole('button', { name: 'Back to the game' }).click();
+    await host.identify('agent', { model: 'haiku 5.5' }); // the next one to play had no part in it
+    await expect(page.getByLabel('Model')).toHaveValue('Haiku 5.5');
     await expect(end).toContainText('Opus 5.6, high effort finished the level!');
     await expect(end.getByText('Download the video')).toBeHidden(); // there's nothing to download yet
   });

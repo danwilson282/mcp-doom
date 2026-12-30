@@ -40,10 +40,10 @@ export interface Table {
 export type HostMessage =
   /** Who's playing, when that's news. */
   | { readonly type: 'agent'; readonly agent: AgentName }
-  /** An attempt, from its start to where it stands: a new one, or the one going on when you began to watch. */
-  | { readonly type: 'attempt'; readonly start: Snapshot; readonly attempts: readonly Attempt[]; readonly results?: Results }
-  /** A turn: the inputs that ran, and the sim's hash after them. `attempts` is how things stood then. `results` is only there if it finished the level. */
-  | { readonly type: 'turn'; readonly slip: string; readonly result: TurnResult; readonly cmds: readonly TicCmd[]; readonly hash: number; readonly attempts: readonly Attempt[]; readonly results?: Results }
+  /** An attempt, from its start to where it stands: a new one, or the one going on when you began to watch. `player` comes with `results`: who finished the level, which needn't be who's connected now. */
+  | { readonly type: 'attempt'; readonly start: Snapshot; readonly attempts: readonly Attempt[]; readonly results?: Results; readonly player?: AgentName }
+  /** A turn: the inputs that ran, and the sim's hash after them. `attempts` is how things stood then. `results` (with `player`) is only there if it finished the level. */
+  | { readonly type: 'turn'; readonly slip: string; readonly result: TurnResult; readonly cmds: readonly TicCmd[]; readonly hash: number; readonly attempts: readonly Attempt[]; readonly results?: Results; readonly player?: AgentName }
   /** The user abandoned the attempt. `hash` is the sim's, as in a turn. */
   | { readonly type: 'end'; readonly attempts: readonly Attempt[]; readonly hash: number }
   /** Something the agent said, and when: tics into the attempt. One that goes with a turn comes before it. */
@@ -66,6 +66,8 @@ export class Host {
   results: Results | null = null;
   /** Who the agent says it is, and who the user says it is. For as long as the same program is connected. */
   private readonly names = { agent: NOBODY, user: NOBODY };
+  /** Who played this run: `agent`, until an attempt's over. Whoever connects after that had no part in it, unless there's another attempt. */
+  private player: AgentName = NOBODY;
   /** Tool calls in this run. */
   private calls = 0;
   private readonly watchers = new Set<(message: HostMessage) => void>();
@@ -98,10 +100,10 @@ export class Host {
     if (by === 'agent') this.names.agent = { model: name.model ?? agents.model, effort: name.effort ?? agents.effort };
     // The page sends both boxes. One that agrees with the agent isn't a correction.
     else this.names.user = { model: name.model === agents.model ? null : name.model, effort: name.effort === agents.effort ? null : name.effort };
-    const { agent, table } = this;
+    const { agent } = this;
     if (agent.model === before.model && agent.effort === before.effort) return;
     this.tell({ type: 'agent', agent });
-    await table?.save(this.results, agent);
+    if (this.state === 'playing') await this.save();
   }
 
   /** The user's: a new run. Not while one is being played. */
@@ -113,11 +115,12 @@ export class Host {
       this.table = await this.options.open(map, skill);
       this.results = null;
       this.calls = 0;
+      this.player = this.agent;
     } finally {
       this.busy = false;
     }
     this.tell(this.attempt(this.table));
-    if (this.known) await this.table.save(null, this.agent);
+    if (this.known) await this.save();
   }
 
   /** The user's: ends the attempt being played. The agent finds out at its next call. */
@@ -127,7 +130,7 @@ export class Host {
     const { run, journal } = table;
     journal.abandon();
     this.tell({ type: 'end', attempts: run.attempts, hash: stateHash(run.game) });
-    await table.save(this.results, this.agent);
+    await this.save();
   }
 
   /** The user's: another attempt, after a death or an abandoned one. */
@@ -136,7 +139,7 @@ export class Host {
     if (!table || !this.lost || this.busy) throw new Error('only a death or an abandoned attempt can be restarted');
     table.journal.restart();
     this.tell(this.attempt(table));
-    await table.save(this.results, this.agent);
+    await this.save();
   }
 
   /** Counts a tool call, for the results. */
@@ -156,7 +159,7 @@ export class Host {
     // The slip always comes to the same cmds, and a turn runs them in order until it stops.
     const cmds = slipToCmds(slip).slice(0, result.tics);
     this.tell({ type: 'turn', slip, result, cmds, hash: stateHash(run.game), attempts: run.attempts, ...this.outcome() });
-    await table.save(this.results, this.agent);
+    await this.save();
     return result;
   }
 
@@ -169,7 +172,7 @@ export class Host {
     if (say !== undefined) journal.say(say);
     if (learned !== undefined) journal.learn(learned);
     this.tellComments(journal, before);
-    await table.save(this.results, this.agent);
+    await this.save();
   }
 
   /** Resolves once it's the agent's move, or `hold` gives up. */
@@ -191,6 +194,12 @@ export class Host {
     return this.listen(watcher);
   }
 
+  /** Keeps the run safe, under the name of whoever played it. */
+  private async save(): Promise<void> {
+    if (this.state === 'playing') this.player = this.agent;
+    await this.table?.save(this.results, this.player);
+  }
+
   private get known(): boolean {
     return this.agent.model !== null || this.agent.effort !== null;
   }
@@ -209,9 +218,9 @@ export class Host {
     for (const watcher of [...this.watchers]) watcher(message);
   }
 
-  /** The results, as a part of a message, if there are any. */
-  private outcome(): { results?: Results } {
-    return this.results ? { results: this.results } : {};
+  /** The results and whose they are, as a part of a message, if there are any. */
+  private outcome(): { results?: Results; player?: AgentName } {
+    return this.results ? { results: this.results, player: this.player } : {};
   }
 
   private attempt({ snapshot, run }: Table): HostMessage {

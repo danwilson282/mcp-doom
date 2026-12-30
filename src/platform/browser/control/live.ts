@@ -6,6 +6,7 @@
 // A replay is the same thing from a recording: `G_DoPlayDemo` (g_game.c).
 import type { TicCmd } from '../../../core/game';
 import type { HeadlessGame, Snapshot } from '../../../agent/HeadlessGame';
+import { type AgentName, NOBODY } from '../../../agent/agentName';
 import type { HostMessage } from '../../../agent/host';
 import { type Recording, recordedCmds } from '../../../agent/recording';
 import type { Attempt, RunState } from '../../../agent/run';
@@ -32,6 +33,8 @@ export class LiveView<G extends CopyGame> {
   turn: Turn | null = null;
   /** What the run came to, once we've shown it finishing the level. */
   results: Results | null = null;
+  /** Whose results they are. */
+  player: AgentName = NOBODY;
   /** What's wrong, or null. */
   problem: string | null = null;
   /** Tics still to play. */
@@ -91,7 +94,7 @@ export class LiveView<G extends CopyGame> {
   reset(): void {
     this.queue = [];
     this.captions.clear();
-    Object.assign(this, { game: null, attempts: [], turn: null, results: null, problem: null, backlog: 0, tic: 0 });
+    Object.assign(this, { game: null, attempts: [], turn: null, results: null, player: NOBODY, problem: null, backlog: 0, tic: 0 });
   }
 
   /** Deals with whatever comes before the next tic. */
@@ -108,6 +111,7 @@ export class LiveView<G extends CopyGame> {
     if (message.type === 'comment') return this.captions.add(message.text);
     this.attempts = message.attempts;
     this.results = message.type === 'end' ? null : (message.results ?? null);
+    this.player = (message.type !== 'end' && message.player) || NOBODY;
     if (message.type !== 'attempt') {
       if (message.type === 'turn') this.turn = message;
       if (this.game && this.game.hash() !== message.hash) this.problem = 'this page’s game came out different from the agent’s: reload the page';
