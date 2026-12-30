@@ -18,6 +18,7 @@ import { BrowserRunStore } from './runStore';
 import { loadWad, type SavedWad, saveWad } from './savedWad';
 import { offerTools } from './webmcp';
 
+const connect = find('connect', HTMLElement);
 const local = find('local', HTMLElement);
 const pick = find('pick', HTMLElement);
 const wadName = find('wad', HTMLElement);
@@ -32,7 +33,9 @@ const room = new DOMParser().parseFromString(markup, 'text/html');
 document.head.prepend(...room.querySelectorAll('style')); // first, so that ours has the last word
 document.body.prepend(...room.querySelectorAll('body > :not(script)'));
 const panel = find('panel', HTMLElement);
-panel.querySelector('h1')!.textContent = document.title;
+const heading = panel.querySelector('h1')!;
+heading.textContent = document.title;
+heading.after(connect); // the panel can be longer than the window, and a new visitor needs this first
 panel.classList.add('lobby');
 panel.append(local);
 
@@ -122,6 +125,8 @@ void listHosted().then((wads) => {
 });
 
 if (!document.modelContext) {
+  find('toolsTitle', HTMLElement).hidden = true;
+  connect.prepend(toolsText); // it's why they need the instructions
   toolsText.textContent = `This browser doesn’t have WebMCP, so an agent can’t play here.${isSecureContext ? ' In Chrome 149 or later, turn on chrome://flags/#enable-webmcp-testing.' : ' It needs a page that came over HTTPS.'}`;
 } else {
   toolsText.textContent = 'They’ll be ready once you’ve picked a WAD file.';
